@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797599641";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797599641";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797626480";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797626480";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -674,7 +674,7 @@ async function tapPoint(map, ll) {
   const pop = L.popup({ maxWidth: 280 }).setLatLng(ll).setContent("Checking this spot…").openOn(map);
   const mi = miles(p.lat, p.lon, lat, lon), where = mi < 0.5 ? "here" : (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + " mi " + dirName(bearing(p.lat, p.lon, lat, lon)) + " of " + esc(p.name);
   const [wx, lp, air] = await Promise.allSettled([pointData(lat, lon), lpAt(lat, lon), EX.kind === "smoke" ? pointAir(lat, lon) : Promise.resolve(null)]);
-  const lines = [`<b>${lat.toFixed(2)}, ${lon.toFixed(2)}</b> · ${where}`];
+  const lines = [`<b>${lat.toFixed(4)}, ${lon.toFixed(4)}</b> · ${where}`];
   if (wx.status === "fulfilled") {
     const v = wx.value, c = v.c, tz = v.tz;
     lines.push(`Now: <b>${deg(c.temperature_2m)}</b>${Math.abs(c.apparent_temperature - c.temperature_2m) >= 1 ? " (feels " + deg(c.apparent_temperature) + ")" : ""} · clouds ${Math.round(c.cloud_cover)}%${c.cloud_cover_low != null ? ` <small>(low ${Math.round(c.cloud_cover_low)} / mid ${Math.round(c.cloud_cover_mid)} / high ${Math.round(c.cloud_cover_high)})</small>` : ""} · wind ${dirName(c.wind_direction_10m)} ${spd(c.wind_speed_10m)}`);
