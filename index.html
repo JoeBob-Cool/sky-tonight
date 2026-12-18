@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=1797593948">
+<link rel="stylesheet" href="css/app.css?v=1797595235">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -35,7 +35,7 @@
   <div class="tools">
     <select id="srcSel" aria-label="Weather source">
       <option value="nws">NWS</option>
-      <option value="model">Model</option>
+      <option value="model">Open-Meteo</option>
       <option value="st">Station</option>
     </select>
     <button id="unitBtn" class="chip" aria-label="Switch units">°F</button>
@@ -66,11 +66,15 @@
   <button id="nextEvent" class="next" hidden></button>
 
   <section id="tonight" class="card">
-    <div class="head"><h2 id="twTitle">Tonight's sky</h2><button class="chip" id="twMode">Split by zone</button></div>
-    <div class="daynav"><button class="chip icon" id="twPrev" aria-label="Previous day">‹ Prev</button><button class="chip" id="twToday" hidden>Tonight</button><button class="chip icon" id="twNext" aria-label="Next day">Next ›</button></div>
-    <div class="dark" id="darkWin"></div>
-    <div class="tw" id="twBar"></div>
-    <div class="twrows" id="twRows"></div>
+    <div class="head"><h2 id="twTitle">Tonight's sky</h2>
+      <div class="tools"><button class="chip" id="twMode">Split by zone</button><button class="chip" id="auroraBtn" aria-pressed="false" aria-label="Show aurora forecast"><svg class="aur" viewBox="0 0 28 20" aria-hidden="true"><defs><linearGradient id="ag" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#5BF2A2"/><stop offset=".6" stop-color="#3FD3C9"/><stop offset="1" stop-color="#B07CFF" stop-opacity=".2"/></linearGradient></defs><path d="M2 16C5 8 7 13 9 5s4 6 6 1 3 7 5 0 3 5 6 2V16Z" fill="url(#ag)" opacity=".9"/><path d="M3 16c2-5 4-3 5-8M12 16c1-4 3-5 3-10M20 16c1-3 2-6 2-9" stroke="#C9FFE4" stroke-width="1" fill="none" opacity=".7"/><path d="M0 17.5h28" stroke="#E9D99A" stroke-width="1.6"/></svg><span>Aurora</span></button></div></div>
+    <div id="skyView">
+      <div class="daynav"><button class="chip icon" id="twPrev" aria-label="Previous day">‹ Prev</button><button class="chip" id="twToday" hidden>Tonight</button><button class="chip icon" id="twNext" aria-label="Next day">Next ›</button></div>
+      <div class="dark" id="darkWin"></div>
+      <div class="tw" id="twBar"></div>
+      <div class="twrows" id="twRows"></div>
+    </div>
+    <div id="auroraView" hidden><p class="note">Loading NOAA space weather…</p></div>
   </section>
 
   <section id="hourly" class="card">
@@ -136,6 +140,6 @@
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script type="module" src="js/app.js?v=1797593948"></script>
+<script type="module" src="js/app.js?v=1797595235"></script>
 </body>
 </html>

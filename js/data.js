@@ -1,5 +1,5 @@
 // Data loaders. Weather comes back in Celsius and km/h; the screens convert.
-import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1797593948";
+import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1797595235";
 
 export const SHEET = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/gviz/tq?tqx=out:csv&headers=1";
 export const SHEET_VIEW = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/edit";
@@ -99,3 +99,23 @@ export const todayIn = zone => dayOf(Date.now(), zone);
 
 // Real monitor readings (EPA AirNow), saved once an hour by the repository's GitHub job.
 export async function loadAirNow() { const r = await fetch("data/airnow.json", { cache: "no-cache" }); if (!r.ok) throw new Error("AirNow file answered " + r.status); return r.json(); }
+
+// NOAA Space Weather Prediction Center: Kp now, the 3-day Kp forecast, and the 30-minute aurora forecast (OVATION).
+const SWPC = "https://services.swpc.noaa.gov";
+const utc = s => Date.parse(String(s).replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? "" : "Z"));
+export async function loadAurora() {
+  const [now, fc, ov] = await Promise.allSettled([getJSON(SWPC + "/json/planetary_k_index_1m.json"), getJSON(SWPC + "/products/noaa-planetary-k-index-forecast.json"), getJSON(SWPC + "/json/ovation_aurora_latest.json")]);
+  const out = { kp: null, fc: [], ov: null, errs: [] };
+  if (now.status === "fulfilled" && now.value.length) { const x = now.value[now.value.length - 1]; out.kp = { t: utc(x.time_tag), v: x.estimated_kp ?? x.kp_index }; } else out.errs.push("Kp now");
+  if (fc.status === "fulfilled") {
+    const rows = fc.value, head = Array.isArray(rows[0]) ? rows[0] : null;
+    out.fc = (head ? rows.slice(1).map(r => Object.fromEntries(head.map((k, i) => [k, r[i]]))) : rows)
+      .map(r => ({ t: utc(r.time_tag), v: parseFloat(r.kp ?? r.Kp), kind: String(r.observed ?? r.kind ?? "").toLowerCase(), g: r.noaa_scale ?? null })).filter(r => !isNaN(r.t) && !isNaN(r.v));
+  } else out.errs.push("Kp forecast");
+  if (ov.status === "fulfilled") { const o = ov.value, grid = new Float32Array(360 * 181);
+    for (const [lon, lat, p] of o.coordinates ?? []) grid[((lat + 90) | 0) * 360 + (((lon % 360) + 360) % 360 | 0)] = p;
+    out.ov = { obs: utc(o["Observation Time"]), fc: utc(o["Forecast Time"]), grid };
+  } else out.errs.push("aurora map");
+  return out;
+}
+export const ovAt = (ov, lat, lon) => ov.grid[Math.max(0, Math.min(180, Math.round(lat) + 90)) * 360 + ((Math.round(lon) % 360) + 360) % 360];
