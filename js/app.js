@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797598540";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797598540";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797599106";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797599106";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -292,7 +292,7 @@ async function initMap() {
     const pop = window.L.popup().setLatLng(e.latlng).setContent("Checking the atlas…").openOn(MAP.map);
     try { const v = await lpAt(e.latlng.lat, e.latlng.lng); pop.setContent(v ? lpHtml(v) : "Outside the atlas (65°S–75°N)."); } catch (err) { pop.setContent("Couldn't read the atlas: " + esc(err.message)); }
   });
-  MAP.map.on("moveend", () => { if (["smoke", "temp", "wind"].includes(EX.kind)) { clearTimeout(EX.t); EX.t = setTimeout(showExtra, 600); } });
+  MAP.map.on("moveend", () => { if (["temp", "wind"].includes(EX.kind) && EX.layer && !inside(GRID.wx, MAP.map.getBounds())) $("gridBtn") || legendAppend('<button class="chip" id="gridBtn">Update map for this view</button>'); });
   // Panning to a part of the world another satellite covers switches satellites.
   MAP.map.on("moveend", () => { const b = birdFor(MAP.map.getCenter().lng); if (b?.id !== MAP.bird?.id && !LOOP.timer) { for (const k of ["geo", "ir"]) { SAT[k].tl?.remove(); SAT[k].tl = null; } setupClouds(); } });
 }
@@ -412,11 +412,12 @@ async function grid(src) {
   store.set("grid." + src, GRID[src]);
   return GRID[src];
 }
-const gridData = kind => grid(kind === "smoke" ? "aq" : "wx");
+const gridData = () => grid("wx");
 function legend(html) { $("extraLeg").innerHTML = html; $("extraLeg").hidden = !html; }
+function legendAppend(html) { $("extraLeg").insertAdjacentHTML("beforeend", " " + html); $("extraLeg").hidden = false; }
 async function showExtra() {
   EX.layer?.remove(); EX.layer = null; legend("");
-  const k = EX.kind, step = ["smoke", "temp", "wind"].includes(k);
+  const k = EX.kind, step = ["smoke", "temp", "wind"].includes(k), force = EX.force; EX.force = false;
   $("hrStep").hidden = !step; $("extraSel").value = k;
   if (!k || !MAP.map) return;
   const L = window.L;
@@ -447,7 +448,25 @@ async function showExtra() {
       if (!name && !named) throw new Error("NASA and NIFC fire data didn't answer");
       EX.layer = group.addTo(MAP.map);
       legend(`${name ? "Small red dots = hot spots NASA satellites saw since " + md(Date.now() - DAY) + "." : "NASA hot spots couldn't load."} ${named ? "Orange circles = " + named + " named US wildfires (10+ acres) from NIFC; tap one for size and containment. Tan = 90%+ contained." : ""}`);
+    } else if (k === "smoke") {
+      // NASA's daily satellite measurement of haze and smoke (aerosol optical depth). Observed, not a forecast.
+      const WMS = "https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi", base = Date.now() - 18 * HOUR, day = new Date(base - EX.hr * DAY).toISOString().slice(0, 10);
+      $("hrLabel").textContent = "Loading…";
+      const probe = n => WMS + "?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&SRS=EPSG:3857&BBOX=-10018754,2504688,-7514065,5009377&WIDTH=64&HEIGHT=64&FORMAT=image/png&TRANSPARENT=true&STYLES=&LAYERS=" + n + "&TIME=" + day;
+      let name = null;
+      for (const n of ["MODIS_Combined_Value_Added_AOD", "MODIS_Terra_Aerosol_Optical_Depth", "MODIS_Aqua_Aerosol_Optical_Depth", "MODIS_Terra_Aerosol", "MODIS_Aqua_Aerosol"]) if (await tryImg(probe(n))) { name = n; break; }
+      if (!name) throw new Error("NASA haze layer didn't answer");
+      EX.layer = L.tileLayer.wms(WMS, { layers: name, format: "image/png", transparent: true, version: "1.1.1", styles: "", TIME: day, opacity: 0.75, zIndex: 15, attribution: "Haze and smoke: NASA MODIS / GIBS" }).addTo(MAP.map);
+      $("hrLabel").textContent = EX.hr === 0 ? "Latest day" : md(base - EX.hr * DAY);
+      $("hrPrev").disabled = false; $("hrNext").disabled = EX.hr === 0;
+      legend(`Satellite-measured haze and smoke for ${md(base - EX.hr * DAY)} (aerosol optical depth). Yellow to red = more haze; above about 0.2 dims faint stars. Blank patches are where clouds blocked the view. Use ‹ to see earlier days.`);
     } else {
+      const ready = GRID.wx && Date.now() - GRID.wx.at < HOUR && inside(GRID.wx, MAP.map.getBounds());
+      if (!ready && !force) {
+        $("hrStep").hidden = true;
+        legend(`<button class="chip on" id="gridBtn">Load ${k === "temp" ? "temperature" : "wind"} map for this view</button> <span>Loads on tap to stay within Open-Meteo's free limits.</span>`);
+        return;
+      }
       $("hrLabel").textContent = "Loading…";
       const G = await gridData(k), hrs = G.times.filter(t => t > Date.now() - HOUR).length, i0 = G.times.length - hrs;
       EX.hr = Math.max(0, Math.min(hrs - 1, EX.hr)); const h = i0 + EX.hr, t = G.times[h];
@@ -683,8 +702,9 @@ function render() { renderNow(); if (S.aur) renderAurora(); else renderTonight()
   $("playBtn").addEventListener("click", playRadar);
   $("loopBtn").addEventListener("click", playLoop);
   $("extraSel").addEventListener("change", e => { EX.kind = e.target.value; EX.hr = 0; store.set("extra", EX.kind); showExtra(); });
-  $("hrPrev").addEventListener("click", () => { EX.hr--; showExtra(); });
-  $("hrNext").addEventListener("click", () => { EX.hr++; showExtra(); });
+  $("hrPrev").addEventListener("click", () => { EX.hr += EX.kind === "smoke" ? 1 : -1; showExtra(); });
+  $("hrNext").addEventListener("click", () => { EX.hr += EX.kind === "smoke" ? -1 : 1; showExtra(); });
+  $("extraLeg").addEventListener("click", e => { if (e.target.closest("#gridBtn")) { EX.force = true; if (!inside(GRID.wx, MAP.map.getBounds())) GRID.wx = null; showExtra(); } });
   document.querySelectorAll("[data-h],[data-fc]").forEach(b => b.addEventListener("click", () => setLoopOpt(b)));
   setLoopOpt({ dataset: {} });
   const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); initMap(); } }, { rootMargin: "300px" });
