@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592019";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592019";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592197";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592197";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -276,6 +276,8 @@ async function initMap() {
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, className: "base", attribution: "© OpenStreetMap contributors" }).addTo(MAP.map);
   MAP.pin = L.circleMarker([p.lat, p.lon], { radius: 7, color: "#1B2633", weight: 2, fillColor: "#E9D99A", fillOpacity: 1 }).addTo(MAP.map);
   await Promise.allSettled([setupClouds(), setupRadar()]);
+  // Panning to a part of the world another satellite covers switches satellites.
+  MAP.map.on("moveend", () => { const b = birdFor(MAP.map.getCenter().lng); if (b?.id !== MAP.bird?.id && !LOOP.timer) { for (const k of ["geo", "ir"]) { SAT[k].tl?.remove(); SAT[k].tl = null; } setupClouds(); } });
 }
 async function setupRadar() {
   try { const { host, frames } = await radarFrames(); if (!frames.length) throw new Error("no frames");
@@ -288,11 +290,18 @@ const tryImg = src => new Promise(res => { const im = new Image(), t = setTimeou
 // NASA GIBS satellite layers. The newest frames lag (GeoColor about 40 minutes), so try a few recent times;
 // the zoom set and file type are probed too, so a change on NASA's side doesn't break the layer.
 const SAT = {
-  geo: { layer: "GOES-East_ABI_GeoColor", lag: 40, opacity: 0.85, className: "geo", label: "GeoColor (CIRA/NOAA)" },
-  ir: { layer: "GOES-East_ABI_Band13_Clean_Infrared", lag: 30, opacity: 0.9, className: "ir", label: "infrared" },
+  geo: { suffix: "GeoColor", lag: 40, opacity: 0.85, className: "geo", label: "GeoColor (CIRA/NOAA)" },
+  ir: { suffix: "Band13_Clean_Infrared", lag: 30, opacity: 0.9, className: "ir", label: "infrared" },
 };
+// Which weather satellite sees a longitude. NASA's map service has no satellite for Europe, Africa or the Middle East.
+const BIRDS = [
+  { id: "GOES-East_ABI", name: "GOES-East", from: -110, to: -20 },
+  { id: "GOES-West_ABI", name: "GOES-West", from: -180, to: -110 },
+  { id: "Himawari_AHI", name: "Himawari", from: 80, to: 180 },
+];
+const birdFor = lon => { const x = ((lon + 540) % 360) - 180; return BIRDS.find(b => x >= b.from && x < b.to) ?? null; };
 async function findSat(k) {
-  const c = SAT[k], base = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/" + c.layer + "/default/", t0 = Math.floor((Date.now() - c.lag * 60000) / 600000) * 600000;
+  const c = SAT[k], base = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/" + MAP.bird.id + "_" + c.suffix + "/default/", t0 = Math.floor((Date.now() - c.lag * 60000) / 600000) * 600000;
   for (const back of [0, 20, 60, 120]) {
     const ts = new Date(t0 - back * 60000).toISOString().slice(0, 19) + "Z", tries = [];
     for (const lv of [7, 6, 8]) for (const ext of ["png", "jpg"]) { const url = base + ts + "/GoogleMapsCompatible_Level" + lv + "/{z}/{y}/{x}." + ext;
@@ -302,9 +311,11 @@ async function findSat(k) {
   return null;
 }
 async function setupClouds() {
+  MAP.bird = birdFor(MAP.map.getCenter().lng);
+  if (!MAP.bird) { for (const k of ["geo", "ir"]) SAT[k].tl = null; showSat(); return; }
   for (const k of ["geo", "ir"]) {
     const hit = await findSat(k), c = SAT[k];
-    if (hit) { c.tl = window.L.tileLayer(hit.url, { maxNativeZoom: hit.lv, maxZoom: 12, opacity: c.opacity, zIndex: 10, className: c.className, attribution: k === "geo" ? "GeoColor: CIRA/NOAA, NASA GIBS" : "Infrared: NOAA GOES-East, NASA GIBS" }); c.at = hit.at; c.hit = hit; }
+    if (hit) { c.tl = window.L.tileLayer(hit.url, { maxNativeZoom: hit.lv, maxZoom: 12, opacity: c.opacity, zIndex: 10, className: c.className, attribution: (k === "geo" ? "GeoColor: CIRA/NOAA" : "Infrared: " + MAP.bird.name) + ", NASA GIBS" }); c.at = hit.at; c.hit = hit; }
     if (k === "geo" && !hit && MAP.sat === "geo") MAP.sat = "ir";
   }
   showSat();
@@ -320,8 +331,9 @@ async function refreshMap() {
 function showSat() {
   for (const k of ["geo", "ir"]) { const c = SAT[k]; if (!c.tl) continue; if (MAP.sat === k) c.tl.addTo(MAP.map); else c.tl.remove(); }
   document.querySelectorAll("[data-layer]").forEach(b => b.classList.toggle("on", b.dataset.layer === "radar" ? MAP.on.radar : MAP.sat === b.dataset.layer));
-  const c = SAT[MAP.sat], miss = ["geo", "ir"].filter(k => !SAT[k].tl).map(k => SAT[k].label);
-  $("mapNote").textContent = "Radar: RainViewer, past 2 hours. " + (c?.tl ? "Clouds: " + c.label + " at " + clock(c.at) + (MAP.sat === "geo" ? ", true color by day, infrared with fog at night." : ", colored = cloud, red = coldest tops (tall storms), clear sky shows through.") : "Clouds hidden.") + (miss.length ? " Couldn't load " + miss.join(" or ") + "." : "");
+  const c = SAT[MAP.sat], miss = MAP.bird ? ["geo", "ir"].filter(k => !SAT[k].tl).map(k => SAT[k].label) : [];
+  if (!MAP.bird) { $("mapNote").textContent = "Radar: RainViewer, past 2 hours. No satellite pictures for this part of the world (NASA's map service covers the Americas, the Pacific, Asia and Australia). The cloud loop still shows the forecast."; return; }
+  $("mapNote").textContent = "Radar: RainViewer, past 2 hours. " + (c?.tl ? "Clouds: " + MAP.bird.name + " " + c.label + " at " + clock(c.at) + (MAP.sat === "geo" ? ", true color by day, infrared with fog at night." : ", colored = cloud, red = coldest tops (tall storms), clear sky shows through.") : "Clouds hidden.") + (miss.length ? " Couldn't load " + miss.join(" or ") + "." : "");
 }
 function toggleLayer(name) {
   if (name === "radar") { MAP.on.radar = !MAP.on.radar; showFrame(MAP.frame); showSat(); return; }
