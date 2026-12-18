@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797597175";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt } from "./data.js?v=1797597175";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797597795";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797597795";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -172,12 +172,19 @@ function darkHtml(day) {
   return darkTotal === 0 ? `<b>No true dark that night</b><p>The sun stays above −18° all night here.</p>`
     : `<b>${free ? span(free) + " of moon-free dark" : "Moon up through all true dark"}</b><p>${free ? clock(first) + " to " + clock(lastT) + " · " : ""}${span(darkTotal)} of true dark in all${cl != null ? " · clouds about " + cl + "% overnight" : ""}</p>`;
 }
+async function placeLp() {
+  const p = S.place, key = p.lat.toFixed(3) + "," + p.lon.toFixed(3);
+  if (S.lpFor !== key) { S.lpFor = key; S.lp = null; try { S.lp = await lpAt(p.lat, p.lon); } catch { S.lp = false; } }
+  const el = $("lpLine"); if (!el) return;
+  el.innerHTML = S.lp ? `Sky here: <b>Bortle ~${S.lp.bortle}</b> · ${S.lp.mpsas.toFixed(2)} mag/arcsec² (light pollution atlas)` : S.lp === false ? "" : "";
+}
 function renderTonight() {
   if (S.aur) return;
   const z = today() + (S.twOff ?? 0), off = S.twOff ?? 0;
   $("twTitle").textContent = off === 0 ? "Tonight's sky" : off === 1 ? "Tomorrow night" : off === -1 ? "Last night" : "Sky on " + new Intl.DateTimeFormat("en-US", { weekday: "short", month: "numeric", day: "numeric", timeZone: "UTC" }).format(new Date(z * DAY));
   $("twToday").hidden = off === 0;
-  $("darkWin").innerHTML = darkHtml(z);
+  $("darkWin").innerHTML = darkHtml(z) + '<p class="lp" id="lpLine"></p>';
+  placeLp();
   $("twBar").innerHTML = twHtml(sky(z), true);
   $("twRows").innerHTML = "";
   $("twMode").textContent = S.tw === "split" ? "One line" : "Split by zone";
@@ -280,6 +287,11 @@ async function initMap() {
   MAP.pin = L.circleMarker([p.lat, p.lon], { radius: 7, color: "#1B2633", weight: 2, fillColor: "#E9D99A", fillOpacity: 1 }).addTo(MAP.map);
   await Promise.allSettled([setupClouds(), setupRadar()]);
   showExtra();
+  MAP.map.on("click", async e => {
+    if (EX.kind !== "light") return;
+    const pop = window.L.popup().setLatLng(e.latlng).setContent("Checking the atlas…").openOn(MAP.map);
+    try { const v = await lpAt(e.latlng.lat, e.latlng.lng); pop.setContent(v ? lpHtml(v) : "Outside the atlas (65°S–75°N)."); } catch (err) { pop.setContent("Couldn't read the atlas: " + esc(err.message)); }
+  });
   MAP.map.on("moveend", () => { if (["smoke", "temp", "wind"].includes(EX.kind)) { clearTimeout(EX.t); EX.t = setTimeout(showExtra, 600); } });
   // Panning to a part of the world another satellite covers switches satellites.
   MAP.map.on("moveend", () => { const b = birdFor(MAP.map.getCenter().lng); if (b?.id !== MAP.bird?.id && !LOOP.timer) { for (const k of ["geo", "ir"]) { SAT[k].tl?.remove(); SAT[k].tl = null; } setupClouds(); } });
@@ -399,10 +411,9 @@ async function showExtra() {
   const L = window.L;
   try {
     if (k === "light") {
-      const g = await gibsLayer(["VIIRS_Black_Marble", "VIIRS_CityLights_2012"], ["2016-01-01", "2012-01-01"], [8, 7, 9]);
-      if (!g) throw new Error("NASA night lights didn't answer");
-      EX.layer = L.tileLayer(g.url, { maxNativeZoom: g.lv, maxZoom: 12, opacity: 0.9, zIndex: 15, className: "lights", attribution: "Night lights: NASA Black Marble" }).addTo(MAP.map);
-      legend('Brighter = more artificial light at night (NASA satellite, 2016). Dark areas are your best dark-sky spots.');
+      EX.layer = L.tileLayer("https://djlorenz.github.io/astronomy/image_tiles/tiles" + LP_YEAR + "/tile_{z}_{x}_{y}.png", { minZoom: 2, maxNativeZoom: 8, maxZoom: 12, tileSize: 1024, zoomOffset: -2, opacity: 0.6, zIndex: 15,
+        attribution: 'Light pollution: <a href="https://djlorenz.github.io/astronomy/lp/" target="_blank" rel="noopener">D. Lorenz atlas ' + LP_YEAR + '</a>' }).addTo(MAP.map);
+      legend(`<span>${lpZones().filter((z, i) => i % 2 === 0 || z.z === "7b").map(z => `<span style="white-space:nowrap"><i style="background:${z.c};outline:1px solid var(--track)"></i>Bortle ~${z.b}</span>`).join(" ")}</span><br>Tap anywhere for its sky brightness and estimated Bortle class. Lorenz atlas ${LP_YEAR}, from 2024–25 satellite data.`);
     } else if (k === "fire") {
       // NASA's fire layers are vector data, so ask NASA's map server (WMS) to draw them as pictures.
       const WMS = "https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi", day = new Date(Date.now() - DAY).toISOString().slice(0, 10);
@@ -449,6 +460,7 @@ async function showExtra() {
   } catch (e) { legend("Couldn't load this map: " + esc(e.message)); $("hrLabel").textContent = "--"; }
 }
 
+const lpHtml = v => `<b>Bortle ~${v.bortle}</b> <span style="display:inline-block;width:10px;height:10px;background:${v.color};outline:1px solid #888"></span> zone ${v.zone}<br>Sky brightness ${v.mpsas.toFixed(2)} mag/arcsec²<br>Artificial light = ${v.ratio < 0.1 ? v.ratio.toFixed(3) : v.ratio.toFixed(2)}× the natural sky<br><small>Bortle is an estimate; the atlas measures brightness straight overhead.</small>`;
 // ---------- cloud loop: past satellite pictures, then the model's forecast cloud cover ----------
 const LOOP = { hours: store.get("loopH", 6), fc: store.get("loopFc", true), frames: [], i: 0, timer: null, fcLayers: [] };
 const STEP = { 3: 30, 6: 30, 12: 30 };

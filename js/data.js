@@ -1,5 +1,5 @@
 // Data loaders. Weather comes back in Celsius and km/h; the screens convert.
-import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1797597175";
+import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1797597795";
 
 export const SHEET = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/gviz/tq?tqx=out:csv&headers=1";
 export const SHEET_VIEW = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/edit";
@@ -119,3 +119,31 @@ export async function loadAurora() {
   return out;
 }
 export const ovAt = (ov, lat, lon) => ov.grid[Math.max(0, Math.min(180, Math.round(lat) + 90)) * 360 + ((Math.round(lon) % 360) + 360) % 360];
+
+// Light pollution: David Lorenz's World Atlas of Artificial Night Sky Brightness (2025 edition), read from his site.
+// Values come from his binary tiles (600 × 600 points, 1/120°, 65S–75N), decoded the same way his own viewer does.
+export const LP_YEAR = 2025;
+const LP_ZONES = [[0.01, "0", "#000000"], [0.06, "1a", "#222222"], [0.11, "1b", "#424242"], [0.19, "2a", "#142F72"], [0.33, "2b", "#2154D8"], [0.58, "3a", "#0F5714"], [1.0, "3b", "#1FA12A"],
+  [1.73, "4a", "#6E641E"], [3.0, "4b", "#B8A625"], [5.2, "5a", "#BF641E"], [9.0, "5b", "#FD9650"], [15.59, "6a", "#FB5A49"], [27.0, "6b", "#FB998A"], [46.77, "7a", "#A0A0A0"], [Infinity, "7b", "#F2F2F2"]];
+// Approximate Bortle class per zone. Lorenz notes his zones aren't Bortle: green peaks at Bortle 4, yellow is more often 5, orange more often 6.
+const LP_BORTLE = { "0": 1, "1a": 1, "1b": 2, "2a": 3, "2b": 3, "3a": 4, "3b": 4, "4a": 5, "4b": 5, "5a": 6, "5b": 6, "6a": 7, "6b": 7, "7a": 8, "7b": 9 };
+export const lpZones = () => LP_ZONES.map(([lim, z, c]) => ({ lim, z, c, b: LP_BORTLE[z] }));
+const lpCache = new Map();
+async function gunzip(buf) {
+  const u = new Uint8Array(buf);
+  if (u[0] !== 0x1f || u[1] !== 0x8b) return u; // already decompressed by the browser
+  const out = await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  return new Uint8Array(out);
+}
+export async function lpAt(lat, lon) {
+  if (lat < -65 || lat >= 75) return null;
+  const fromDL = ((lon + 180) % 360 + 360) % 360, fromS = lat + 65, tx = Math.floor(fromDL / 5) + 1, ty = Math.floor(fromS / 5) + 1;
+  const url = "https://djlorenz.github.io/astronomy/binary_tiles/" + LP_YEAR + "/binary_tile_" + tx + "_" + ty + ".dat.gz";
+  if (!lpCache.has(url)) lpCache.set(url, fetch(url).then(r => { if (!r.ok) throw new Error("Atlas answered " + r.status); return r.arrayBuffer(); }).then(gunzip).then(u => new Int8Array(u.buffer, u.byteOffset, u.byteLength)));
+  let d; try { d = await lpCache.get(url); } catch (e) { lpCache.delete(url); throw e; }
+  const ix = Math.round(120 * (fromDL - 5 * (tx - 1) + 1 / 240)), iy = Math.round(120 * (fromS - 5 * (ty - 1) + 1 / 240));
+  let change = 0; for (let i = 1; i < iy; i++) change += d[600 * i + 1]; for (let i = 1; i < ix; i++) change += d[600 * (iy - 1) + 1 + i];
+  const ratio = (5 / 195) * (Math.exp(0.0195 * (128 * d[0] + d[1] + change)) - 1), mpsas = 22 - 5 * Math.log(1 + ratio) / Math.log(100);
+  const zone = LP_ZONES.find(z => ratio < z[0]);
+  return { ratio, mpsas, zone: zone[1], color: zone[2], bortle: LP_BORTLE[zone[1]] };
+}
