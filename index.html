@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=1797592197">
+<link rel="stylesheet" href="css/app.css?v=1797592210">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -89,16 +89,15 @@
       <button class="chip on" data-layer="radar">Radar</button>
       <button class="chip on" data-layer="geo">GeoColor</button>
       <button class="chip" data-layer="ir">Infrared</button>
-      <button class="chip" id="playBtn">Play radar</button>
       <a class="chip" href="https://www.star.nesdis.noaa.gov/goes/sector.php?sat=G19&amp;sector=se" target="_blank" rel="noopener">NOAA satellite ↗</a>
-      <span id="frameTime" class="note"></span>
     </div>
     <div id="mapBox"></div>
     <div class="maptools loop">
-      <button class="chip" id="loopBtn">Play clouds</button>
+      <button class="chip" id="playBtn">▶ Play radar</button>
+      <button class="chip" id="loopBtn">▶ Play clouds</button>
       <button class="chip" data-h="3">3 h</button><button class="chip" data-h="6">6 h</button><button class="chip" data-h="12">12 h</button>
       <button class="chip" id="fcBtn" data-fc>+ 24 h forecast</button>
-      <span id="loopTime" class="note"></span>
+      <span id="frameTime" class="note"></span><span id="loopTime" class="note"></span>
     </div>
     <p class="note" id="loopNote"></p>
     <p class="note" id="mapNote">Loading satellite layers…</p>
@@ -136,6 +135,6 @@
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script type="module" src="js/app.js?v=1797592197"></script>
+<script type="module" src="js/app.js?v=1797592210"></script>
 </body>
 </html>

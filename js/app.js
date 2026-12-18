@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592197";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592197";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592210";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592210";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -341,8 +341,8 @@ function toggleLayer(name) {
 }
 function playRadar() {
   const b = $("playBtn");
-  if (MAP.timer) { clearInterval(MAP.timer); MAP.timer = null; b.textContent = "Play radar"; b.classList.remove("on"); showFrame(MAP.radar.length - 1); return; }
-  if (!MAP.radar.length) return; b.textContent = "Stop"; b.classList.add("on"); let i = 0;
+  if (MAP.timer) { clearInterval(MAP.timer); MAP.timer = null; b.textContent = "▶ Play radar"; b.classList.remove("on"); showFrame(MAP.radar.length - 1); return; }
+  if (!MAP.radar.length) return; b.textContent = "■ Stop radar"; b.classList.add("on"); let i = 0;
   MAP.timer = setInterval(() => { showFrame(i); i = (i + 1) % MAP.radar.length; }, 600);
 }
 function moveMap() { if (!MAP.map) return; const p = S.place; MAP.map.setView([p.lat, p.lon], MAP.map.getZoom()); MAP.pin.setLatLng([p.lat, p.lon]); }
@@ -402,13 +402,13 @@ function showLoop(i) {
 function stopLoop(quiet) {
   if (LOOP.timer) clearInterval(LOOP.timer); LOOP.timer = null;
   LOOP.frames.forEach(f => f.layer.setOpacity(0));
-  $("loopBtn").textContent = "Play clouds"; $("loopBtn").classList.remove("on");
+  $("loopBtn").textContent = "▶ Play clouds"; $("loopBtn").classList.remove("on");
   if (!quiet) { $("loopTime").textContent = ""; showSat(); }
 }
 async function playLoop() {
   if (LOOP.timer) { stopLoop(); return; }
   if (!MAP.map) return;
-  $("loopBtn").textContent = "Stop"; $("loopBtn").classList.add("on");
+  $("loopBtn").textContent = "■ Stop clouds"; $("loopBtn").classList.add("on");
   const n = await buildLoop(); if (!n) { $("loopNote").textContent += "No cloud frames to play."; stopLoop(); return; }
   for (const c of Object.values(SAT)) c.tl?.remove();
   const past = LOOP.frames.filter(f => f.kind === "sat").length, fut = n - past;

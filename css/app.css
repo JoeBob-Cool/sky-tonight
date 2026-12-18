@@ -187,3 +187,4 @@ h3.sub:first-child { margin-top: 0; }
 #loopTime { font-weight: 600; color: var(--soft); margin: 0; }
 #loopTime.fcnow { color: var(--accent); }
 .fc { image-rendering: auto; }
+#frameTime { margin: 0; font-weight: 600; color: var(--soft); }
