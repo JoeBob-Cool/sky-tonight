@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797593067";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797593067";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797593599";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797593599";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -358,7 +358,7 @@ function moveMap() { if (!MAP.map) return; const p = S.place; MAP.map.setView([p
 
 // ---------- cloud loop: past satellite pictures, then the model's forecast cloud cover ----------
 const LOOP = { hours: store.get("loopH", 6), fc: store.get("loopFc", true), frames: [], i: 0, timer: null, fcLayers: [] };
-const STEP = { 3: 10, 6: 20, 12: 30 };
+const STEP = { 3: 30, 6: 30, 12: 30 };
 function satFrames(k) {
   const c = SAT[k]; if (!c?.hit) return [];
   const iso = t => new Date(t).toISOString().slice(0, 19) + "Z", latest = c.hit.at, step = STEP[LOOP.hours] * 60000, out = [];
@@ -377,7 +377,7 @@ async function forecastFrames() {
   if (!grid) {
     const lats = [], lons = [];
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { lats.push((N0 - (N0 - S0) * r / (N - 1)).toFixed(2)); lons.push((W0 + (E0 - W0) * c / (N - 1)).toFixed(2)); }
-    const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lats.join(",") + "&longitude=" + lons.join(",") + "&hourly=cloud_cover&forecast_hours=7&timezone=GMT&timeformat=unixtime");
+    const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lats.join(",") + "&longitude=" + lons.join(",") + "&hourly=cloud_cover&forecast_hours=9&timezone=GMT&timeformat=unixtime");
     if (!res.ok) throw new Error("Forecast clouds answered " + res.status);
     const j = await res.json(), arr = Array.isArray(j) ? j : [j];
     grid = { at: Date.now(), N, b: [S0, N0, W0, E0], times: arr[0].hourly.time.map(t => t * 1000), v: arr.map(x => x.hourly.cloud_cover) };
@@ -388,7 +388,7 @@ async function forecastFrames() {
   // No smoothing: each grid point is drawn as one square of its own forecast value.
   const bounds = [[s0 - half[0], w0 - half[1]], [n0 + half[0], e0 + half[1]]];
   grid.times.forEach((t, h) => {
-    if (t < Date.now() - HOUR / 2 || t > Date.now() + 6.5 * HOUR) return;
+    if (t < Date.now() - HOUR / 2 || t > Date.now() + 8.5 * HOUR) return;
     const cv = document.createElement("canvas"); cv.width = cv.height = grid.N; const g = cv.getContext("2d"), img = g.createImageData(grid.N, grid.N);
     grid.v.forEach((series, k) => { const a = Math.max(0, Math.min(100, series[h] ?? 0)); img.data.set([235, 240, 248, Math.round(a / 100 * 190)], k * 4); });
     g.putImageData(img, 0, 0);
