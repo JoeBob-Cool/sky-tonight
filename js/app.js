@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797595235";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt } from "./data.js?v=1797595235";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797595382";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt } from "./data.js?v=1797595382";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -279,6 +279,8 @@ async function initMap() {
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, className: "base", attribution: "© OpenStreetMap contributors" }).addTo(MAP.map);
   MAP.pin = L.circleMarker([p.lat, p.lon], { radius: 7, color: "#1B2633", weight: 2, fillColor: "#E9D99A", fillOpacity: 1 }).addTo(MAP.map);
   await Promise.allSettled([setupClouds(), setupRadar()]);
+  showExtra();
+  MAP.map.on("moveend", () => { if (["smoke", "temp", "wind"].includes(EX.kind)) { clearTimeout(EX.t); EX.t = setTimeout(showExtra, 600); } });
   // Panning to a part of the world another satellite covers switches satellites.
   MAP.map.on("moveend", () => { const b = birdFor(MAP.map.getCenter().lng); if (b?.id !== MAP.bird?.id && !LOOP.timer) { for (const k of ["geo", "ir"]) { SAT[k].tl?.remove(); SAT[k].tl = null; } setupClouds(); } });
 }
@@ -358,6 +360,78 @@ async function playRadar() {
 }
 function moveMap() { if (!MAP.map) return; const p = S.place; MAP.map.setView([p.lat, p.lon], MAP.map.getZoom()); MAP.pin.setLatLng([p.lat, p.lon]); }
 
+
+
+// ---------- more maps: light pollution, smoke, wildfires, temperature, wind ----------
+const EX = { kind: store.get("extra", ""), hr: 0, layer: null, grid: {}, };
+const RAMPS = {
+  temp: [[-10, "#7B3FB8"], [10, "#3D5BD9"], [32, "#4FC3F7"], [50, "#5CD67A"], [68, "#F4D35E"], [85, "#FF8A3D"], [100, "#E5383B"]],
+  smoke: [[0.1, "#C9B79C"], [0.25, "#D9A55B"], [0.5, "#C8682E"], [1, "#7A2E1F"]],
+  wind: [[0, "#7FD1FF"], [10, "#5CD67A"], [20, "#F4D35E"], [30, "#FF8A3D"], [45, "#E5383B"]],
+};
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const rampAt = (r, v) => { if (v <= r[0][0]) return hex(r[0][1]); for (let i = 1; i < r.length; i++) if (v <= r[i][0]) { const [a, ca] = r[i - 1], [b, cb] = r[i], k = (v - a) / (b - a), x = hex(ca), y = hex(cb); return x.map((c, j) => Math.round(c + (y[j] - c) * k)); } return hex(r[r.length - 1][1]); };
+const rampCss = r => "linear-gradient(90deg," + r.map(([, c]) => c).join(",") + ")";
+async function gibsLayer(names, dates, levels) {
+  for (const name of names) for (const date of dates) { const tries = [];
+    for (const lv of levels) for (const ext of ["png", "jpg"]) { const url = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/" + name + "/default/" + date + "/GoogleMapsCompatible_Level" + lv + "/{z}/{y}/{x}." + ext;
+      tries.push(tryImg(url.replace("{z}", 3).replace("{y}", 3).replace("{x}", 2)).then(ok => (ok ? { url, lv } : Promise.reject()))); }
+    try { return await Promise.any(tries); } catch {} }
+  return null;
+}
+async function gridData(kind) {
+  const bb = MAP.map.getBounds().pad(0.1), N = 15, b = [bb.getSouth(), bb.getNorth(), bb.getWest(), bb.getEast()], key = kind + ":" + b.map(v => Math.round(v)).join(",");
+  const hit = EX.grid[key]; if (hit && Date.now() - hit.at < HOUR) return hit;
+  const lats = [], lons = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { lats.push((b[1] - (b[1] - b[0]) * r / (N - 1)).toFixed(2)); lons.push((b[2] + (b[3] - b[2]) * c / (N - 1)).toFixed(2)); }
+  const q = "latitude=" + lats.join(",") + "&longitude=" + lons.join(",") + "&forecast_hours=9&timezone=GMT&timeformat=unixtime";
+  const url = kind === "smoke" ? "https://air-quality-api.open-meteo.com/v1/air-quality?hourly=aerosol_optical_depth&" + q : "https://api.open-meteo.com/v1/forecast?hourly=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&" + q;
+  const r = await fetch(url); if (!r.ok) throw new Error("Open-Meteo answered " + r.status);
+  const j = await r.json(), arr = Array.isArray(j) ? j : [j];
+  return (EX.grid[key] = { at: Date.now(), N, b, times: arr[0].hourly.time.map(t => t * 1000), h: arr.map(x => x.hourly) });
+}
+function legend(html) { $("extraLeg").innerHTML = html; $("extraLeg").hidden = !html; }
+async function showExtra() {
+  EX.layer?.remove(); EX.layer = null; legend("");
+  const k = EX.kind, step = ["smoke", "temp", "wind"].includes(k);
+  $("hrStep").hidden = !step; $("extraSel").value = k;
+  if (!k || !MAP.map) return;
+  const L = window.L;
+  try {
+    if (k === "light") {
+      const g = await gibsLayer(["VIIRS_Black_Marble", "VIIRS_CityLights_2012"], ["2016-01-01", "2012-01-01"], [8, 7, 9]);
+      if (!g) throw new Error("NASA night lights didn't answer");
+      EX.layer = L.tileLayer(g.url, { maxNativeZoom: g.lv, maxZoom: 12, opacity: 0.9, zIndex: 15, className: "lights", attribution: "Night lights: NASA Black Marble" }).addTo(MAP.map);
+      legend('Brighter = more artificial light at night (NASA satellite, 2016). Dark areas are your best dark-sky spots.');
+    } else if (k === "fire") {
+      const d0 = new Date(), ds = [0, 1].map(n => new Date(d0 - n * DAY).toISOString().slice(0, 10));
+      const g = await gibsLayer(["VIIRS_NOAA20_Thermal_Anomalies_375m_All", "VIIRS_SNPP_Thermal_Anomalies_375m_All", "MODIS_Combined_Thermal_Anomalies_All"], ds, [8, 7, 9, 6]);
+      if (!g) throw new Error("NASA fire layer didn't answer");
+      EX.layer = L.tileLayer(g.url, { maxNativeZoom: g.lv, maxZoom: 12, zIndex: 15, attribution: "Fires: NASA FIRMS / GIBS" }).addTo(MAP.map);
+      legend('Red/orange dots = fires and other hot spots seen by satellite in the last day (NASA). Use it to see where smoke is coming from.');
+    } else {
+      $("hrLabel").textContent = "Loading…";
+      const G = await gridData(k), hrs = G.times.filter(t => t > Date.now() - HOUR).length, i0 = G.times.length - hrs;
+      EX.hr = Math.max(0, Math.min(hrs - 1, EX.hr)); const h = i0 + EX.hr, t = G.times[h];
+      $("hrLabel").textContent = EX.hr === 0 ? "Now" : (dayOf(t, zone()) !== today() ? wkday(t) + " " : "") + clock(t);
+      $("hrPrev").disabled = EX.hr === 0; $("hrNext").disabled = EX.hr >= hrs - 1;
+      const [s0, n0, w0, e0] = G.b, dy = (n0 - s0) / (G.N - 1) / 2, dx = (e0 - w0) / (G.N - 1) / 2;
+      if (k === "wind") {
+        EX.layer = L.layerGroup(G.h.map((x, n) => { const v = x.wind_speed_10m[h] ?? 0, dir = x.wind_direction_10m[h] ?? 0, [r, g2, b2] = rampAt(RAMPS.wind, v), r0 = Math.floor(n / G.N), c0 = n % G.N;
+          return L.marker([n0 - (n0 - s0) * r0 / (G.N - 1), w0 + (e0 - w0) * c0 / (G.N - 1)], { interactive: false, icon: L.divIcon({ className: "windarrow", iconSize: [22, 22], html: `<svg viewBox="0 0 20 20" style="transform:rotate(${dir + 180}deg)"><path d="M10 1.5l5 14-5-3.5-5 3.5z" fill="rgb(${r},${g2},${b2})" stroke="#0B1220" stroke-width=".8"/></svg>` }) }); })).addTo(MAP.map);
+        legend(`Wind 10 m above ground, mph <span class="ramp" style="background:${rampCss(RAMPS.wind)}"></span> 0 · 10 · 20 · 30 · 45+. Arrows point where the wind is blowing.`);
+      } else {
+        const cv = document.createElement("canvas"); cv.width = cv.height = G.N; const g = cv.getContext("2d"), img = g.createImageData(G.N, G.N);
+        G.h.forEach((x, n) => { if (k === "temp") { const f = (x.temperature_2m[h] ?? 0) * 1.8 + 32; img.data.set([...rampAt(RAMPS.temp, f), 150], n * 4); }
+          else { const a = x.aerosol_optical_depth[h] ?? 0; if (a >= 0.1) img.data.set([...rampAt(RAMPS.smoke, a), Math.min(210, 80 + a * 200)], n * 4); } });
+        g.putImageData(img, 0, 0);
+        EX.layer = L.imageOverlay(cv.toDataURL(), [[s0 - dy, w0 - dx], [n0 + dy, e0 + dx]], { zIndex: 15, className: "fc" }).addTo(MAP.map);
+        legend(k === "temp" ? `Temperature forecast, °F <span class="ramp" style="background:${rampCss(RAMPS.temp)}"></span> −10 · 32 · 68 · 100. One square per forecast point.`
+          : `Smoke and haze (aerosol depth) <span class="ramp" style="background:${rampCss(RAMPS.smoke)}"></span> 0.1 · 0.25 · 0.5 · 1+. Clear below 0.1; above 0.2 dims faint stars.`);
+      }
+    }
+  } catch (e) { legend("Couldn't load this map: " + esc(e.message)); $("hrLabel").textContent = "--"; }
+}
 
 // ---------- cloud loop: past satellite pictures, then the model's forecast cloud cover ----------
 const LOOP = { hours: store.get("loopH", 6), fc: store.get("loopFc", true), frames: [], i: 0, timer: null, fcLayers: [] };
@@ -582,6 +656,9 @@ function render() { renderNow(); if (S.aur) renderAurora(); else renderTonight()
   document.querySelectorAll("[data-layer]").forEach(b => b.addEventListener("click", () => toggleLayer(b.dataset.layer)));
   $("playBtn").addEventListener("click", playRadar);
   $("loopBtn").addEventListener("click", playLoop);
+  $("extraSel").addEventListener("change", e => { EX.kind = e.target.value; EX.hr = 0; store.set("extra", EX.kind); showExtra(); });
+  $("hrPrev").addEventListener("click", () => { EX.hr--; showExtra(); });
+  $("hrNext").addEventListener("click", () => { EX.hr++; showExtra(); });
   document.querySelectorAll("[data-h],[data-fc]").forEach(b => b.addEventListener("click", () => setLoopOpt(b)));
   setLoopOpt({ dataset: {} });
   const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); initMap(); } }, { rootMargin: "300px" });

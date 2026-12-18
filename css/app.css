@@ -212,3 +212,13 @@ svg.aur { width: 26px; height: 18px; }
 .chance p { margin: 2px 0 0; color: var(--soft); font-size: 14px; }
 #placeName { overflow: hidden; text-overflow: ellipsis; }
 #srcSel { field-sizing: content; max-width: 140px; }
+.extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.extra label { font-size: 13px; color: var(--dim); }
+.extra select { min-width: 0; }
+.hrstep { display: inline-flex; align-items: center; gap: 6px; }
+.hrstep b { min-width: 6.5em; text-align: center; font-size: 14px; }
+.extraleg { margin: 0 0 10px; }
+.extraleg .ramp { display: inline-block; width: 120px; height: 10px; border-radius: 3px; vertical-align: -1px; margin: 0 6px; }
+.windarrow { font-size: 0; }
+.windarrow svg { width: 22px; height: 22px; display: block; }
+.lights { mix-blend-mode: screen; }
