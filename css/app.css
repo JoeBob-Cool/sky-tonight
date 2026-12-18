@@ -245,3 +245,20 @@ svg.band { width: 100%; height: 140px; display: block; margin-top: 10px; }
 .hl { text-align: center; line-height: 1; }
 .hl b { font-size: 20px; text-shadow: 0 0 3px #000; display: block; }
 .hl small { font-size: 10px; color: #fff; text-shadow: 0 0 3px #000; }
+
+/* Desktop layout A: dashboard grid. Phones and tablets keep the single column above. */
+@media (min-width: 1100px) {
+  main { max-width: 1440px; padding: 16px 24px 40px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start;
+    grid-template-areas: "st st st" "now tw tw" "nx tw tw" "hr hr hr" "mp mp dy" "mp mp aq" "ev ot ot" "ft ft ft"; }
+  #status { grid-area: st; } #now { grid-area: now; } #nextEvent { grid-area: nx; } #tonight { grid-area: tw; }
+  #hourly { grid-area: hr; } #map { grid-area: mp; } #daily { grid-area: dy; } #air { grid-area: aq; }
+  #events { grid-area: ev; } #other { grid-area: ot; } main > footer { grid-area: ft; }
+  #now { background: var(--box); border-radius: var(--r); padding: 16px; }
+  #now .fact { background: var(--box2); }
+  #mapBox { height: 560px; }
+  #omap { height: 420px; }
+  #tonight .tw, #tonight .split { margin-top: 4px; }
+  .tabs { justify-content: center; }
+  #daily #days { max-height: 520px; overflow-y: auto; }
+}
+@media (min-width: 1100px) and (max-height: 760px) { #mapBox { height: 460px; } }
