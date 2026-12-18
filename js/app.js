@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
 import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js";
-import { HOME, JANE, COMPASS, SHEET_VIEW, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames } from "./data.js";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames } from "./data.js";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -293,7 +293,6 @@ function useGps() {
 // ---------- wiring ----------
 function render() { renderNow(); renderTonight(); renderHourly(); renderDaily(); renderAir(); renderNext(); renderEvents(); }
 {
-  $("sheetLink").href = SHEET_VIEW;
   $("placeBtn").addEventListener("click", () => { renderSaved(); $("placeMsg").textContent = ""; $("placeDlg").showModal(); });
   $("findBtn").addEventListener("click", findPlaces);
   $("placeIn").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); findPlaces(); } });
