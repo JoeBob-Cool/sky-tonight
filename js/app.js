@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797597853";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797597853";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797598540";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797598540";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -391,17 +391,28 @@ async function gibsLayer(names, dates, levels) {
     try { return await Promise.any(tries); } catch {} }
   return null;
 }
-async function gridData(kind) {
-  const bb = MAP.map.getBounds().pad(0.1), N = 15, b = [bb.getSouth(), bb.getNorth(), bb.getWest(), bb.getEast()], key = kind + ":" + b.map(v => Math.round(v)).join(",");
-  const hit = EX.grid[key]; if (hit && Date.now() - hit.at < HOUR) return hit;
-  const lats = [], lons = [];
+// One shared forecast grid per data source, reused while the view stays inside it, so Open-Meteo isn't asked over and over.
+// "wx" holds clouds, temperature and wind for both the cloud loop and the forecast maps; "aq" holds smoke.
+const GRID = { wx: store.get("grid.wx", null), aq: store.get("grid.aq", null), wait: 0 };
+const inside = (g, bb) => g && bb.getSouth() >= g.b[0] && bb.getNorth() <= g.b[1] && bb.getWest() >= g.b[2] && bb.getEast() <= g.b[3];
+async function grid(src) {
+  const view = MAP.map.getBounds(), old = GRID[src];
+  if (old && Date.now() - old.at < HOUR && inside(old, view)) return old;
+  if (Date.now() < GRID.wait) throw new Error("Open-Meteo asked us to slow down; try again in a minute");
+  const bb = view.pad(0.4), N = 11, b = [bb.getSouth(), bb.getNorth(), bb.getWest(), bb.getEast()], lats = [], lons = [];
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { lats.push((b[1] - (b[1] - b[0]) * r / (N - 1)).toFixed(2)); lons.push((b[2] + (b[3] - b[2]) * c / (N - 1)).toFixed(2)); }
   const q = "latitude=" + lats.join(",") + "&longitude=" + lons.join(",") + "&forecast_hours=9&timezone=GMT&timeformat=unixtime";
-  const url = kind === "smoke" ? "https://air-quality-api.open-meteo.com/v1/air-quality?hourly=aerosol_optical_depth&" + q : "https://api.open-meteo.com/v1/forecast?hourly=temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&" + q;
-  const r = await fetch(url); if (!r.ok) throw new Error("Open-Meteo answered " + r.status);
+  const url = src === "aq" ? "https://air-quality-api.open-meteo.com/v1/air-quality?hourly=aerosol_optical_depth&" + q
+    : "https://api.open-meteo.com/v1/forecast?hourly=cloud_cover,temperature_2m,wind_speed_10m,wind_direction_10m&wind_speed_unit=mph&" + q;
+  const r = await fetch(url);
+  if (r.status === 429) { GRID.wait = Date.now() + 60000; throw new Error("Open-Meteo's free limit was hit; try again in a minute"); }
+  if (!r.ok) throw new Error("Open-Meteo answered " + r.status);
   const j = await r.json(), arr = Array.isArray(j) ? j : [j];
-  return (EX.grid[key] = { at: Date.now(), N, b, times: arr[0].hourly.time.map(t => t * 1000), h: arr.map(x => x.hourly) });
+  GRID[src] = { at: Date.now(), N, b, times: arr[0].hourly.time.map(t => t * 1000), h: arr.map(x => x.hourly) };
+  store.set("grid." + src, GRID[src]);
+  return GRID[src];
 }
+const gridData = kind => grid(kind === "smoke" ? "aq" : "wx");
 function legend(html) { $("extraLeg").innerHTML = html; $("extraLeg").hidden = !html; }
 async function showExtra() {
   EX.layer?.remove(); EX.layer = null; legend("");
@@ -449,7 +460,7 @@ async function showExtra() {
         legend(`Wind 10 m above ground, mph <span class="ramp" style="background:${rampCss(RAMPS.wind)}"></span> 0 · 10 · 20 · 30 · 45+. Arrows point where the wind is blowing.`);
       } else {
         const cv = document.createElement("canvas"); cv.width = cv.height = G.N; const g = cv.getContext("2d"), img = g.createImageData(G.N, G.N);
-        G.h.forEach((x, n) => { if (k === "temp") { const f = (x.temperature_2m[h] ?? 0) * 1.8 + 32; img.data.set([...rampAt(RAMPS.temp, f), 150], n * 4); }
+        G.h.forEach((x, n) => { if (n >= G.N * G.N) return; if (k === "temp") { const f = (x.temperature_2m[h] ?? 0) * 1.8 + 32; img.data.set([...rampAt(RAMPS.temp, f), 150], n * 4); }
           else { const a = x.aerosol_optical_depth[h] ?? 0; if (a >= 0.1) img.data.set([...rampAt(RAMPS.smoke, a), Math.min(210, 80 + a * 200)], n * 4); } });
         g.putImageData(img, 0, 0);
         EX.layer = L.imageOverlay(cv.toDataURL(), [[s0 - dy, w0 - dx], [n0 + dy, e0 + dx]], { zIndex: 15, className: "fc" }).addTo(MAP.map);
@@ -475,27 +486,14 @@ function satFrames(k) {
 }
 // Forecast clouds: one Open-Meteo request for a grid of points around the map, drawn as soft white shading.
 async function forecastFrames() {
-  // Grid covers what's on screen (plus a margin), so the forecast fills the whole map.
-  const bb = MAP.map.getBounds().pad(0.15), N = 15, S0 = bb.getSouth(), N0 = bb.getNorth(), W0 = bb.getWest(), E0 = bb.getEast();
-  const key = "fc:" + [S0, N0, W0, E0].map(v => Math.round(v)).join(","), cached = store.get(key, null);
-  let grid = cached && Date.now() - cached.at < HOUR ? cached : null;
-  if (!grid) {
-    const lats = [], lons = [];
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { lats.push((N0 - (N0 - S0) * r / (N - 1)).toFixed(2)); lons.push((W0 + (E0 - W0) * c / (N - 1)).toFixed(2)); }
-    const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lats.join(",") + "&longitude=" + lons.join(",") + "&hourly=cloud_cover&forecast_hours=9&timezone=GMT&timeformat=unixtime");
-    if (!res.ok) throw new Error("Forecast clouds answered " + res.status);
-    const j = await res.json(), arr = Array.isArray(j) ? j : [j];
-    grid = { at: Date.now(), N, b: [S0, N0, W0, E0], times: arr[0].hourly.time.map(t => t * 1000), v: arr.map(x => x.hourly.cloud_cover) };
-    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith("sky.fc:")) localStorage.removeItem(k); } } catch {}
-    store.set(key, grid);
-  }
-  const [s0, n0, w0, e0] = grid.b, half = [(n0 - s0) / (grid.N - 1) / 2, (e0 - w0) / (grid.N - 1) / 2], out = [];
+  const G = await grid("wx"), grd = { N: G.N, b: G.b, times: G.times, v: G.h.map(x => x.cloud_cover) };
+  const [s0, n0, w0, e0] = grd.b, half = [(n0 - s0) / (grd.N - 1) / 2, (e0 - w0) / (grd.N - 1) / 2], out = [];
   // No smoothing: each grid point is drawn as one square of its own forecast value.
   const bounds = [[s0 - half[0], w0 - half[1]], [n0 + half[0], e0 + half[1]]];
-  grid.times.forEach((t, h) => {
+  grd.times.forEach((t, h) => {
     if (t < Date.now() - HOUR / 2 || t > Date.now() + 8.5 * HOUR) return;
-    const cv = document.createElement("canvas"); cv.width = cv.height = grid.N; const g = cv.getContext("2d"), img = g.createImageData(grid.N, grid.N);
-    grid.v.forEach((series, k) => { const a = Math.max(0, Math.min(100, series[h] ?? 0)); img.data.set([235, 240, 248, Math.round(a / 100 * 190)], k * 4); });
+    const cv = document.createElement("canvas"); cv.width = cv.height = grd.N; const g = cv.getContext("2d"), img = g.createImageData(grd.N, grd.N);
+    grd.v.forEach((series, k) => { if (k >= grd.N * grd.N) return; const a = Math.max(0, Math.min(100, series[h] ?? 0)); img.data.set([235, 240, 248, Math.round(a / 100 * 190)], k * 4); });
     g.putImageData(img, 0, 0);
     out.push({ at: t, kind: "fc", layer: window.L.imageOverlay(cv.toDataURL(), bounds, { opacity: 0, zIndex: 12, className: "fc" }) });
   });
@@ -699,5 +697,6 @@ function render() { renderNow(); if (S.aur) renderAurora(); else renderTonight()
   setInterval(() => { if (!document.hidden && MAP.map) refreshMap(); }, 10 * 60000);
   setInterval(() => { if (!document.hidden && !S.loading) renderNow(), renderTonight(); }, 60000);
   S.lastLoad = Date.now();
+  try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k?.startsWith("sky.fc:")) localStorage.removeItem(k); } } catch {}
   render(); loadAll();
 }
