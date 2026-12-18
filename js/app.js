@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592210";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592210";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592396";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592396";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -339,11 +339,18 @@ function toggleLayer(name) {
   if (name === "radar") { MAP.on.radar = !MAP.on.radar; showFrame(MAP.frame); showSat(); return; }
   MAP.sat = MAP.sat === name ? null : name; store.set("sat", MAP.sat); if (LOOP.timer) { stopLoop(); playLoop(); } else showSat();
 }
-function playRadar() {
+async function playRadar() {
   const b = $("playBtn");
   if (MAP.timer) { clearInterval(MAP.timer); MAP.timer = null; b.textContent = "▶ Play radar"; b.classList.remove("on"); showFrame(MAP.radar.length - 1); return; }
-  if (!MAP.radar.length) return; b.textContent = "■ Stop radar"; b.classList.add("on"); let i = 0;
-  MAP.timer = setInterval(() => { showFrame(i); i = (i + 1) % MAP.radar.length; }, 600);
+  if (!MAP.radar.length || MAP.radarLoading) return;
+  if (!MAP.on.radar) { MAP.on.radar = true; showSat(); }
+  b.textContent = "Loading…"; MAP.radarLoading = true;
+  // Radar frames sit on the map invisibly, so their tiles may not have been fetched; nudge each one, then wait.
+  const wait = preload(MAP.radar, "Loading radar frames");
+  MAP.radar.forEach(l => l.redraw()); await wait; MAP.radarLoading = false;
+  $("loopNote").textContent = "";
+  b.textContent = "■ Stop radar"; b.classList.add("on"); let i = 0;
+  MAP.timer = setInterval(() => { showFrame(i); i = (i + 1) % MAP.radar.length; }, 500);
 }
 function moveMap() { if (!MAP.map) return; const p = S.place; MAP.map.setView([p.lat, p.lon], MAP.map.getZoom()); MAP.pin.setLatLng([p.lat, p.lon]); }
 
@@ -362,26 +369,42 @@ function satFrames(k) {
 }
 // Forecast clouds: one Open-Meteo request for a grid of points around the map, drawn as soft white shading.
 async function forecastFrames() {
-  const ctr = MAP.map.getCenter(), N = 13, dLat = 4, dLon = 5, lats = [], lons = [];
-  const key = "fc:" + ctr.lat.toFixed(1) + "," + ctr.lng.toFixed(1), cached = store.get(key, null);
+  // Grid covers what's on screen (plus a margin), so the forecast fills the whole map.
+  const bb = MAP.map.getBounds().pad(0.15), N = 15, S0 = bb.getSouth(), N0 = bb.getNorth(), W0 = bb.getWest(), E0 = bb.getEast();
+  const key = "fc:" + [S0, N0, W0, E0].map(v => Math.round(v)).join(","), cached = store.get(key, null);
   let grid = cached && Date.now() - cached.at < HOUR ? cached : null;
   if (!grid) {
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { lats.push((ctr.lat + dLat - 2 * dLat * r / (N - 1)).toFixed(2)); lons.push((ctr.lng - dLon + 2 * dLon * c / (N - 1)).toFixed(2)); }
+    const lats = [], lons = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { lats.push((N0 - (N0 - S0) * r / (N - 1)).toFixed(2)); lons.push((W0 + (E0 - W0) * c / (N - 1)).toFixed(2)); }
     const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lats.join(",") + "&longitude=" + lons.join(",") + "&hourly=cloud_cover&forecast_hours=25&timezone=GMT&timeformat=unixtime");
     if (!res.ok) throw new Error("Forecast clouds answered " + res.status);
     const j = await res.json(), arr = Array.isArray(j) ? j : [j];
-    grid = { at: Date.now(), N, lat: ctr.lat, lon: ctr.lng, dLat, dLon, times: arr[0].hourly.time.map(t => t * 1000), v: arr.map(x => x.hourly.cloud_cover) };
+    grid = { at: Date.now(), N, b: [S0, N0, W0, E0], times: arr[0].hourly.time.map(t => t * 1000), v: arr.map(x => x.hourly.cloud_cover) };
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith("sky.fc:")) localStorage.removeItem(k); } } catch {}
     store.set(key, grid);
   }
-  const bounds = [[grid.lat - grid.dLat, grid.lon - grid.dLon], [grid.lat + grid.dLat, grid.lon + grid.dLon]], out = [];
+  const [s0, n0, w0, e0] = grid.b, bounds = [[s0, w0], [n0, e0]], out = [], R = 160;
   grid.times.forEach((t, h) => {
     if (t < Date.now() - HOUR / 2) return;
-    const cv = document.createElement("canvas"); cv.width = cv.height = grid.N; const g = cv.getContext("2d"), img = g.createImageData(grid.N, grid.N);
-    grid.v.forEach((series, k) => { const a = Math.max(0, Math.min(100, series[h] ?? 0)); img.data.set([235, 240, 248, Math.round(a / 100 * 215)], k * 4); });
+    // Smooth the coarse grid into a 160×160 picture (bilinear), so it reads as soft cloud, not blocks.
+    const at = (r, c) => Math.max(0, Math.min(100, grid.v[r * grid.N + c]?.[h] ?? 0));
+    const cv = document.createElement("canvas"); cv.width = cv.height = R; const g = cv.getContext("2d"), img = g.createImageData(R, R);
+    for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) {
+      const fy = y / (R - 1) * (grid.N - 1), fx = x / (R - 1) * (grid.N - 1), r0 = Math.floor(fy), c0 = Math.floor(fx), r1 = Math.min(grid.N - 1, r0 + 1), c1 = Math.min(grid.N - 1, c0 + 1), dy = fy - r0, dx = fx - c0;
+      const v = at(r0, c0) * (1 - dx) * (1 - dy) + at(r0, c1) * dx * (1 - dy) + at(r1, c0) * (1 - dx) * dy + at(r1, c1) * dx * dy;
+      img.data.set([235, 240, 248, Math.round(Math.max(0, v - 10) / 90 * 200)], (y * R + x) * 4);
+    }
     g.putImageData(img, 0, 0);
     out.push({ at: t, kind: "fc", layer: window.L.imageOverlay(cv.toDataURL(), bounds, { opacity: 0, zIndex: 12, className: "fc" }) });
   });
   return out;
+}
+// Resolves once a layer's pictures have loaded (or after 12 seconds, so one slow tile can't stall the loop).
+const loaded = layer => new Promise(res => { const t = setTimeout(res, 12000); layer.once("load", () => { clearTimeout(t); res(); }); });
+async function preload(layers, label) {
+  let done = 0; const n = layers.length;
+  $("loopNote").textContent = label + " 0/" + n + "…";
+  await Promise.all(layers.map(l => loaded(l).then(() => { done++; $("loopNote").textContent = label + " " + done + "/" + n + "…"; })));
 }
 async function buildLoop() {
   stopLoop(true); $("loopNote").textContent = "Loading frames…";
@@ -389,7 +412,9 @@ async function buildLoop() {
   const k = MAP.sat ?? "ir", past = satFrames(k);
   let fut = []; if (LOOP.fc) { try { fut = await forecastFrames(); } catch (e) { $("loopNote").textContent = "Forecast clouds couldn't load (" + e.message + "). "; } }
   LOOP.frames = [...past, ...fut];
+  const wait = preload(LOOP.frames.map(f => f.layer), "Loading cloud frames");
   LOOP.frames.forEach(f => f.layer.addTo(MAP.map));
+  await wait;
   return LOOP.frames.length;
 }
 function showLoop(i) {
@@ -412,7 +437,7 @@ async function playLoop() {
   const n = await buildLoop(); if (!n) { $("loopNote").textContent += "No cloud frames to play."; stopLoop(); return; }
   for (const c of Object.values(SAT)) c.tl?.remove();
   const past = LOOP.frames.filter(f => f.kind === "sat").length, fut = n - past;
-  $("loopNote").textContent = `${past} satellite pictures over the last ${LOOP.hours} hours` + (fut ? `, then ${fut} hours of forecast cloud cover (model, points about 75 km apart, smoothed)` : "") + ".";
+  $("loopNote").textContent = `${past} satellite pictures over the last ${LOOP.hours} hours` + (fut ? `, then ${fut} hours of forecast cloud cover (weather model, smoothed)` : "") + ".";
   let i = 0; showLoop(0);
   LOOP.timer = setInterval(() => { i = (i + 1) % n; showLoop(i); }, LOOP.frames[i]?.kind === "fc" ? 700 : 450);
 }
