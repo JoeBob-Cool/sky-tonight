@@ -186,7 +186,7 @@ h3.sub:first-child { margin-top: 0; }
 .maptools.loop { margin: 10px 0 0; }
 #loopTime { font-weight: 600; color: var(--soft); margin: 0; }
 #loopTime.fcnow { color: var(--accent); }
-.fc { image-rendering: auto; }
+.fc { image-rendering: pixelated; }
 #frameTime { margin: 0; font-weight: 600; color: var(--soft); }
 /* Crossfade between loop frames so playback looks smooth, not flickery. */
 #mapBox .leaflet-layer, #mapBox .leaflet-image-layer { transition: opacity .35s linear; }

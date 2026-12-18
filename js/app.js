@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592636";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592636";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592852";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592852";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -281,7 +281,7 @@ async function initMap() {
 }
 async function setupRadar() {
   try { const { host, frames } = await radarFrames(); if (!frames.length) throw new Error("no frames");
-    MAP.radar = frames.map(f => window.L.tileLayer(host + f.path + "/256/{z}/{x}/{y}/2/1_1.png", { maxNativeZoom: 7, maxZoom: 12, opacity: 0, zIndex: 20, attribution: "Radar © RainViewer" }));
+    MAP.radar = frames.map(f => Object.assign(window.L.tileLayer(host + f.path + "/256/{z}/{x}/{y}/2/1_1.png", { maxNativeZoom: 7, maxZoom: 12, opacity: 0, zIndex: 20, attribution: "Radar © RainViewer" }), { tpl: host + f.path + "/256/{z}/{x}/{y}/2/1_1.png", nz: 7 }));
     MAP.radar.forEach(l => l.addTo(MAP.map)); MAP.times = frames.map(f => f.time * 1000); showFrame(MAP.radar.length - 1); }
   catch (e) { $("mapNote").textContent = "Radar couldn't load (" + e.message + "). " + $("mapNote").textContent; }
 }
@@ -341,12 +341,13 @@ function toggleLayer(name) {
 }
 async function playRadar() {
   const b = $("playBtn");
-  if (MAP.timer) { clearInterval(MAP.timer); MAP.timer = null; b.textContent = "▶ Play radar"; b.classList.remove("on"); showFrame(MAP.radar.length - 1); return; }
+  if (MAP.timer) { clearInterval(MAP.timer); MAP.timer = null; b.textContent = "▶ Play radar"; b.classList.remove("on"); showFrame(MAP.radar.length - 1); clearMem(); return; }
   if (!MAP.radar.length || MAP.radarLoading) return;
   if (!MAP.on.radar) { MAP.on.radar = true; showSat(); }
   b.textContent = "Loading…"; MAP.radarLoading = true;
   // Radar frames sit on the map invisibly, so their tiles may not have been fetched; nudge each one, then wait.
-  const wait = preload(MAP.radar, "Loading radar frames");
+  await download(MAP.radar.flatMap(l => tileUrls(l.tpl, l.nz)), "Downloading radar frames");
+  const wait = preload(MAP.radar, "Drawing radar frames");
   MAP.radar.forEach(l => l.redraw()); await wait; MAP.radarLoading = false;
   $("loopNote").textContent = "";
   b.textContent = "■ Stop radar"; b.classList.add("on"); let i = 0;
@@ -363,7 +364,7 @@ function satFrames(k) {
   const iso = t => new Date(t).toISOString().slice(0, 19) + "Z", latest = c.hit.at, step = STEP[LOOP.hours] * 60000, out = [];
   for (let t = latest - LOOP.hours * HOUR; t <= latest; t += step) {
     const url = c.hit.url.replace(iso(latest), iso(t));
-    out.push({ at: t, kind: "sat", layer: window.L.tileLayer(url, { maxNativeZoom: c.hit.lv, maxZoom: 12, opacity: 0, zIndex: 11, className: c.className }) });
+    out.push({ at: t, kind: "sat", tpl: url, nz: c.hit.lv, layer: window.L.tileLayer(url, { maxNativeZoom: c.hit.lv, maxZoom: 12, opacity: 0, zIndex: 11, className: c.className }) });
   }
   return out;
 }
@@ -383,22 +384,36 @@ async function forecastFrames() {
     try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith("sky.fc:")) localStorage.removeItem(k); } } catch {}
     store.set(key, grid);
   }
-  const [s0, n0, w0, e0] = grid.b, bounds = [[s0, w0], [n0, e0]], out = [], R = 120;
+  const [s0, n0, w0, e0] = grid.b, half = [(n0 - s0) / (grid.N - 1) / 2, (e0 - w0) / (grid.N - 1) / 2], out = [];
+  // No smoothing: each grid point is drawn as one square of its own forecast value.
+  const bounds = [[s0 - half[0], w0 - half[1]], [n0 + half[0], e0 + half[1]]];
   grid.times.forEach((t, h) => {
-    if (t < Date.now() - HOUR / 2) return;
-    // Smooth the coarse grid into a 120×120 picture (bilinear), so it reads as soft cloud, not blocks.
-    const at = (r, c) => Math.max(0, Math.min(100, grid.v[r * grid.N + c]?.[h] ?? 0));
-    const cv = document.createElement("canvas"); cv.width = cv.height = R; const g = cv.getContext("2d"), img = g.createImageData(R, R);
-    for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) {
-      const fy = y / (R - 1) * (grid.N - 1), fx = x / (R - 1) * (grid.N - 1), r0 = Math.floor(fy), c0 = Math.floor(fx), r1 = Math.min(grid.N - 1, r0 + 1), c1 = Math.min(grid.N - 1, c0 + 1), dy = fy - r0, dx = fx - c0;
-      const v = at(r0, c0) * (1 - dx) * (1 - dy) + at(r0, c1) * dx * (1 - dy) + at(r1, c0) * (1 - dx) * dy + at(r1, c1) * dx * dy;
-      img.data.set([235, 240, 248, Math.round(Math.max(0, v - 10) / 90 * 200)], (y * R + x) * 4);
-    }
+    if (t < Date.now() - HOUR / 2 || t > Date.now() + 8.5 * HOUR) return;
+    const cv = document.createElement("canvas"); cv.width = cv.height = grid.N; const g = cv.getContext("2d"), img = g.createImageData(grid.N, grid.N);
+    grid.v.forEach((series, k) => { const a = Math.max(0, Math.min(100, series[h] ?? 0)); img.data.set([235, 240, 248, Math.round(a / 100 * 190)], k * 4); });
     g.putImageData(img, 0, 0);
     out.push({ at: t, kind: "fc", layer: window.L.imageOverlay(cv.toDataURL(), bounds, { opacity: 0, zIndex: 12, className: "fc" }) });
   });
   return out;
 }
+// ---------- frame downloads ----------
+// Frames are downloaded into memory first (held as decoded pictures), then drawn, so playback doesn't wait on the network.
+// The memory is let go when a loop stops, when the app goes to the background, and when it's closed.
+const MEM = { imgs: [] };
+function tileUrls(tpl, nativeZoom) {
+  const z = Math.min(Math.round(MAP.map.getZoom()), nativeZoom), b = MAP.map.getBounds(), n = 2 ** z, out = [];
+  const a = MAP.map.project(b.getNorthWest(), z).divideBy(256).floor(), c = MAP.map.project(b.getSouthEast(), z).divideBy(256).floor();
+  for (let y = Math.max(0, a.y); y <= Math.min(n - 1, c.y); y++) for (let x = a.x; x <= c.x; x++) out.push(tpl.replace("{z}", z).replace("{y}", y).replace("{x}", ((x % n) + n) % n));
+  return out;
+}
+async function download(urls, label) {
+  const n = urls.length; let done = 0, next = 0;
+  $("loopNote").textContent = label + " 0/" + n + "…";
+  const one = url => new Promise(res => { const im = new Image(), t = setTimeout(res, 12000); im.onload = im.onerror = () => { clearTimeout(t); res(); }; im.src = url; MEM.imgs.push(im); });
+  const worker = async () => { while (next < n) { await one(urls[next++]); done++; if (done % 4 === 0 || done === n) $("loopNote").textContent = label + " " + done + "/" + n + "…"; } };
+  await Promise.all(Array.from({ length: 8 }, worker));
+}
+function clearMem() { MEM.imgs.forEach(im => { im.onload = im.onerror = null; im.src = ""; }); MEM.imgs = []; }
 // Resolves once a layer's pictures have loaded (or after 12 seconds, so one slow tile can't stall the loop).
 const loaded = layer => new Promise(res => { const t = setTimeout(res, 12000); layer.once("load", () => { clearTimeout(t); res(); }); });
 async function preload(layers, label) {
@@ -412,7 +427,8 @@ async function buildLoop() {
   const k = MAP.sat ?? "ir", past = satFrames(k);
   let fut = []; if (LOOP.fc) { try { fut = await forecastFrames(); } catch (e) { $("loopNote").textContent = "Forecast clouds couldn't load (" + e.message + "). "; } }
   LOOP.frames = [...past, ...fut];
-  const wait = preload(LOOP.frames.map(f => f.layer), "Loading cloud frames");
+  await download(past.flatMap(f => tileUrls(f.tpl, f.nz)), "Downloading cloud frames");
+  const wait = preload(LOOP.frames.map(f => f.layer), "Drawing cloud frames");
   LOOP.frames.forEach(f => f.layer.addTo(MAP.map));
   await wait;
   return LOOP.frames.length;
@@ -426,7 +442,7 @@ function showLoop(i) {
 }
 function stopLoop(quiet) {
   if (LOOP.timer) clearInterval(LOOP.timer); LOOP.timer = null;
-  LOOP.frames.forEach(f => f.layer.setOpacity(0));
+  LOOP.frames.forEach(f => f.layer.remove()); LOOP.frames = []; clearMem();
   $("loopBtn").textContent = "▶ Play clouds"; $("loopBtn").classList.remove("on");
   if (!quiet) { $("loopTime").textContent = ""; showSat(); }
 }
@@ -437,7 +453,7 @@ async function playLoop() {
   const n = await buildLoop(); if (!n) { $("loopNote").textContent += "No cloud frames to play."; stopLoop(); return; }
   for (const c of Object.values(SAT)) c.tl?.remove();
   const past = LOOP.frames.filter(f => f.kind === "sat").length, fut = n - past;
-  $("loopNote").textContent = `${past} satellite pictures over the last ${LOOP.hours} hours` + (fut ? `, then ${fut} hours of forecast cloud cover (weather model, smoothed)` : "") + ".";
+  $("loopNote").textContent = `${past} satellite pictures over the last ${LOOP.hours} hours` + (fut ? `, then ${fut} hours of forecast cloud cover (weather model, one square per forecast point)` : "") + ".";
   let i = 0; showLoop(0);
   LOOP.timer = setInterval(() => { i = (i + 1) % n; showLoop(i); }, LOOP.frames[i]?.kind === "fc" ? 700 : 450);
 }
@@ -506,6 +522,9 @@ function render() { renderNow(); renderTonight(); renderHourly(); renderDaily();
   setLoopOpt({ dataset: {} });
   const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); initMap(); } }, { rootMargin: "300px" });
   io.observe($("mapBox"));
+  const letGo = () => { if (LOOP.timer) stopLoop(); if (MAP.timer) playRadar(); clearMem(); };
+  addEventListener("pagehide", letGo);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) letGo(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.lastLoad && Date.now() - S.lastLoad > 15 * 60000) { S.lastLoad = Date.now(); loadAll(); } });
   setInterval(() => { if (!document.hidden) { S.lastLoad = Date.now(); loadAll(); } }, 30 * 60000);
   setInterval(() => { if (!document.hidden && MAP.map) refreshMap(); }, 10 * 60000);
