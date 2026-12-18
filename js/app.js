@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797626480";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797626480";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797626652";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797626652";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -627,7 +627,9 @@ function drawOval() {
   const d = AUR.data, L = window.L, p = S.place; if (!d?.ov || !L) return;
   AUR.map?.remove();
   const north = p.lat >= 0, s0 = north ? 10 : -84, n0 = north ? 84 : -10, w0 = p.lon - 170, e0 = p.lon + 170;
-  AUR.map = L.map("ovalMap", { zoomControl: false, attributionControl: true, scrollWheelZoom: false }).fitBounds([[north ? 28 : -75, p.lon - 45], [north ? 75 : -28, p.lon + 45]]);
+  // Frame your place at the bottom and the auroral zone above it, centered on your longitude.
+  const top = north ? Math.min(78, Math.max(p.lat + 20, 68)) : Math.max(-78, Math.min(p.lat - 20, -68)), bot = north ? p.lat - 6 : p.lat + 6;
+  AUR.map = L.map("ovalMap", { zoomControl: true, attributionControl: true, scrollWheelZoom: false, zoomSnap: 0.25 }).fitBounds([[Math.min(top, bot), p.lon - 35], [Math.max(top, bot), p.lon + 35]]);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 8, className: "base", attribution: "© OpenStreetMap contributors · NOAA SWPC" }).addTo(AUR.map);
   // Paint the probability grid in Mercator rows so it lines up with the map.
   const W = 520, H = 260, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), img = g.createImageData(W, H);
@@ -776,5 +778,6 @@ function render() { renderNow(); if (S.aur) renderAurora(); else renderTonight()
   setInterval(() => { if (!document.hidden && !S.loading) renderNow(), renderTonight(); }, 60000);
   S.lastLoad = Date.now();
   try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k?.startsWith("sky.fc:")) localStorage.removeItem(k); } } catch {}
+  window.SKYDEBUG = { S, MAP, AUR };
   render(); loadAll();
 }
