@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=1797627325">
+<link rel="stylesheet" href="css/app.css?v=1797627591">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -149,6 +149,15 @@
       </select>
     </div>
     <div id="otherBox"><p class="note">Pick something above.</p></div>
+    <div id="omWrap">
+      <h3 class="sub">Map</h3>
+      <div class="extra"><button class="chip on" id="omLoad">Load map for this view</button>
+        <span class="hrstep" id="omStep" hidden><button class="chip icon" id="omPrev" aria-label="Earlier hour">‹</button><b id="omLabel">Now</b><button class="chip icon" id="omNext" aria-label="Later hour">›</button></span></div>
+      <div class="legend extraleg" id="omLeg"></div>
+      <div id="omap"></div>
+      <p class="note">Tap anywhere on the map for that spot's exact forecast. One square per forecast point.</p>
+    </div>
+    <p class="note" id="omNote"></p>
   </section>
 
   <footer>Weather: National Weather Service and Open-Meteo. Sun and moon times are calculated for a flat horizon; ridges can shift them by minutes.</footer>
@@ -168,6 +177,6 @@
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script type="module" src="js/app.js?v=1797627325"></script>
+<script type="module" src="js/app.js?v=1797627591"></script>
 </body>
 </html>
