@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797626652";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797626652";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797627325";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797627325";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -704,6 +704,93 @@ document.addEventListener("click", async e => {
   store.set("saved", S.saved); b.textContent = "★ Saved"; b.disabled = true;
 });
 
+
+// ---------- Other: CAPE, freezing level, pressure, fog, cloud base, wind confidence, tides and waves ----------
+const OT = { kind: store.get("other", "cape"), cache: {} };
+async function otherData(src) {
+  const p = S.place, key = src + ":" + p.lat.toFixed(3) + "," + p.lon.toFixed(3), hit = OT.cache[key];
+  if (hit && Date.now() - hit.at < HOUR) return hit;
+  if (Date.now() < GRID.wait) throw new Error("Open-Meteo asked us to slow down; try again in a minute");
+  const ll = "latitude=" + p.lat.toFixed(4) + "&longitude=" + p.lon.toFixed(4) + "&forecast_hours=48&timezone=auto&timeformat=unixtime";
+  const url = src === "ens" ? "https://ensemble-api.open-meteo.com/v1/ensemble?models=gfs_seamless&hourly=wind_speed_10m,wind_direction_10m&" + ll
+    : src === "sea" ? "https://marine-api.open-meteo.com/v1/marine?hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,sea_level_height_msl&" + ll
+    : "https://api.open-meteo.com/v1/forecast?hourly=cape,freezing_level_height,surface_pressure,pressure_msl,visibility,temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover_low&" + ll + (p.elev != null ? "&elevation=" + p.elev : "");
+  const r = await fetch(url);
+  if (r.status === 429) { GRID.wait = Date.now() + 60000; throw new Error("Open-Meteo's free limit was hit; try again in a minute"); }
+  if (!r.ok) { let why = ""; try { why = (await r.json()).reason ?? ""; } catch {} throw new Error(why || "Open-Meteo answered " + r.status); }
+  const j = await r.json();
+  return (OT.cache[key] = { at: Date.now(), h: j.hourly, t: j.hourly.time.map(x => x * 1000), elev: j.elevation });
+}
+// Simple 48-hour bar chart; colorOf picks each bar's color.
+function bars(t, vals, max, colorOf, label) {
+  const days = []; t.forEach(x => { const dn = dayOf(x, zone()); if (!days.length || days[days.length - 1].d !== dn) days.push({ d: dn, n: 0, t: x }); days[days.length - 1].n++; });
+  return `<div class="ochart" aria-label="${esc(label)}">${vals.map((v, i) => `<i style="height:${v == null ? 0 : Math.max(1, Math.min(100, v / max * 100))}%;background:${colorOf(v)}" title="${wkday(t[i])} ${hourOnly(t[i])}: ${esc(label)} ${v == null ? "--" : Math.round(v)}"></i>`).join("")}</div>
+    <div class="oaxis">${days.map(x => `<span style="flex:${x.n}">${x.d === today() ? "Today" : wkday(x.t)}</span>`).join("")}</div>`;
+}
+const ft = m => (m == null ? "--" : F() ? Math.round(m * 3.281).toLocaleString() + " ft" : Math.round(m).toLocaleString() + " m");
+const nowIdx = t => Math.max(0, t.findIndex(x => x + HOUR > Date.now()));
+async function renderOther() {
+  const k = OT.kind, box = $("otherBox"); $("otherSel").value = k;
+  box.innerHTML = '<p class="note">Loading…</p>';
+  try {
+    if (k === "windc") {
+      const d = await otherData("ens"), h = d.h, members = Object.keys(h).filter(x => /^wind_speed_10m(_member\d+)?$/.test(x)), dirs = Object.keys(h).filter(x => /^wind_direction_10m(_member\d+)?$/.test(x));
+      const stats = d.t.map((_, i) => { const v = members.map(m => h[m][i]).filter(x => x != null).sort((a, b) => a - b), q = f => v[Math.min(v.length - 1, Math.max(0, Math.round(f * (v.length - 1))))];
+        const ang = dirs.map(m => h[m][i]).filter(x => x != null), sx = ang.reduce((a, x) => a + Math.sin(x * RAD), 0) / (ang.length || 1), cx = ang.reduce((a, x) => a + Math.cos(x * RAD), 0) / (ang.length || 1), R = Math.hypot(sx, cx);
+        return { lo: q(0.1), mid: q(0.5), hi: q(0.9), dirSpread: ang.length ? Math.sqrt(-2 * Math.log(Math.max(R, 1e-6))) / RAD : null }; });
+      const cvt = v => (F() ? v / 1.609 : v), unit = F() ? "mph" : "km/h", i0 = nowIdx(d.t), s0 = stats[i0], spread = cvt(s0.hi - s0.lo);
+      const conf = x => (cvt(x.hi - x.lo) < (F() ? 5 : 8) ? "High" : cvt(x.hi - x.lo) < (F() ? 10 : 16) ? "Medium" : "Low");
+      const max = Math.max(...stats.map(x => cvt(x.hi))) * 1.1 || 1, W = 480, H = 140, X = i => i / (stats.length - 1) * W, Y = v => H - cvt(v) / max * (H - 10);
+      const band = stats.map((x, i) => `${X(i).toFixed(1)},${Y(x.hi).toFixed(1)}`).join(" ") + " " + stats.map((x, i) => `${X(i).toFixed(1)},${Y(x.lo).toFixed(1)}`).reverse().join(" ");
+      const later = [6, 12, 24, 36].map(n => i0 + n).filter(i => stats[i]);
+      box.innerHTML = `<div class="onow"><b>${conf(s0)} confidence</b><span>now: ${Math.round(cvt(s0.mid))} ${unit}, likely ${Math.round(cvt(s0.lo))}–${Math.round(cvt(s0.hi))}${s0.dirSpread != null ? " · direction ±" + Math.round(s0.dirSpread) + "°" : ""}</span></div>
+        <svg class="band" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Wind forecast range"><polygon points="${band}" fill="rgba(138,180,255,.35)"/><polyline points="${stats.map((x, i) => `${X(i).toFixed(1)},${Y(x.mid).toFixed(1)}`).join(" ")}" fill="none" stroke="#E9D99A" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+        <table class="otable"><tr><th>When</th><th>Wind</th><th>Likely range</th><th>Direction ±</th><th>Confidence</th></tr>${later.map(i => `<tr><td>${wkday(d.t[i])} ${hourOnly(d.t[i])}</td><td>${Math.round(cvt(stats[i].mid))} ${unit}</td><td>${Math.round(cvt(stats[i].lo))}–${Math.round(cvt(stats[i].hi))}</td><td>${stats[i].dirSpread != null ? Math.round(stats[i].dirSpread) + "°" : "--"}</td><td>${conf(stats[i])}</td></tr>`).join("")}</table>
+        <p class="note">From ${members.length} versions of NOAA's GFS forecast (an ensemble). Gold line = middle forecast; blue band = where 80% of them land. A wide band or a big direction ± means the wind forecast is uncertain.</p>`;
+    } else if (k === "sea") {
+      const d = await otherData("sea"), h = d.h, i0 = nowIdx(d.t), has = (h.wave_height ?? []).some(x => x != null) || (h.sea_level_height_msl ?? []).some(x => x != null);
+      if (!has) { box.innerHTML = `<p>No ocean data for ${esc(placeLabel(S.place))}. Tides and waves only exist on or near a coast; pick a coastal place to see them.</p>`; return; }
+      const m2 = v => (v == null ? "--" : F() ? (v * 3.281).toFixed(1) + " ft" : v.toFixed(1) + " m");
+      const tide = h.sea_level_height_msl ?? [], ex = []; for (let i = 1; i < tide.length - 1; i++) { if (tide[i] == null) continue; if (tide[i] > tide[i - 1] && tide[i] >= tide[i + 1]) ex.push(["High", i]); if (tide[i] < tide[i - 1] && tide[i] <= tide[i + 1]) ex.push(["Low", i]); }
+      box.innerHTML = `<div class="onow"><b>${m2(h.wave_height?.[i0])}</b><span>waves, every ${h.wave_period?.[i0] != null ? Math.round(h.wave_period[i0]) + " s" : "--"} from ${dirName(h.wave_direction?.[i0])} · swell ${m2(h.swell_wave_height?.[i0])}, ${h.swell_wave_period?.[i0] != null ? Math.round(h.swell_wave_period[i0]) + " s" : "--"}</span></div>
+        <h3 class="sub">Wave height, next 48 hours</h3>${bars(d.t, h.wave_height ?? [], Math.max(1, ...(h.wave_height ?? []).filter(x => x != null)) * 1.1, () => "#4FC3F7", "Wave height")}
+        ${tide.some(x => x != null) ? `<h3 class="sub">Tide (sea level vs. average)</h3><table class="otable"><tr><th>Tide</th><th>When</th><th>Level</th></tr>${ex.slice(0, 8).map(([n, i]) => `<tr><td>${n}</td><td>${wkday(d.t[i])} ${clock(d.t[i])}</td><td>${m2(tide[i])}</td></tr>`).join("")}</table>` : ""}
+        <p class="note">Open-Meteo marine forecast for the nearest sea grid point (about 5–25 km). Tide times are to the nearest hour; check an official tide table before relying on them for safety.</p>`;
+    } else {
+      const d = await otherData("wx"), h = d.h, i0 = nowIdx(d.t);
+      if (k === "cape") {
+        const v = h.cape, lab = x => (x == null ? "--" : x < 300 ? "Very little" : x < 1000 ? "Weak" : x < 2500 ? "Moderate" : x < 4000 ? "Strong" : "Extreme"), col = x => (x < 300 ? "#5CD67A" : x < 1000 ? "#F4D35E" : x < 2500 ? "#FF8A3D" : "#E5383B");
+        const peak = v.reduce((m, x, i) => (x > v[m] ? i : m), i0);
+        box.innerHTML = `<div class="onow"><b>${Math.round(v[i0] ?? 0)} J/kg</b><span>${lab(v[i0])} storm energy now · peak ${Math.round(v[peak] ?? 0)} (${lab(v[peak]).toLowerCase()}) ${wkday(d.t[peak])} ${hourOnly(d.t[peak])}</span></div>
+          ${bars(d.t, v, Math.max(1000, ...v.filter(x => x != null)) * 1.05, col, "CAPE J/kg")}
+          <p class="note">CAPE is how much energy rising air has. Under 300 means storms are unlikely; over 1,000 means storms can grow strong if something sets them off. It doesn't say whether storms will actually form.</p>`;
+      } else if (k === "frz") {
+        const v = h.freezing_level_height, site = S.place.elev ?? d.elev;
+        box.innerHTML = `<div class="onow"><b>${ft(v[i0])}</b><span>freezing level now (above sea level)${site != null ? " · this place is at " + ft(site) : ""}</span></div>
+          ${bars(d.t, v, Math.max(...v.filter(x => x != null), 1) * 1.05, x => (site != null && x <= site ? "#4FC3F7" : "#8FA0B3"), "Freezing level")}
+          <p class="note">The height where the air reaches 32°F (0°C). Blue bars = at or below this place's elevation, so it's freezing here: watch for frost, rime and icy roads up high.</p>`;
+      } else if (k === "pres") {
+        const msl = h.pressure_msl, sfc = h.surface_pressure, now = msl[i0], ago = msl[Math.max(0, i0 - 3)] ?? msl[i0], ahead = msl[Math.min(msl.length - 1, i0 + 3)], tr = ahead - now;
+        const p = x => (x == null ? "--" : F() ? (x * 0.02953).toFixed(2) + " inHg" : Math.round(x) + " hPa"), mn = Math.min(...msl.filter(x => x != null)) - 3;
+        box.innerHTML = `<div class="onow"><b>${p(now)}</b><span>sea-level pressure · ${Math.abs(tr) < 0.7 ? "steady" : tr > 0 ? "rising" : "falling"} (${tr >= 0 ? "+" : ""}${F() ? (tr * 0.02953).toFixed(2) : tr.toFixed(1)} in 3 h) · at this elevation ${p(sfc[i0])}</span></div>
+          ${bars(d.t, msl.map(x => x == null ? null : x - mn), Math.max(...msl.filter(x => x != null)) - mn + 1, () => "#B07CFF", "Sea-level pressure")}
+          <p class="note">Sea-level pressure is what weather maps use; the other number is the actual pressure where you stand. Falling pressure usually means clouds and weather moving in; rising usually means clearing.</p>`;
+      } else if (k === "fog") {
+        const risk = i => { const sp = h.temperature_2m[i] - h.dew_point_2m[i], w = h.wind_speed_10m[i], vis = h.visibility[i]; return vis != null && vis < 1000 ? 3 : sp <= 1 && w < 10 ? 2 : sp <= 2.5 && w < 15 ? 1 : 0; };
+        const names = ["Low", "Possible", "Likely", "Fog forecast"], cols = ["#3C4F66", "#8FA0B3", "#C3CDD8", "#FFFFFF"], r = d.t.map((_, i) => risk(i)), vis = h.visibility[i0];
+        box.innerHTML = `<div class="onow"><b>${names[r[i0]]}</b><span>fog risk now · visibility ${vis == null ? "--" : F() ? (vis / 1609).toFixed(vis < 1609 ? 1 : 0) + " mi" : (vis / 1000).toFixed(1) + " km"} · temp–dew point gap ${Math.round((h.temperature_2m[i0] - h.dew_point_2m[i0]) * (F() ? 1.8 : 1))}°</span></div>
+          ${bars(d.t, r.map(x => x + 1), 4, x => cols[x - 1], "Fog risk")}
+          <p class="note">Taller, lighter bars = higher fog risk. Fog forms when the temperature drops to the dew point with light wind; valleys fog first while summits often stay clear above it.</p>`;
+      } else if (k === "base") {
+        const est = i => Math.max(0, (h.temperature_2m[i] - h.dew_point_2m[i]) * 125), v = d.t.map((_, i) => est(i)), site = S.place.elev ?? d.elev ?? 0;
+        box.innerHTML = `<div class="onow"><b>${ft(v[i0])}</b><span>estimated cloud base above ground${site ? " · about " + ft(v[i0] + site) + " above sea level" : ""} · low clouds ${Math.round(h.cloud_cover_low[i0] ?? 0)}%</span></div>
+          ${bars(d.t, v, Math.max(...v, 500) * 1.05, x => (x < 300 ? "#C3CDD8" : "#4FC3F7"), "Cloud base")}
+          <p class="note">Estimate from the gap between temperature and dew point (about 125 m per °C, or 228 ft per °F, the pilot's rule of thumb). It's the height where rising air would form cloud; it only matters if there are clouds. If it's below a summit's height, that summit is likely in the cloud.</p>`;
+      }
+    }
+  } catch (e) { box.innerHTML = `<p class="note">Couldn't load this: ${esc(e.message)}</p>`; }
+}
+
 // ---------- places ----------
 function setPlace(p) {
   S.place = p; store.set("place", p); S.src = null; store.set("src", null);
@@ -734,7 +821,7 @@ function useGps() {
 }
 
 // ---------- wiring ----------
-function render() { renderNow(); if (S.aur) renderAurora(); else renderTonight(); renderHourly(); renderDaily(); renderAir(); renderNext(); renderEvents(); }
+function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAurora(); else renderTonight(); renderHourly(); renderDaily(); renderAir(); renderNext(); renderEvents(); }
 {
   $("placeBtn").addEventListener("click", () => { renderSaved(); $("placeMsg").textContent = ""; $("placeDlg").showModal(); });
   $("findBtn").addEventListener("click", findPlaces);
@@ -750,6 +837,8 @@ function render() { renderNow(); if (S.aur) renderAurora(); else renderTonight()
   $("srcSel").addEventListener("change", async e => { S.src = e.target.value; store.set("src", S.src); status("Updating…"); const errs = []; await loadSource(errs); render(); status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0); });
   $("unitBtn").addEventListener("click", () => { S.unit = F() ? "C" : "F"; store.set("unit", S.unit); render(); });
   $("refreshBtn").addEventListener("click", loadAll);
+  $("otherSel").addEventListener("change", e => { OT.kind = e.target.value; store.set("other", OT.kind); renderOther(); });
+  new IntersectionObserver((es, o) => { if (es.some(x => x.isIntersecting)) { o.disconnect(); OT.seen = true; renderOther(); } }, { rootMargin: "200px" }).observe($("other"));
   $("auroraBtn").addEventListener("click", () => showAurora(!S.aur));
   $("twPrev").addEventListener("click", () => { S.twOff = (S.twOff ?? 0) - 1; renderTonight(); });
   $("twNext").addEventListener("click", () => { S.twOff = (S.twOff ?? 0) + 1; renderTonight(); });

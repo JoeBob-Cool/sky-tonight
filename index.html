@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=1797626652">
+<link rel="stylesheet" href="css/app.css?v=1797627325">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -43,7 +43,7 @@
   </div>
 </header>
 <nav class="tabs scroll" aria-label="Sections">
-  <a href="#now">Now</a><a href="#tonight">Tonight</a><a href="#hourly">Hourly</a><a href="#daily">Days</a><a href="#map">Map</a><a href="#air">Air</a><a href="#events">Events</a>
+  <a href="#now">Now</a><a href="#tonight">Tonight</a><a href="#hourly">Hourly</a><a href="#daily">Days</a><a href="#map">Map</a><a href="#air">Air</a><a href="#events">Events</a><a href="#other">Other</a>
 </nav>
 <main>
   <p id="status" class="status" role="status">Loading the sky…</p>
@@ -136,6 +136,21 @@
     <div id="evList"></div>
   </section>
 
+  <section id="other" class="card">
+    <div class="head"><h2>Other</h2>
+      <select id="otherSel" aria-label="Choose what to show">
+        <option value="cape">CAPE (storm energy)</option>
+        <option value="frz">Freezing level</option>
+        <option value="pres">Air pressure</option>
+        <option value="fog">Fog and visibility</option>
+        <option value="base">Cloud base</option>
+        <option value="windc">Wind forecast confidence</option>
+        <option value="sea">Tides and waves</option>
+      </select>
+    </div>
+    <div id="otherBox"><p class="note">Pick something above.</p></div>
+  </section>
+
   <footer>Weather: National Weather Service and Open-Meteo. Sun and moon times are calculated for a flat horizon; ridges can shift them by minutes.</footer>
 </main>
 
@@ -153,6 +168,6 @@
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script type="module" src="js/app.js?v=1797626652"></script>
+<script type="module" src="js/app.js?v=1797627325"></script>
 </body>
 </html>
