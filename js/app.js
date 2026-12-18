@@ -268,7 +268,7 @@ function renderEvents() {
 }
 
 // ---------- map ----------
-const MAP = { map: null, radar: [], frame: 0, timer: null, clouds: null, on: { radar: true, clouds: true } };
+const MAP = { map: null, radar: [], frame: 0, timer: null, sat: store.get("sat", "geo"), on: { radar: true } };
 async function initMap() {
   if (MAP.map || !window.L) return;
   const L = window.L, p = S.place;
@@ -284,22 +284,40 @@ async function setupRadar() {
   catch (e) { $("mapNote").textContent = "Radar couldn't load (" + e.message + "). " + $("mapNote").textContent; }
 }
 function showFrame(i) { MAP.frame = i; MAP.radar.forEach((l, k) => l.setOpacity(k === i && MAP.on.radar ? 0.75 : 0)); $("frameTime").textContent = MAP.times?.[i] ? "Radar " + clock(MAP.times[i]) : ""; }
-const tryImg = src => new Promise(res => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = src; setTimeout(() => res(false), 8000); });
-async function setupClouds() {
-  // GOES-East infrared from NASA GIBS. The newest frames lag; try a few times and both zoom sets.
-  const base = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/";
-  const t0 = Math.floor((Date.now() - 30 * 60000) / 600000) * 600000;
-  for (const back of [0, 30, 60, 120]) for (const lv of [7, 6]) {
-    const ts = new Date(t0 - back * 60000).toISOString().slice(0, 19) + "Z", url = base + ts + "/GoogleMapsCompatible_Level" + lv + "/{z}/{y}/{x}.png";
-    if (await tryImg(url.replace("{z}", 3).replace("{y}", 3).replace("{x}", 2))) {
-      MAP.clouds = window.L.tileLayer(url, { maxNativeZoom: lv, maxZoom: 12, opacity: 0.55, zIndex: 10, attribution: "Clouds: NASA GIBS / GOES-East" });
-      if (MAP.on.clouds) MAP.clouds.addTo(MAP.map); MAP.cloudAt = Date.parse(ts); $("mapNote").textContent = `Radar: RainViewer, past 2 hours. Clouds: GOES-East infrared at ${clock(MAP.cloudAt)}, shows clouds day and night.`; return; } }
-  $("mapNote").innerHTML = 'Cloud imagery couldn\'t load. <a href="https://www.star.nesdis.noaa.gov/goes/sector.php?sat=G19&sector=se" target="_blank" rel="noopener" style="color:var(--accent)">Open the NOAA satellite loop</a>.';
+const tryImg = src => new Promise(res => { const im = new Image(), t = setTimeout(() => res(false), 8000); im.onload = () => { clearTimeout(t); res(true); }; im.onerror = () => { clearTimeout(t); res(false); }; im.src = src; });
+// NASA GIBS satellite layers. The newest frames lag (GeoColor about 40 minutes), so try a few recent times;
+// the zoom set and file type are probed too, so a change on NASA's side doesn't break the layer.
+const SAT = {
+  geo: { layer: "GOES-East_ABI_GeoColor", lag: 40, opacity: 0.85, className: "geo", label: "GeoColor (CIRA/NOAA)" },
+  ir: { layer: "GOES-East_ABI_Band13_Clean_Infrared", lag: 30, opacity: 0.9, className: "ir", label: "infrared" },
+};
+async function findSat(k) {
+  const c = SAT[k], base = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/" + c.layer + "/default/", t0 = Math.floor((Date.now() - c.lag * 60000) / 600000) * 600000;
+  for (const back of [0, 20, 60, 120]) {
+    const ts = new Date(t0 - back * 60000).toISOString().slice(0, 19) + "Z", tries = [];
+    for (const lv of [7, 6, 8]) for (const ext of ["png", "jpg"]) { const url = base + ts + "/GoogleMapsCompatible_Level" + lv + "/{z}/{y}/{x}." + ext;
+      tries.push(tryImg(url.replace("{z}", 3).replace("{y}", 3).replace("{x}", 2)).then(ok => (ok ? { url, lv, at: Date.parse(ts) } : Promise.reject()))); }
+    try { return await Promise.any(tries); } catch {}
+  }
+  return null;
 }
-function toggleLayer(name, btn) {
-  MAP.on[name] = !MAP.on[name]; btn.classList.toggle("on", MAP.on[name]);
-  if (name === "clouds" && MAP.clouds) MAP.on.clouds ? MAP.clouds.addTo(MAP.map) : MAP.clouds.remove();
-  if (name === "radar") showFrame(MAP.frame);
+async function setupClouds() {
+  for (const k of ["geo", "ir"]) {
+    const hit = await findSat(k), c = SAT[k];
+    if (hit) { c.tl = window.L.tileLayer(hit.url, { maxNativeZoom: hit.lv, maxZoom: 12, opacity: c.opacity, zIndex: 10, className: c.className, attribution: k === "geo" ? "GeoColor: CIRA/NOAA, NASA GIBS" : "Infrared: NOAA GOES-East, NASA GIBS" }); c.at = hit.at; }
+    if (k === "geo" && !hit && MAP.sat === "geo") MAP.sat = "ir";
+  }
+  showSat();
+}
+function showSat() {
+  for (const k of ["geo", "ir"]) { const c = SAT[k]; if (!c.tl) continue; if (MAP.sat === k) c.tl.addTo(MAP.map); else c.tl.remove(); }
+  document.querySelectorAll("[data-layer]").forEach(b => b.classList.toggle("on", b.dataset.layer === "radar" ? MAP.on.radar : MAP.sat === b.dataset.layer));
+  const c = SAT[MAP.sat], miss = ["geo", "ir"].filter(k => !SAT[k].tl).map(k => SAT[k].label);
+  $("mapNote").textContent = "Radar: RainViewer, past 2 hours. " + (c?.tl ? "Clouds: " + c.label + " at " + clock(c.at) + (MAP.sat === "geo" ? ", true color by day, infrared with fog at night." : ", bright white = cold cloud tops, clear sky shows through.") : "Clouds hidden.") + (miss.length ? " Couldn't load " + miss.join(" or ") + "." : "");
+}
+function toggleLayer(name) {
+  if (name === "radar") { MAP.on.radar = !MAP.on.radar; showFrame(MAP.frame); showSat(); return; }
+  MAP.sat = MAP.sat === name ? null : name; store.set("sat", MAP.sat); showSat();
 }
 function playRadar() {
   const b = $("playBtn");
@@ -359,7 +377,7 @@ function render() { renderNow(); renderTonight(); renderHourly(); renderDaily();
   $("nextEvent").addEventListener("click", () => { const k = $("nextEvent").dataset.key; S.evMode = "up"; S.open.add(k); document.querySelectorAll("[data-ev]").forEach(x => x.classList.toggle("on", x.dataset.ev === "up")); renderEvents(); $("events").scrollIntoView({ behavior: "smooth" }); });
   document.querySelectorAll("[data-ev]").forEach(b => b.addEventListener("click", () => { S.evMode = b.dataset.ev; document.querySelectorAll("[data-ev]").forEach(x => x.classList.toggle("on", x === b)); renderEvents(); }));
   $("evList").addEventListener("click", e => { const b = e.target.closest("button[data-key]"); if (!b) return; const k = b.dataset.key; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderEvents(); });
-  document.querySelectorAll("[data-layer]").forEach(b => b.addEventListener("click", () => toggleLayer(b.dataset.layer, b)));
+  document.querySelectorAll("[data-layer]").forEach(b => b.addEventListener("click", () => toggleLayer(b.dataset.layer)));
   $("playBtn").addEventListener("click", playRadar);
   const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); initMap(); } }, { rootMargin: "300px" });
   io.observe($("mapBox"));

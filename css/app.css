@@ -181,3 +181,5 @@ h3.sub:first-child { margin-top: 0; }
 .facts.mini { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin: 0 0 10px; }
 .facts.mini .fact { background: var(--box2); }
 .evd .dark { margin: 0 0 12px; }
+/* Infrared: drop the dark clear-sky background so only clouds show, bright white where tops are coldest. */
+.ir { mix-blend-mode: screen; filter: grayscale(1) contrast(1.8) brightness(.95); }

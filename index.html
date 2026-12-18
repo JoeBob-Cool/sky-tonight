@@ -72,12 +72,14 @@
     <h2>Radar and clouds</h2>
     <div class="maptools">
       <button class="chip on" data-layer="radar">Radar</button>
-      <button class="chip on" data-layer="clouds">Clouds (infrared)</button>
+      <button class="chip on" data-layer="geo">GeoColor</button>
+      <button class="chip" data-layer="ir">Infrared</button>
       <button class="chip" id="playBtn">Play radar</button>
+      <a class="chip" href="https://www.star.nesdis.noaa.gov/goes/sector.php?sat=G19&amp;sector=se" target="_blank" rel="noopener">NOAA satellite ↗</a>
       <span id="frameTime" class="note"></span>
     </div>
     <div id="mapBox"></div>
-    <p class="note" id="mapNote">Radar: RainViewer, past 2 hours. Clouds: NASA GIBS, GOES-East infrared, shows clouds day and night.</p>
+    <p class="note" id="mapNote">Loading satellite layers…</p>
   </section>
 
   <section id="air" class="card">
