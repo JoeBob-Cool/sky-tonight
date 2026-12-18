@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592396";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592396";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592636";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592636";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -376,17 +376,17 @@ async function forecastFrames() {
   if (!grid) {
     const lats = [], lons = [];
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { lats.push((N0 - (N0 - S0) * r / (N - 1)).toFixed(2)); lons.push((W0 + (E0 - W0) * c / (N - 1)).toFixed(2)); }
-    const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lats.join(",") + "&longitude=" + lons.join(",") + "&hourly=cloud_cover&forecast_hours=25&timezone=GMT&timeformat=unixtime");
+    const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lats.join(",") + "&longitude=" + lons.join(",") + "&hourly=cloud_cover&forecast_hours=9&timezone=GMT&timeformat=unixtime");
     if (!res.ok) throw new Error("Forecast clouds answered " + res.status);
     const j = await res.json(), arr = Array.isArray(j) ? j : [j];
     grid = { at: Date.now(), N, b: [S0, N0, W0, E0], times: arr[0].hourly.time.map(t => t * 1000), v: arr.map(x => x.hourly.cloud_cover) };
     try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith("sky.fc:")) localStorage.removeItem(k); } } catch {}
     store.set(key, grid);
   }
-  const [s0, n0, w0, e0] = grid.b, bounds = [[s0, w0], [n0, e0]], out = [], R = 160;
+  const [s0, n0, w0, e0] = grid.b, bounds = [[s0, w0], [n0, e0]], out = [], R = 120;
   grid.times.forEach((t, h) => {
     if (t < Date.now() - HOUR / 2) return;
-    // Smooth the coarse grid into a 160×160 picture (bilinear), so it reads as soft cloud, not blocks.
+    // Smooth the coarse grid into a 120×120 picture (bilinear), so it reads as soft cloud, not blocks.
     const at = (r, c) => Math.max(0, Math.min(100, grid.v[r * grid.N + c]?.[h] ?? 0));
     const cv = document.createElement("canvas"); cv.width = cv.height = R; const g = cv.getContext("2d"), img = g.createImageData(R, R);
     for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) {
