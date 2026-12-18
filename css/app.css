@@ -224,3 +224,7 @@ svg.aur { width: 26px; height: 18px; }
 .lights { mix-blend-mode: screen; }
 .dark .lp { margin-top: 8px; color: var(--soft); font-size: 13px; }
 .dark .lp b { color: var(--ink); font-size: 13px; }
+.pt p { margin: 0 0 6px; font: 13px/1.4 Inter, sans-serif; }
+.pt small { color: #555; }
+.pt .mini { font: 600 13px Inter, sans-serif; padding: 6px 10px; border-radius: 8px; border: 1px solid #ccc; background: #f4f4f4; color: #1B2633; }
+.leaflet-popup-pane { z-index: 1100; }
