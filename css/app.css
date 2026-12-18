@@ -190,3 +190,5 @@ h3.sub:first-child { margin-top: 0; }
 #frameTime { margin: 0; font-weight: 600; color: var(--soft); }
 /* Crossfade between loop frames so playback looks smooth, not flickery. */
 #mapBox .leaflet-layer, #mapBox .leaflet-image-layer { transition: opacity .35s linear; }
+.daynav { display: flex; gap: 6px; justify-content: space-between; margin: -4px 0 12px; }
+.daynav #twToday { margin: 0 auto; }

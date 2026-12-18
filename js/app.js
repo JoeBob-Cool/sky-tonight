@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797593599";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797593599";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797593941";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797593941";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -173,7 +173,9 @@ function darkHtml(day) {
     : `<b>${free ? span(free) + " of moon-free dark" : "Moon up through all true dark"}</b><p>${free ? clock(first) + " to " + clock(lastT) + " · " : ""}${span(darkTotal)} of true dark in all${cl != null ? " · clouds about " + cl + "% overnight" : ""}</p>`;
 }
 function renderTonight() {
-  const z = today();
+  const z = today() + (S.twOff ?? 0), off = S.twOff ?? 0;
+  $("twTitle").textContent = off === 0 ? "Tonight's sky" : off === 1 ? "Tomorrow night" : off === -1 ? "Last night" : "Sky on " + new Intl.DateTimeFormat("en-US", { weekday: "short", month: "numeric", day: "numeric", timeZone: "UTC" }).format(new Date(z * DAY));
+  $("twToday").hidden = off === 0;
   $("darkWin").innerHTML = darkHtml(z);
   $("twBar").innerHTML = twHtml(sky(z), true);
   $("twRows").innerHTML = "";
@@ -511,6 +513,9 @@ function render() { renderNow(); renderTonight(); renderHourly(); renderDaily();
   $("srcSel").addEventListener("change", async e => { S.src = e.target.value; store.set("src", S.src); status("Updating…"); const errs = []; await loadSource(errs); render(); status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0); });
   $("unitBtn").addEventListener("click", () => { S.unit = F() ? "C" : "F"; store.set("unit", S.unit); render(); });
   $("refreshBtn").addEventListener("click", loadAll);
+  $("twPrev").addEventListener("click", () => { S.twOff = (S.twOff ?? 0) - 1; renderTonight(); });
+  $("twNext").addEventListener("click", () => { S.twOff = (S.twOff ?? 0) + 1; renderTonight(); });
+  $("twToday").addEventListener("click", () => { S.twOff = 0; renderTonight(); });
   $("twMode").addEventListener("click", () => { S.tw = S.tw === "split" ? "one" : "split"; store.set("tw", S.tw); renderTonight(); renderEvents(); });
   $("nextEvent").addEventListener("click", () => { const k = $("nextEvent").dataset.key; S.evMode = "up"; S.open.add(k); document.querySelectorAll("[data-ev]").forEach(x => x.classList.toggle("on", x.dataset.ev === "up")); renderEvents(); $("events").scrollIntoView({ behavior: "smooth" }); });
   document.querySelectorAll("[data-ev]").forEach(b => b.addEventListener("click", () => { S.evMode = b.dataset.ev; document.querySelectorAll("[data-ev]").forEach(x => x.classList.toggle("on", x === b)); renderEvents(); }));

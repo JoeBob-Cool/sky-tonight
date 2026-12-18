@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=1797593599">
+<link rel="stylesheet" href="css/app.css?v=1797593941">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -66,7 +66,8 @@
   <button id="nextEvent" class="next" hidden></button>
 
   <section id="tonight" class="card">
-    <div class="head"><h2>Tonight's sky</h2><button class="chip" id="twMode">Split by zone</button></div>
+    <div class="head"><h2 id="twTitle">Tonight's sky</h2><button class="chip" id="twMode">Split by zone</button></div>
+    <div class="daynav"><button class="chip icon" id="twPrev" aria-label="Previous day">‹ Prev</button><button class="chip" id="twToday" hidden>Tonight</button><button class="chip icon" id="twNext" aria-label="Next day">Next ›</button></div>
     <div class="dark" id="darkWin"></div>
     <div class="tw" id="twBar"></div>
     <div class="twrows" id="twRows"></div>
@@ -135,6 +136,6 @@
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script type="module" src="js/app.js?v=1797593599"></script>
+<script type="module" src="js/app.js?v=1797593941"></script>
 </body>
 </html>
