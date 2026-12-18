@@ -167,3 +167,17 @@ input { background: var(--ground); border: 1px solid var(--track); border-radius
 .base { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5); }
 h3.sub { font-size: 13px; color: var(--dim); font-weight: 600; margin: 14px 0 8px; }
 h3.sub:first-child { margin-top: 0; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.head h2 { margin: 0; }
+.split { display: grid; gap: 8px; }
+.srow { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) 4.6em; grid-template-areas: "n n n" "l line r"; gap: 2px 8px; align-items: center; font-variant-numeric: tabular-nums; }
+.srow .sn { grid-area: n; font-size: 13px; color: var(--soft); }
+.srow .sl { grid-area: l; text-align: right; font-size: 13px; font-weight: 600; }
+.srow .sr { grid-area: r; font-size: 13px; font-weight: 600; }
+.srow .dim { color: var(--dim); font-weight: 400; }
+.sline { grid-area: line; position: relative; height: 12px; border-radius: 6px; background: var(--ground); }
+.sline i { position: absolute; top: 0; bottom: 0; background: var(--c); border-radius: 6px; outline: 1px solid var(--track); }
+.twaxis.sline { background: none; height: auto; margin: 0; }
+.facts.mini { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin: 0 0 10px; }
+.facts.mini .fact { background: var(--box2); }
+.evd .dark { margin: 0 0 12px; }

@@ -8,7 +8,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem("sky." + k); re
 
 const S = {
   place: store.get("place", HOME), saved: store.get("saved", [HOME, JANE]), unit: store.get("unit", "F"), src: store.get("src", null),
-  w: null, nw: null, st: null, aq: null, ev: [], evMode: "up", open: new Set(), us: true, loading: false,
+  w: null, nw: null, st: null, aq: null, ev: [], evMode: "up", open: new Set(), tw: store.get("tw", "one"), us: true, loading: false,
 };
 
 // ---------- units and formatting ----------
@@ -127,29 +127,57 @@ function renderNow() {
 // ---------- tonight ----------
 const ZONES = [["True dark", "var(--dark0)", -90], ["Astronomical", "var(--astro)", -18], ["Nautical", "var(--naut)", -12], ["Civil", "var(--civil)", -6], ["Daylight", "var(--day)", -0.833]];
 const zoneOf = alt => (alt < -18 ? 0 : alt < -12 ? 1 : alt < -6 ? 2 : alt < -0.833 ? 3 : 4);
-function renderTonight() {
-  const p = S.place, z = today(), start = midnightOf(z), end = midnightOf(z + 1), len = end - start, step = 5 * 60000;
+// Twilight for one day, in either layout: "one" (all zones on one line) or "split" (each zone on its own line, like the widget).
+function sky(day) {
+  const p = S.place, start = midnightOf(day), end = midnightOf(day + 1), len = end - start, step = 5 * 60000;
   const segs = [], moonSegs = [];
   for (let t = start; t < end; t += step) { const zi = zoneOf(sunAlt(t + step / 2, p.lat, p.lon)), up = moonUp(t + step / 2, p.lat, p.lon) > 0;
     const last = segs[segs.length - 1]; if (last && last.z === zi) last.n++; else segs.push({ z: zi, n: 1 });
     const lm = moonSegs[moonSegs.length - 1]; if (lm && lm.up === up) lm.n++; else moonSegs.push({ up, n: 1 }); }
-  const total = Math.round(len / step), pct = n => (n / total * 100).toFixed(3) + "%";
-  const nowPct = (Date.now() - start) / len * 100;
-  $("twBar").innerHTML = `<div class="twline">${segs.map(s => `<i style="width:${pct(s.n)};background:${ZONES[s.z][1]}" title="${ZONES[s.z][0]}"></i>`).join("")}</div>
-    <div class="moonline">${moonSegs.map(s => `<i style="width:${pct(s.n)};background:${s.up ? "var(--accent)" : "transparent"}"></i>`).join("")}</div>
-    ${nowPct >= 0 && nowPct <= 100 ? `<span class="nowmark" style="left:calc(${nowPct.toFixed(2)}% - 1px)"></span>` : ""}
-    <div class="twaxis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
-    <div class="legend">${ZONES.map(([n, col]) => `<span><i style="background:${col};${n === "True dark" ? "outline:1px solid var(--track)" : ""}"></i>${n}</span>`).join("")}<span><i style="background:var(--accent)"></i>Moon up</span></div>`;
-  const a = sunDay(start, p.lat, p.lon), b = sunDay(end, p.lat, p.lon);
-  $("twRows").innerHTML = `<div><h3>Evening</h3>${[["Sunset", a.sun.down], ["Civil dusk", a.civil.down], ["Nautical dusk", a.nautical.down], ["True dark begins", a.astro.down]].map(([k, v]) => `<p><span>${k}</span>${clock(v)}</p>`).join("")}</div>
-    <div><h3>Morning</h3>${[["True dark ends", b.astro.up], ["Nautical dawn", b.nautical.up], ["Civil dawn", b.civil.up], ["Sunrise", b.sun.up]].map(([k, v]) => `<p><span>${k}</span>${clock(v)}</p>`).join("")}</div>`;
-  // Moon-free true dark tonight, sunset to tomorrow's sunrise.
+  return { day, start, end, len, total: Math.round(len / step), segs, moonSegs, a: sunDay(start, p.lat, p.lon), b: sunDay(end, p.lat, p.lon), m: moonTimes(start, p.lat, p.lon) };
+}
+const pctOf = (X, n) => (n / X.total * 100).toFixed(3) + "%";
+const posOf = (X, t) => (t == null ? null : Math.max(0, Math.min(100, (t - X.start) / X.len * 100)));
+const axis = '<div class="twaxis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>';
+function twOne(X, now) {
+  const nowPct = posOf(X, Date.now()), showNow = now && Date.now() >= X.start && Date.now() < X.end;
+  return `<div class="tw"><div class="twline">${X.segs.map(s => `<i style="width:${pctOf(X, s.n)};background:${ZONES[s.z][1]}" title="${ZONES[s.z][0]}"></i>`).join("")}</div>
+    <div class="moonline">${X.moonSegs.map(s => `<i style="width:${pctOf(X, s.n)};background:${s.up ? "var(--accent)" : "transparent"}"></i>`).join("")}</div>
+    ${showNow ? `<span class="nowmark" style="left:calc(${nowPct.toFixed(2)}% - 1px)"></span>` : ""}${axis}
+    <div class="legend">${ZONES.map(([n, col]) => `<span><i style="background:${col};${n === "True dark" ? "outline:1px solid var(--track)" : ""}"></i>${n}</span>`).join("")}<span><i style="background:var(--accent)"></i>Moon up</span></div></div>
+    <div class="twrows"><div><h3>Morning</h3>${[["True dark ends", X.a.astro.up], ["Nautical dawn", X.a.nautical.up], ["Civil dawn", X.a.civil.up], ["Sunrise", X.a.sun.up]].map(([k, v]) => `<p><span>${k}</span>${clock(v)}</p>`).join("")}</div>
+    <div><h3>Evening</h3>${[["Sunset", X.a.sun.down], ["Civil dusk", X.a.civil.down], ["Nautical dusk", X.a.nautical.down], ["True dark begins", X.a.astro.down]].map(([k, v]) => `<p><span>${k}</span>${clock(v)}</p>`).join("")}</div></div>`;
+}
+function twSplit(X) {
+  const a = X.a, rng = (x, y) => (x == null || y == null ? "–" : clock(x).replace(/ [AP]M/, "") + "–" + clock(y).replace(/ [AP]M/, ""));
+  const bars = list => list.filter(([x, y]) => x != null && y != null && y > x).map(([x, y]) => `<i style="left:${posOf(X, x)}%;width:${posOf(X, y) - posOf(X, x)}%"></i>`).join("");
+  const dl = a.sun.up != null && a.sun.down != null ? span(a.sun.down - a.sun.up) : "";
+  const rows = [
+    ["True dark · until / from", "var(--dark0)", a.astro.up ? clock(a.astro.up) : "–", a.astro.down ? clock(a.astro.down) : "–", [[X.start, a.astro.up ?? (a.astro.down ? null : X.end)], [a.astro.down, X.end]]],
+    ["Astronomical", "var(--astro)", rng(a.astro.up, a.nautical.up), rng(a.nautical.down, a.astro.down), [[a.astro.up, a.nautical.up], [a.nautical.down, a.astro.down]]],
+    ["Nautical", "var(--naut)", rng(a.nautical.up, a.civil.up), rng(a.civil.down, a.nautical.down), [[a.nautical.up, a.civil.up], [a.civil.down, a.nautical.down]]],
+    ["Civil", "var(--civil)", rng(a.civil.up, a.sun.up), rng(a.sun.down, a.civil.down), [[a.civil.up, a.sun.up], [a.sun.down, a.civil.down]]],
+    ["Daylight" + (dl ? " · " + dl : "") + " · noon " + clock(a.noon), "var(--day)", clock(a.sun.up), clock(a.sun.down), [[a.sun.up, a.sun.down]]],
+    ["Moon · rise / set", "var(--accent)", X.m.rise ? clock(X.m.rise) : "–", X.m.set ? clock(X.m.set) : "–", (() => { const out = []; let t = X.start; for (const s of X.moonSegs) { const e = t + s.n * 5 * 60000; if (s.up) out.push([t, e]); t = e; } return out; })()],
+  ];
+  return `<div class="split">${rows.map(([n, col, l, r, sg]) => `<div class="srow"><span class="sn">${n}</span><b class="sl">${l}</b><span class="sline" style="--c:${col}">${bars(sg)}</span><b class="sr">${r}</b></div>`).join("")}
+    <div class="srow"><span></span><b class="sl dim">AM</b>${axis.replace('twaxis', 'twaxis sline')}<b class="sr dim">PM</b></div></div>`;
+}
+const twHtml = (X, now) => (S.tw === "split" ? twSplit(X) : twOne(X, now));
+function darkHtml(day) {
+  const p = S.place, X = sky(day), next = sky(day + 1), step = 5 * 60000, from = X.a.sun.down ?? X.start + 18 * HOUR, to = next.a.sun.up ?? X.end + 7 * HOUR;
   let free = 0, first = null, lastT = null, darkTotal = 0;
-  const from = a.sun.down ?? start + 18 * HOUR, to = b.sun.up ?? end + 7 * HOUR;
   for (let t = from; t < to; t += step) { const mid = t + step / 2; if (sunAlt(mid, p.lat, p.lon) < -18) { darkTotal += step; if (moonUp(mid, p.lat, p.lon) <= 0) { free += step; first ??= t; lastT = t + step; } } }
   const night = S.w?.hr?.filter(h => h.t >= from && h.t < to) ?? [], cl = night.length ? Math.round(night.reduce((s, h) => s + h.cl, 0) / night.length) : null;
-  $("darkWin").innerHTML = darkTotal === 0 ? `<b>No true dark tonight</b><p>The sun stays above −18° all night here.</p>`
+  return darkTotal === 0 ? `<b>No true dark that night</b><p>The sun stays above −18° all night here.</p>`
     : `<b>${free ? span(free) + " of moon-free dark" : "Moon up through all true dark"}</b><p>${free ? clock(first) + " to " + clock(lastT) + " · " : ""}${span(darkTotal)} of true dark in all${cl != null ? " · clouds about " + cl + "% overnight" : ""}</p>`;
+}
+function renderTonight() {
+  const z = today();
+  $("darkWin").innerHTML = darkHtml(z);
+  $("twBar").innerHTML = twHtml(sky(z), true);
+  $("twRows").innerHTML = "";
+  $("twMode").textContent = S.tw === "split" ? "One line" : "Split by zone";
 }
 
 // ---------- hourly ----------
@@ -210,6 +238,12 @@ function nightWx(e) {
   const hrs = S.w.hr.filter(h => h.t >= start + 20 * HOUR && h.t < start + 29 * HOUR), cl = hrs.length ? Math.round(hrs.reduce((s, h) => s + h.cl, 0) / hrs.length) : null;
   return `<b>${deg(d.hi)} / ${deg(d.lo)}</b> · ${esc(CODES[d.code] ?? "")} · ${d.cloud != null ? Math.round(d.cloud) + "% clouds (day avg)" : ""}${cl != null ? " · " + cl + "% clouds 8 PM–5 AM" : ""}${d.pop ? " · " + Math.round(d.pop) + "% precip" : ""} · wind to ${spd(d.w)} ${dirName(d.dir)}`;
 }
+function evSky(e) {
+  const X = sky(e.d), a = X.a, dl = a.sun.up != null && a.sun.down != null ? span(a.sun.down - a.sun.up) : "--";
+  const facts = [["Sunrise", clock(a.sun.up)], ["Sunset", clock(a.sun.down)], ["Solar noon", clock(a.noon)], ["Daylight", dl], ["Moonrise", clock(X.m.rise)], ["Moonset", clock(X.m.set)]];
+  return `<h3 class="sub">Sun and moon on ${md(X.start + 12 * HOUR)}</h3><div class="facts mini">${facts.map(([k, v]) => `<div class="fact"><span>${k}</span><b>${v}</b></div>`).join("")}</div>
+    <div class="dark">${darkHtml(e.d)}</div>${twHtml(X, false)}`;
+}
 function renderNext() {
   const t = today(), e = S.ev.find(x => x.d >= t), b = $("nextEvent");
   if (!e) { b.hidden = true; return; }
@@ -230,7 +264,7 @@ function renderEvents() {
     const wx = nightWx(e), n = e.d - t;
     return `<div class="ev${e.d < t ? " past" : ""}${open ? " open" : ""}" id="ev-${e.d}"><button aria-expanded="${open}" data-key="${esc(key)}"><span class="date"><b>${new Date(e.d * DAY).getUTCMonth() + 1}/${new Date(e.d * DAY).getUTCDate()}</b><small>${new Date(e.d * DAY).getUTCFullYear()}</small></span>
       <span class="nm">${esc(e.n)}<small>${esc(sayDay(e.d))}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(e.r)}</button>
-      <div class="evd"><dl>${rows}</dl>${wx ? `<div class="wx">Weather for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
+      <div class="evd"><dl>${rows}</dl>${wx ? `<div class="wx">Weather for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}${open ? evSky(e) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
 }
 
 // ---------- map ----------
@@ -321,9 +355,10 @@ function render() { renderNow(); renderTonight(); renderHourly(); renderDaily();
   $("srcSel").addEventListener("change", async e => { S.src = e.target.value; store.set("src", S.src); status("Updating…"); const errs = []; await loadSource(errs); render(); status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0); });
   $("unitBtn").addEventListener("click", () => { S.unit = F() ? "C" : "F"; store.set("unit", S.unit); render(); });
   $("refreshBtn").addEventListener("click", loadAll);
+  $("twMode").addEventListener("click", () => { S.tw = S.tw === "split" ? "one" : "split"; store.set("tw", S.tw); renderTonight(); renderEvents(); });
   $("nextEvent").addEventListener("click", () => { const k = $("nextEvent").dataset.key; S.evMode = "up"; S.open.add(k); document.querySelectorAll("[data-ev]").forEach(x => x.classList.toggle("on", x.dataset.ev === "up")); renderEvents(); $("events").scrollIntoView({ behavior: "smooth" }); });
   document.querySelectorAll("[data-ev]").forEach(b => b.addEventListener("click", () => { S.evMode = b.dataset.ev; document.querySelectorAll("[data-ev]").forEach(x => x.classList.toggle("on", x === b)); renderEvents(); }));
-  $("evList").addEventListener("click", e => { const b = e.target.closest("button[data-key]"); if (!b) return; const k = b.dataset.key; S.open.has(k) ? S.open.delete(k) : S.open.add(k); b.parentElement.classList.toggle("open"); b.setAttribute("aria-expanded", S.open.has(k)); });
+  $("evList").addEventListener("click", e => { const b = e.target.closest("button[data-key]"); if (!b) return; const k = b.dataset.key; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderEvents(); });
   document.querySelectorAll("[data-layer]").forEach(b => b.addEventListener("click", () => toggleLayer(b.dataset.layer, b)));
   $("playBtn").addEventListener("click", playRadar);
   const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); initMap(); } }, { rootMargin: "300px" });
