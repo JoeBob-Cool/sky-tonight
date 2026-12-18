@@ -96,3 +96,6 @@ export async function loadEvents() { const r = await fetch(SHEET); if (!r.ok) th
 export async function radarFrames() { const j = await getJSON("https://api.rainviewer.com/public/weather-maps.json"); return { host: j.host, frames: j.radar?.past ?? [] }; }
 
 export const todayIn = zone => dayOf(Date.now(), zone);
+
+// Real monitor readings (EPA AirNow), saved once an hour by the repository's GitHub job.
+export async function loadAirNow() { const r = await fetch("data/airnow.json", { cache: "no-cache" }); if (!r.ok) throw new Error("AirNow file answered " + r.status); return r.json(); }

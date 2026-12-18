@@ -1,0 +1,22 @@
+name: Air quality (hourly)
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: airnow
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/airnow.py
+        env:
+          AIRNOW_KEY: ${{ secrets.AIRNOW_KEY }}
+      - name: Save if changed
+        run: |
+          git config user.name "air-bot"
+          git config user.email "air-bot@users.noreply.github.com"
+          git add data/airnow.json
+          git diff --cached --quiet || (git commit -m "Hourly air quality" && git push)

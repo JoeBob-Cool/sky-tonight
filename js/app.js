@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
 import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames } from "./data.js";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -61,7 +61,8 @@ function status(text, err) { const el = $("status"); el.textContent = text ?? ""
 async function loadAll() {
   if (S.loading) return; S.loading = true; status("Updating…");
   const p = S.place;
-  const [w, aq, ev, pt] = await Promise.allSettled([loadModel(p), loadAir(p), loadEvents(), nwsPoint(p)]);
+  const [w, aq, ev, pt, an] = await Promise.allSettled([loadModel(p), loadAir(p), loadEvents(), nwsPoint(p), loadAirNow()]);
+  S.an = an.status === "fulfilled" ? an.value : null;
   const errs = [];
   if (w.status === "fulfilled") S.w = w.value; else { S.w = null; errs.push("weather"); }
   S.aq = aq.status === "fulfilled" ? aq.value : null;
@@ -180,10 +181,23 @@ function renderDaily() {
 }
 
 // ---------- air ----------
+function nearestMonitor() {
+  const sites = S.an?.sites ?? [], p = S.place; let best = null;
+  for (const s of sites) { const d = miles(p.lat, p.lon, s.lat, s.lon); if (d <= 75 && (!best || d < best.d)) best = { ...s, d }; }
+  return best;
+}
+function monitorHtml() {
+  const m = nearestMonitor();
+  if (!m) return S.an?.sites?.length ? '<p class="note">No AirNow monitor within 75 miles of here.</p>' : "";
+  const NAMES = { pm25: "PM2.5", pm10: "PM10", o3: "Ozone" }, top = Object.entries(m.p).sort((a, b) => b[1].aqi - a[1].aqi)[0], [name, bg, ink] = aqiCat(top[1].aqi);
+  const t = Date.parse(top[1].t.length === 16 ? top[1].t + ":00Z" : top[1].t);
+  return `<h3 class="sub">Measured now</h3><div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(top[1].aqi)}</div><div><b>${name}</b>
+    <p>${esc(m.name)} monitor · ${m.d.toFixed(0)} mi away · ${isNaN(t) ? "" : clock(t)}</p><p>${Object.entries(m.p).map(([k, v]) => NAMES[k] + " AQI " + v.aqi).join(" · ")}</p></div></div><h3 class="sub">Forecast model</h3>`;
+}
 function renderAir() {
-  const a = S.aq; if (!a || a.aqi == null) { $("airBox").innerHTML = '<p class="note">Air quality is unavailable right now.</p>'; return; }
+  const a = S.aq; if (!a || a.aqi == null) { $("airBox").innerHTML = monitorHtml() + '<p class="note">The model forecast is unavailable right now.</p>'; return; }
   const [name, bg, ink] = aqiCat(a.aqi);
-  $("airBox").innerHTML = `<div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(a.aqi)}</div><div><b>${name}</b><p>PM2.5 ${a.pm25 != null ? a.pm25.toFixed(1) : "--"} µg/m³ · PM10 ${a.pm10 != null ? Math.round(a.pm10) : "--"} µg/m³</p><p>Smoke and haze: ${a.aod != null ? hazeOf(a.aod) + " (aerosol depth " + a.aod.toFixed(2) + ")" : "--"}</p></div></div>
+  $("airBox").innerHTML = monitorHtml() + `<div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(a.aqi)}</div><div><b>${name}</b><p>PM2.5 ${a.pm25 != null ? a.pm25.toFixed(1) : "--"} µg/m³ · PM10 ${a.pm10 != null ? Math.round(a.pm10) : "--"} µg/m³</p><p>Smoke and haze: ${a.aod != null ? hazeOf(a.aod) + " (aerosol depth " + a.aod.toFixed(2) + ")" : "--"}</p></div></div>
     <div class="aqbars" aria-label="US AQI, next 24 hours">${a.hr.map(h => { const [, c] = aqiCat(h.a ?? 0); return `<i style="height:${Math.min(100, (h.a ?? 0) / 1.5)}%;background:${c}" title="${hourOnly(h.t)}: AQI ${h.a ?? "--"}"></i>`; }).join("")}</div>
     <p class="note">US AQI for the next 24 hours. Global model, about 45 km grid. Haze above 0.2 dims faint stars.</p>`;
 }
@@ -225,7 +239,7 @@ async function initMap() {
   if (MAP.map || !window.L) return;
   const L = window.L, p = S.place;
   MAP.map = L.map("mapBox", { zoomControl: true, attributionControl: true }).setView([p.lat, p.lon], 6);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 12, attribution: "© OpenStreetMap, © CARTO" }).addTo(MAP.map);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, className: "base", attribution: "© OpenStreetMap contributors" }).addTo(MAP.map);
   MAP.pin = L.circleMarker([p.lat, p.lon], { radius: 7, color: "#1B2633", weight: 2, fillColor: "#E9D99A", fillOpacity: 1 }).addTo(MAP.map);
   await Promise.allSettled([setupClouds(), setupRadar()]);
 }
