@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797591762";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797591762";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -309,11 +309,18 @@ async function setupClouds() {
   }
   showSat();
 }
+// New satellite picture and radar frames, without rebuilding the map.
+async function refreshMap() {
+  for (const k of ["geo", "ir"]) { SAT[k].tl?.remove(); SAT[k].tl = null; }
+  if (MAP.timer) playRadar();
+  MAP.radar.forEach(l => l.remove()); MAP.radar = [];
+  await Promise.allSettled([setupClouds(), setupRadar()]);
+}
 function showSat() {
   for (const k of ["geo", "ir"]) { const c = SAT[k]; if (!c.tl) continue; if (MAP.sat === k) c.tl.addTo(MAP.map); else c.tl.remove(); }
   document.querySelectorAll("[data-layer]").forEach(b => b.classList.toggle("on", b.dataset.layer === "radar" ? MAP.on.radar : MAP.sat === b.dataset.layer));
   const c = SAT[MAP.sat], miss = ["geo", "ir"].filter(k => !SAT[k].tl).map(k => SAT[k].label);
-  $("mapNote").textContent = "Radar: RainViewer, past 2 hours. " + (c?.tl ? "Clouds: " + c.label + " at " + clock(c.at) + (MAP.sat === "geo" ? ", true color by day, infrared with fog at night." : ", bright white = cold cloud tops, clear sky shows through.") : "Clouds hidden.") + (miss.length ? " Couldn't load " + miss.join(" or ") + "." : "");
+  $("mapNote").textContent = "Radar: RainViewer, past 2 hours. " + (c?.tl ? "Clouds: " + c.label + " at " + clock(c.at) + (MAP.sat === "geo" ? ", true color by day, infrared with fog at night." : ", colored = cloud, red = coldest tops (tall storms), clear sky shows through.") : "Clouds hidden.") + (miss.length ? " Couldn't load " + miss.join(" or ") + "." : "");
 }
 function toggleLayer(name) {
   if (name === "radar") { MAP.on.radar = !MAP.on.radar; showFrame(MAP.frame); showSat(); return; }
@@ -383,6 +390,7 @@ function render() { renderNow(); renderTonight(); renderHourly(); renderDaily();
   io.observe($("mapBox"));
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.lastLoad && Date.now() - S.lastLoad > 15 * 60000) { S.lastLoad = Date.now(); loadAll(); } });
   setInterval(() => { if (!document.hidden) { S.lastLoad = Date.now(); loadAll(); } }, 30 * 60000);
+  setInterval(() => { if (!document.hidden && MAP.map) refreshMap(); }, 10 * 60000);
   setInterval(() => { if (!document.hidden && !S.loading) renderNow(), renderTonight(); }, 60000);
   S.lastLoad = Date.now();
   render(); loadAll();

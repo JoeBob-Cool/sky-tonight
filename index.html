@@ -12,9 +12,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=1797591762">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- Infrared mask: NASA's infrared tiles are gray where the sky is clear and colored where there are clouds.
+       This keeps only the colored parts, so clear sky is see-through. -->
+  <filter id="irmask" color-interpolation-filters="sRGB">
+    <feColorMatrix in="SourceGraphic" result="a" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1 1 0 0 0"/>
+    <feColorMatrix in="SourceGraphic" result="b" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 -1 0 0 0"/>
+    <feColorMatrix in="SourceGraphic" result="c" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 -1 1 0 0"/>
+    <feColorMatrix in="SourceGraphic" result="d" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 1 -1 0 0"/>
+    <feComposite in="a" in2="b" operator="arithmetic" k2="1" k3="1" result="ab"/>
+    <feComposite in="c" in2="d" operator="arithmetic" k2="1" k3="1" result="cd"/>
+    <feComposite in="ab" in2="cd" operator="arithmetic" k2="1" k3="1" result="sum"/>
+    <feColorMatrix in="sum" result="mask" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 4 0"/>
+    <feComposite in="SourceGraphic" in2="mask" operator="in"/>
+  </filter>
+</svg>
 <header id="top">
   <button id="placeBtn" class="place" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 18s6-5.6 6-10a6 6 0 1 0-12 0c0 4.4 6 10 6 10z"/><circle cx="10" cy="8" r="2.2"/></svg><span id="placeName">Johnson City, TN</span></button>
   <div class="tools">
@@ -114,6 +129,6 @@
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/app.js?v=1797591762"></script>
 </body>
 </html>
