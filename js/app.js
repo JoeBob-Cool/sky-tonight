@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797597795";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797597795";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797597853";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797597853";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -176,7 +176,7 @@ async function placeLp() {
   const p = S.place, key = p.lat.toFixed(3) + "," + p.lon.toFixed(3);
   if (S.lpFor !== key) { S.lpFor = key; S.lp = null; try { S.lp = await lpAt(p.lat, p.lon); } catch { S.lp = false; } }
   const el = $("lpLine"); if (!el) return;
-  el.innerHTML = S.lp ? `Sky here: <b>Bortle ~${S.lp.bortle}</b> · ${S.lp.mpsas.toFixed(2)} mag/arcsec² (light pollution atlas)` : S.lp === false ? "" : "";
+  el.innerHTML = S.lp ? `Sky here: <b>${S.lp.mpsas.toFixed(2)} mag/arcsec²</b> · zone ${S.lp.zone} (light pollution atlas)` : "";
 }
 function renderTonight() {
   if (S.aur) return;
@@ -413,7 +413,7 @@ async function showExtra() {
     if (k === "light") {
       EX.layer = L.tileLayer("https://djlorenz.github.io/astronomy/image_tiles/tiles" + LP_YEAR + "/tile_{z}_{x}_{y}.png", { minZoom: 2, maxNativeZoom: 8, maxZoom: 12, tileSize: 1024, zoomOffset: -2, opacity: 0.6, zIndex: 15,
         attribution: 'Light pollution: <a href="https://djlorenz.github.io/astronomy/lp/" target="_blank" rel="noopener">D. Lorenz atlas ' + LP_YEAR + '</a>' }).addTo(MAP.map);
-      legend(`<span>${lpZones().filter((z, i) => i % 2 === 0 || z.z === "7b").map(z => `<span style="white-space:nowrap"><i style="background:${z.c};outline:1px solid var(--track)"></i>Bortle ~${z.b}</span>`).join(" ")}</span><br>Tap anywhere for its sky brightness and estimated Bortle class. Lorenz atlas ${LP_YEAR}, from 2024–25 satellite data.`);
+      legend(`<span>${lpZones().filter((z, i) => i % 2 === 0 || z.z === "7b").map(z => `<span style="white-space:nowrap"><i style="background:${z.c};outline:1px solid var(--track)"></i>${z.z}${isFinite(z.mag) ? " ≥" + z.mag.toFixed(1) : ""}</span>`).join(" ")}</span><br>Atlas zone and sky brightness in mag/arcsec² (higher = darker; 22.0 is a natural sky). Tap anywhere for the exact reading. Lorenz atlas ${LP_YEAR}.`);
     } else if (k === "fire") {
       // NASA's fire layers are vector data, so ask NASA's map server (WMS) to draw them as pictures.
       const WMS = "https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi", day = new Date(Date.now() - DAY).toISOString().slice(0, 10);
@@ -460,7 +460,7 @@ async function showExtra() {
   } catch (e) { legend("Couldn't load this map: " + esc(e.message)); $("hrLabel").textContent = "--"; }
 }
 
-const lpHtml = v => `<b>Bortle ~${v.bortle}</b> <span style="display:inline-block;width:10px;height:10px;background:${v.color};outline:1px solid #888"></span> zone ${v.zone}<br>Sky brightness ${v.mpsas.toFixed(2)} mag/arcsec²<br>Artificial light = ${v.ratio < 0.1 ? v.ratio.toFixed(3) : v.ratio.toFixed(2)}× the natural sky<br><small>Bortle is an estimate; the atlas measures brightness straight overhead.</small>`;
+const lpHtml = v => `<b>${v.mpsas.toFixed(2)} mag/arcsec²</b> <span style="display:inline-block;width:10px;height:10px;background:${v.color};outline:1px solid #888"></span> zone ${v.zone}<br>Artificial light = ${v.ratio < 0.1 ? v.ratio.toFixed(3) : v.ratio.toFixed(2)}× the natural sky<br><small>Sky brightness straight overhead (Lorenz atlas ${LP_YEAR}).</small>`;
 // ---------- cloud loop: past satellite pictures, then the model's forecast cloud cover ----------
 const LOOP = { hours: store.get("loopH", 6), fc: store.get("loopFc", true), frames: [], i: 0, timer: null, fcLayers: [] };
 const STEP = { 3: 30, 6: 30, 12: 30 };
