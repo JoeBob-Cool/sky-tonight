@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797591762";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797591762";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797592019";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow } from "./data.js?v=1797592019";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -304,13 +304,14 @@ async function findSat(k) {
 async function setupClouds() {
   for (const k of ["geo", "ir"]) {
     const hit = await findSat(k), c = SAT[k];
-    if (hit) { c.tl = window.L.tileLayer(hit.url, { maxNativeZoom: hit.lv, maxZoom: 12, opacity: c.opacity, zIndex: 10, className: c.className, attribution: k === "geo" ? "GeoColor: CIRA/NOAA, NASA GIBS" : "Infrared: NOAA GOES-East, NASA GIBS" }); c.at = hit.at; }
+    if (hit) { c.tl = window.L.tileLayer(hit.url, { maxNativeZoom: hit.lv, maxZoom: 12, opacity: c.opacity, zIndex: 10, className: c.className, attribution: k === "geo" ? "GeoColor: CIRA/NOAA, NASA GIBS" : "Infrared: NOAA GOES-East, NASA GIBS" }); c.at = hit.at; c.hit = hit; }
     if (k === "geo" && !hit && MAP.sat === "geo") MAP.sat = "ir";
   }
   showSat();
 }
 // New satellite picture and radar frames, without rebuilding the map.
 async function refreshMap() {
+  if (LOOP.timer) return;
   for (const k of ["geo", "ir"]) { SAT[k].tl?.remove(); SAT[k].tl = null; }
   if (MAP.timer) playRadar();
   MAP.radar.forEach(l => l.remove()); MAP.radar = [];
@@ -324,7 +325,7 @@ function showSat() {
 }
 function toggleLayer(name) {
   if (name === "radar") { MAP.on.radar = !MAP.on.radar; showFrame(MAP.frame); showSat(); return; }
-  MAP.sat = MAP.sat === name ? null : name; store.set("sat", MAP.sat); showSat();
+  MAP.sat = MAP.sat === name ? null : name; store.set("sat", MAP.sat); if (LOOP.timer) { stopLoop(); playLoop(); } else showSat();
 }
 function playRadar() {
   const b = $("playBtn");
@@ -333,6 +334,83 @@ function playRadar() {
   MAP.timer = setInterval(() => { showFrame(i); i = (i + 1) % MAP.radar.length; }, 600);
 }
 function moveMap() { if (!MAP.map) return; const p = S.place; MAP.map.setView([p.lat, p.lon], MAP.map.getZoom()); MAP.pin.setLatLng([p.lat, p.lon]); }
+
+
+// ---------- cloud loop: past satellite pictures, then the model's forecast cloud cover ----------
+const LOOP = { hours: store.get("loopH", 6), fc: store.get("loopFc", true), frames: [], i: 0, timer: null, fcLayers: [] };
+const STEP = { 3: 10, 6: 20, 12: 30 };
+function satFrames(k) {
+  const c = SAT[k]; if (!c?.hit) return [];
+  const iso = t => new Date(t).toISOString().slice(0, 19) + "Z", latest = c.hit.at, step = STEP[LOOP.hours] * 60000, out = [];
+  for (let t = latest - LOOP.hours * HOUR; t <= latest; t += step) {
+    const url = c.hit.url.replace(iso(latest), iso(t));
+    out.push({ at: t, kind: "sat", layer: window.L.tileLayer(url, { maxNativeZoom: c.hit.lv, maxZoom: 12, opacity: 0, zIndex: 11, className: c.className }) });
+  }
+  return out;
+}
+// Forecast clouds: one Open-Meteo request for a grid of points around the map, drawn as soft white shading.
+async function forecastFrames() {
+  const ctr = MAP.map.getCenter(), N = 13, dLat = 4, dLon = 5, lats = [], lons = [];
+  const key = "fc:" + ctr.lat.toFixed(1) + "," + ctr.lng.toFixed(1), cached = store.get(key, null);
+  let grid = cached && Date.now() - cached.at < HOUR ? cached : null;
+  if (!grid) {
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { lats.push((ctr.lat + dLat - 2 * dLat * r / (N - 1)).toFixed(2)); lons.push((ctr.lng - dLon + 2 * dLon * c / (N - 1)).toFixed(2)); }
+    const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lats.join(",") + "&longitude=" + lons.join(",") + "&hourly=cloud_cover&forecast_hours=25&timezone=GMT&timeformat=unixtime");
+    if (!res.ok) throw new Error("Forecast clouds answered " + res.status);
+    const j = await res.json(), arr = Array.isArray(j) ? j : [j];
+    grid = { at: Date.now(), N, lat: ctr.lat, lon: ctr.lng, dLat, dLon, times: arr[0].hourly.time.map(t => t * 1000), v: arr.map(x => x.hourly.cloud_cover) };
+    store.set(key, grid);
+  }
+  const bounds = [[grid.lat - grid.dLat, grid.lon - grid.dLon], [grid.lat + grid.dLat, grid.lon + grid.dLon]], out = [];
+  grid.times.forEach((t, h) => {
+    if (t < Date.now() - HOUR / 2) return;
+    const cv = document.createElement("canvas"); cv.width = cv.height = grid.N; const g = cv.getContext("2d"), img = g.createImageData(grid.N, grid.N);
+    grid.v.forEach((series, k) => { const a = Math.max(0, Math.min(100, series[h] ?? 0)); img.data.set([235, 240, 248, Math.round(a / 100 * 215)], k * 4); });
+    g.putImageData(img, 0, 0);
+    out.push({ at: t, kind: "fc", layer: window.L.imageOverlay(cv.toDataURL(), bounds, { opacity: 0, zIndex: 12, className: "fc" }) });
+  });
+  return out;
+}
+async function buildLoop() {
+  stopLoop(true); $("loopNote").textContent = "Loading frames…";
+  LOOP.frames.forEach(f => f.layer.remove());
+  const k = MAP.sat ?? "ir", past = satFrames(k);
+  let fut = []; if (LOOP.fc) { try { fut = await forecastFrames(); } catch (e) { $("loopNote").textContent = "Forecast clouds couldn't load (" + e.message + "). "; } }
+  LOOP.frames = [...past, ...fut];
+  LOOP.frames.forEach(f => f.layer.addTo(MAP.map));
+  return LOOP.frames.length;
+}
+function showLoop(i) {
+  LOOP.i = i; LOOP.frames.forEach((f, n) => f.layer.setOpacity(n === i ? (f.kind === "fc" ? 1 : SAT[MAP.sat ?? "ir"].opacity) : 0));
+  const f = LOOP.frames[i]; if (!f) return;
+  const day = dayOf(f.at, zone()) !== today() ? wkday(f.at) + " " : "";
+  $("loopTime").textContent = (f.kind === "fc" ? "Forecast " : "Satellite ") + day + clock(f.at);
+  $("loopTime").classList.toggle("fcnow", f.kind === "fc");
+}
+function stopLoop(quiet) {
+  if (LOOP.timer) clearInterval(LOOP.timer); LOOP.timer = null;
+  LOOP.frames.forEach(f => f.layer.setOpacity(0));
+  $("loopBtn").textContent = "Play clouds"; $("loopBtn").classList.remove("on");
+  if (!quiet) { $("loopTime").textContent = ""; showSat(); }
+}
+async function playLoop() {
+  if (LOOP.timer) { stopLoop(); return; }
+  if (!MAP.map) return;
+  $("loopBtn").textContent = "Stop"; $("loopBtn").classList.add("on");
+  const n = await buildLoop(); if (!n) { $("loopNote").textContent += "No cloud frames to play."; stopLoop(); return; }
+  for (const c of Object.values(SAT)) c.tl?.remove();
+  const past = LOOP.frames.filter(f => f.kind === "sat").length, fut = n - past;
+  $("loopNote").textContent = `${past} satellite pictures over the last ${LOOP.hours} hours` + (fut ? `, then ${fut} hours of forecast cloud cover (model, points about 75 km apart, smoothed)` : "") + ".";
+  let i = 0; showLoop(0);
+  LOOP.timer = setInterval(() => { i = (i + 1) % n; showLoop(i); }, LOOP.frames[i]?.kind === "fc" ? 700 : 450);
+}
+function setLoopOpt(b) {
+  if (b.dataset.h) { LOOP.hours = +b.dataset.h; store.set("loopH", LOOP.hours); }
+  if (b.dataset.fc != null) { LOOP.fc = !LOOP.fc; store.set("loopFc", LOOP.fc); }
+  document.querySelectorAll("[data-h]").forEach(x => x.classList.toggle("on", +x.dataset.h === LOOP.hours));
+  $("fcBtn").classList.toggle("on", LOOP.fc);
+  if (LOOP.timer) { stopLoop(); playLoop(); }
+}
 
 // ---------- places ----------
 function setPlace(p) {
@@ -386,6 +464,9 @@ function render() { renderNow(); renderTonight(); renderHourly(); renderDaily();
   $("evList").addEventListener("click", e => { const b = e.target.closest("button[data-key]"); if (!b) return; const k = b.dataset.key; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderEvents(); });
   document.querySelectorAll("[data-layer]").forEach(b => b.addEventListener("click", () => toggleLayer(b.dataset.layer)));
   $("playBtn").addEventListener("click", playRadar);
+  $("loopBtn").addEventListener("click", playLoop);
+  document.querySelectorAll("[data-h],[data-fc]").forEach(b => b.addEventListener("click", () => setLoopOpt(b)));
+  setLoopOpt({ dataset: {} });
   const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); initMap(); } }, { rootMargin: "300px" });
   io.observe($("mapBox"));
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.lastLoad && Date.now() - S.lastLoad > 15 * 60000) { S.lastLoad = Date.now(); loadAll(); } });

@@ -183,3 +183,7 @@ h3.sub:first-child { margin-top: 0; }
 .evd .dark { margin: 0 0 12px; }
 /* Infrared: drop the dark clear-sky background so only clouds show, bright white where tops are coldest. */
 .ir { filter: url(#irmask); }
+.maptools.loop { margin: 10px 0 0; }
+#loopTime { font-weight: 600; color: var(--soft); margin: 0; }
+#loopTime.fcnow { color: var(--accent); }
+.fc { image-rendering: auto; }
