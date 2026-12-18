@@ -1,0 +1,323 @@
+// Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js";
+import { HOME, JANE, COMPASS, SHEET_VIEW, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames } from "./data.js";
+
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const store = { get(k, d) { try { const v = localStorage.getItem("sky." + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem("sky." + k, JSON.stringify(v)); } catch {} } };
+
+const S = {
+  place: store.get("place", HOME), saved: store.get("saved", [HOME, JANE]), unit: store.get("unit", "F"), src: store.get("src", null),
+  w: null, nw: null, st: null, aq: null, ev: [], evMode: "up", open: new Set(), us: true, loading: false,
+};
+
+// ---------- units and formatting ----------
+const F = () => S.unit === "F";
+const deg = c => (c == null || isNaN(c) ? "--" : Math.round(F() ? c * 1.8 + 32 : c)) + "°";
+const spd = k => (k == null ? "--" : Math.round(F() ? k / 1.609 : k) + (F() ? " mph" : " km/h"));
+const zone = () => S.w?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+const fmt = (ms, o) => (ms == null || isNaN(ms) ? "--" : new Intl.DateTimeFormat("en-US", { timeZone: zone(), ...o }).format(new Date(ms)));
+const clock = ms => fmt(ms, { hour: "numeric", minute: "2-digit" });
+const hourOnly = ms => fmt(ms, { hour: "numeric" });
+const wkday = ms => fmt(ms, { weekday: "short" });
+const md = ms => fmt(ms, { month: "numeric", day: "numeric" });
+const dirName = d => (d == null ? "" : COMPASS[Math.round(((d % 360) + 360) % 360 / 22.5) % 16]);
+const span = ms => { const m = Math.round(ms / 60000); return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " m"; };
+const today = () => dayOf(Date.now(), zone());
+const midnightOf = day => { const d0 = S.w?.days?.[0]; if (d0) { const i = day - dayOf(d0.at, zone()); return S.w.days[i]?.at ?? d0.at + i * DAY; } return day * DAY + new Date().getTimezoneOffset() * 60000; };
+
+// ---------- little pictures ----------
+const arrow = d => `<svg class="arrow" viewBox="0 0 20 20" style="transform:rotate(${(d ?? 0) + 180}deg)"><path d="M10 2l4.5 13L10 12l-4.5 3z" fill="var(--accent)"/></svg>`;
+const SKY = {
+  sun: '<circle cx="16" cy="16" r="6" fill="#F6CF57"/><g stroke="#F6CF57" stroke-width="2" stroke-linecap="round"><path d="M16 3v3M16 26v3M3 16h3M26 16h3M6.8 6.8l2.1 2.1M23.1 23.1l2.1 2.1M6.8 25.2l2.1-2.1M23.1 8.9l2.1-2.1"/></g>',
+  moon: '<path d="M20.5 5.5a11 11 0 1 0 6 16.2A9 9 0 0 1 20.5 5.5z" fill="#E9D99A"/>',
+  cloud: '<path d="M9 25h14.5a5.5 5.5 0 0 0 .6-11 7.5 7.5 0 0 0-14.3 2A4.5 4.5 0 0 0 9 25z" fill="#C3CDD8"/>',
+};
+const skyIcon = (code, day, cloudPct) => {
+  const c = code ?? 0, body = day ? SKY.sun : SKY.moon;
+  const part = `<g transform="translate(-5 -5) scale(.8)">${body}</g><g transform="translate(3 3) scale(.9)">${SKY.cloud}</g>`;
+  const drops = col => `<g stroke="${col}" stroke-width="2" stroke-linecap="round"><path d="M11 27l-1 3M16 27l-1 3M21 27l-1 3"/></g>`;
+  let g;
+  if (c >= 95) g = SKY.cloud + '<path d="M17 22l-3 5h3l-2 4" stroke="#F6CF57" stroke-width="2" fill="none"/>';
+  else if ((c >= 71 && c <= 77) || c === 85 || c === 86) g = SKY.cloud + '<g fill="#FFFFFF"><circle cx="11" cy="28.5" r="1.5"/><circle cx="16" cy="29.5" r="1.5"/><circle cx="21" cy="28.5" r="1.5"/></g>';
+  else if (c >= 51) g = SKY.cloud + drops("#8AB4FF");
+  else if (c === 45 || c === 48) g = '<g stroke="#C3CDD8" stroke-width="2.4" stroke-linecap="round"><path d="M6 11h20M4 16h24M6 21h20M9 26h14"/></g>';
+  else if (c === 3 || (cloudPct ?? 0) > 85) g = SKY.cloud;
+  else if (c >= 1 || (cloudPct ?? 0) > 25) g = part;
+  else g = body;
+  return `<svg class="sky" viewBox="0 0 32 32" aria-hidden="true">${g}</svg>`;
+};
+const CODES = { 0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Freezing fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 56: "Freezing drizzle", 57: "Freezing drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Freezing rain", 67: "Freezing rain", 71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains", 80: "Showers", 81: "Showers", 82: "Heavy showers", 85: "Snow showers", 86: "Snow showers", 95: "Thunderstorm", 96: "Thunderstorm, hail", 99: "Thunderstorm, hail" };
+const moonSvg = m => {
+  const r = 46, c = 50, k = Math.cos(m.turn * 2 * Math.PI), rx = Math.abs(k) * r;
+  const gibbous = m.lit > 0.5, path = `M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${rx.toFixed(2)} ${r} 0 0 ${gibbous ? 1 : 0} ${c} ${c - r}Z`;
+  return `<svg viewBox="0 0 100 100" role="img" aria-label="${esc(m.name)}, ${Math.round(m.lit * 100)}% lit"><circle cx="${c}" cy="${c}" r="${r}" fill="#2C3A4E"/><path d="${path}" fill="#F1E6B8" ${m.waxing ? "" : `transform="translate(100 0) scale(-1 1)"`}/><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#5E7590" stroke-width="1"/></svg>`;
+};
+const rateBox = r => (r == null ? "" : `<span class="rate${r <= 3 ? " lo3" : ""}" aria-label="Rating ${r} of 10">${r}<small>/10</small></span>`);
+
+// ---------- loading ----------
+function status(text, err) { const el = $("status"); el.textContent = text ?? ""; el.className = "status" + (err ? " err" : ""); }
+
+async function loadAll() {
+  if (S.loading) return; S.loading = true; status("Updating…");
+  const p = S.place;
+  const [w, aq, ev, pt] = await Promise.allSettled([loadModel(p), loadAir(p), loadEvents(), nwsPoint(p)]);
+  const errs = [];
+  if (w.status === "fulfilled") S.w = w.value; else { S.w = null; errs.push("weather"); }
+  S.aq = aq.status === "fulfilled" ? aq.value : null;
+  if (ev.status === "fulfilled") S.ev = ev.value; else errs.push("the ASTRO sheet");
+  S.us = pt.status === "fulfilled" && !!pt.value;
+  if (!S.us && S.src !== "model") S.src = "model";
+  if (S.src == null) S.src = S.us ? "nws" : "model";
+  await loadSource(errs);
+  S.loading = false;
+  render();
+  status(errs.length ? "Couldn't load " + errs.join(" and ") + ". Pull to refresh or tap ↻." : "", errs.length > 0);
+}
+async function loadSource(errs = []) {
+  S.nw = S.st = null;
+  if (S.src === "nws") { try { S.nw = await loadNws(S.place); } catch (e) { errs.push("NWS (" + e.message + ")"); } }
+  if (S.src === "st") { try { S.st = await loadStation(S.place); } catch (e) { errs.push("the station (" + e.message + ")"); } }
+}
+
+// ---------- current conditions ----------
+// NWS wind chill formula (°F, mph), used when a source gives temperature and wind but no feels-like.
+const chill = (c, kmh) => { if (c == null || kmh == null) return null; const t = c * 1.8 + 32, v = kmh / 1.609; if (t > 50 || v <= 3) return c; return ((35.74 + 0.6215 * t - 35.75 * v ** 0.16 + 0.4275 * t * v ** 0.16) - 32) / 1.8; };
+function current() {
+  const w = S.w, n = w?.now;
+  if (S.src === "st" && S.st?.t != null) return { t: S.st.t, feel: S.st.feel ?? chill(S.st.t, S.st.w), w: S.st.w, g: S.st.g, dir: S.st.dir, cond: S.st.text, at: S.st.at, cloud: n?.cloud, day: n?.day, code: n?.code };
+  if (S.src === "nws" && S.nw?.hr?.length) { const h = S.nw.hr.find(b => b.t + HOUR > Date.now()) ?? S.nw.hr[0];
+    return { t: h.T, feel: chill(h.T, h.w), w: h.w, g: null, dir: h.dir, cond: h.tx, at: S.nw.at, cloud: n?.cloud, day: h.day, code: h.code }; }
+  return n ? { t: n.t, feel: n.feel, w: n.w, g: n.g, dir: n.dir, cond: CODES[n.code] ?? "", at: w.at, cloud: n.cloud, day: n.day, code: n.code } : null;
+}
+function hiLoToday() {
+  if (S.src === "nws" && S.nw?.days?.length) { const t = today(), d = S.nw.days.filter(x => dayOf(x.t, zone()) === t);
+    const hi = d.find(x => x.day)?.T, lo = d.find(x => !x.day)?.T; if (hi != null || lo != null) return { hi: hi ?? S.w?.days?.[0]?.hi, lo: lo ?? S.w?.days?.[0]?.lo }; }
+  return { hi: S.w?.days?.[0]?.hi, lo: S.w?.days?.[0]?.lo };
+}
+const miles = (a, b, c, d) => { const R = 3958.8, x = (c - a) * Math.PI / 180, y = (d - b) * Math.PI / 180, h = Math.sin(x / 2) ** 2 + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+
+function renderNow() {
+  const c = current(), p = S.place, z = today(), start = midnightOf(z);
+  $("placeName").textContent = placeLabel(p);
+  $("nowTemp").textContent = c ? deg(c.t) : "--°";
+  $("nowCond").textContent = c?.cond ?? "";
+  const feels = c?.feel != null && c?.t != null && Math.abs(c.feel - c.t) >= 1 ? (c.feel < c.t && c.w > 4.8 ? "Wind chill " : "Feels like ") + deg(c.feel) : "";
+  $("nowFeel").textContent = feels;
+  const hl = hiLoToday();
+  $("nowHiLo").innerHTML = `<span class="hi">H ${deg(hl.hi)}</span> &nbsp;<span class="lo">L ${deg(hl.lo)}</span>`;
+  const m = moonAt(Date.now(), zone());
+  $("moonDisc").innerHTML = moonSvg(m); $("moonName").textContent = m.name; $("moonLit").textContent = Math.round(m.lit * 100) + "% lit";
+  const sd = sunDay(start, p.lat, p.lon), mt = moonTimes(start, p.lat, p.lon);
+  const facts = [["Clouds", c?.cloud != null ? Math.round(c.cloud) + "%" : "--"], ["Wind", c ? arrow(c.dir) + spd(c.w) + " " + dirName(c.dir) + (c.g ? `<small>&nbsp;g ${Math.round(F() ? c.g / 1.609 : c.g)}</small>` : "") : "--"],
+    ["Sunrise", clock(sd.sun.up)], ["Sunset", clock(sd.sun.down)], ["Moonrise", clock(mt.rise)], ["Moonset", clock(mt.set)]];
+  $("nowFacts").innerHTML = facts.map(([k, v]) => `<div class="fact"><span>${k}</span><b>${v}</b></div>`).join("");
+  let line = "";
+  if (S.src === "st" && S.st?.t != null) { const s = S.st, mi = s.lat != null ? miles(p.lat, p.lon, s.lat, s.lon) : null, el = s.elev != null && S.w?.elev != null ? (s.elev - S.w.elev) * 3.281 : null;
+    line = `Station ${esc(s.name)} (${esc(s.id)})` + (mi != null ? ` · ${mi.toFixed(1)} mi away` : "") + (el != null ? ` · ${el >= 0 ? "+" : "−"}${Math.abs(el) >= 1000 ? (Math.abs(el) / 1000).toFixed(1) + "k" : Math.round(Math.abs(el))} ft` : "") + ` · reading at ${clock(s.at)}`; }
+  else if (S.src === "nws") line = S.nw ? `National Weather Service forecast · updated ${clock(S.nw.at)}` : "NWS unavailable, showing the forecast model";
+  else line = S.w ? `Open-Meteo forecast model · ${clock(S.w.at)}` + (p.elev ? ` · at ${Math.round(p.elev * 3.281).toLocaleString()} ft` : "") : "";
+  $("srcLine").innerHTML = line;
+  $("srcSel").value = S.src ?? "model";
+  for (const o of $("srcSel").options) o.disabled = o.value !== "model" && !S.us;
+  $("unitBtn").textContent = F() ? "°F" : "°C";
+}
+
+// ---------- tonight ----------
+const ZONES = [["True dark", "var(--dark0)", -90], ["Astronomical", "var(--astro)", -18], ["Nautical", "var(--naut)", -12], ["Civil", "var(--civil)", -6], ["Daylight", "var(--day)", -0.833]];
+const zoneOf = alt => (alt < -18 ? 0 : alt < -12 ? 1 : alt < -6 ? 2 : alt < -0.833 ? 3 : 4);
+function renderTonight() {
+  const p = S.place, z = today(), start = midnightOf(z), end = midnightOf(z + 1), len = end - start, step = 5 * 60000;
+  const segs = [], moonSegs = [];
+  for (let t = start; t < end; t += step) { const zi = zoneOf(sunAlt(t + step / 2, p.lat, p.lon)), up = moonUp(t + step / 2, p.lat, p.lon) > 0;
+    const last = segs[segs.length - 1]; if (last && last.z === zi) last.n++; else segs.push({ z: zi, n: 1 });
+    const lm = moonSegs[moonSegs.length - 1]; if (lm && lm.up === up) lm.n++; else moonSegs.push({ up, n: 1 }); }
+  const total = Math.round(len / step), pct = n => (n / total * 100).toFixed(3) + "%";
+  const nowPct = (Date.now() - start) / len * 100;
+  $("twBar").innerHTML = `<div class="twline">${segs.map(s => `<i style="width:${pct(s.n)};background:${ZONES[s.z][1]}" title="${ZONES[s.z][0]}"></i>`).join("")}</div>
+    <div class="moonline">${moonSegs.map(s => `<i style="width:${pct(s.n)};background:${s.up ? "var(--accent)" : "transparent"}"></i>`).join("")}</div>
+    ${nowPct >= 0 && nowPct <= 100 ? `<span class="nowmark" style="left:calc(${nowPct.toFixed(2)}% - 1px)"></span>` : ""}
+    <div class="twaxis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
+    <div class="legend">${ZONES.map(([n, col]) => `<span><i style="background:${col};${n === "True dark" ? "outline:1px solid var(--track)" : ""}"></i>${n}</span>`).join("")}<span><i style="background:var(--accent)"></i>Moon up</span></div>`;
+  const a = sunDay(start, p.lat, p.lon), b = sunDay(end, p.lat, p.lon);
+  $("twRows").innerHTML = `<div><h3>Evening</h3>${[["Sunset", a.sun.down], ["Civil dusk", a.civil.down], ["Nautical dusk", a.nautical.down], ["True dark begins", a.astro.down]].map(([k, v]) => `<p><span>${k}</span>${clock(v)}</p>`).join("")}</div>
+    <div><h3>Morning</h3>${[["True dark ends", b.astro.up], ["Nautical dawn", b.nautical.up], ["Civil dawn", b.civil.up], ["Sunrise", b.sun.up]].map(([k, v]) => `<p><span>${k}</span>${clock(v)}</p>`).join("")}</div>`;
+  // Moon-free true dark tonight, sunset to tomorrow's sunrise.
+  let free = 0, first = null, lastT = null, darkTotal = 0;
+  const from = a.sun.down ?? start + 18 * HOUR, to = b.sun.up ?? end + 7 * HOUR;
+  for (let t = from; t < to; t += step) { const mid = t + step / 2; if (sunAlt(mid, p.lat, p.lon) < -18) { darkTotal += step; if (moonUp(mid, p.lat, p.lon) <= 0) { free += step; first ??= t; lastT = t + step; } } }
+  const night = S.w?.hr?.filter(h => h.t >= from && h.t < to) ?? [], cl = night.length ? Math.round(night.reduce((s, h) => s + h.cl, 0) / night.length) : null;
+  $("darkWin").innerHTML = darkTotal === 0 ? `<b>No true dark tonight</b><p>The sun stays above −18° all night here.</p>`
+    : `<b>${free ? span(free) + " of moon-free dark" : "Moon up through all true dark"}</b><p>${free ? clock(first) + " to " + clock(lastT) + " · " : ""}${span(darkTotal)} of true dark in all${cl != null ? " · clouds about " + cl + "% overnight" : ""}</p>`;
+}
+
+// ---------- hourly ----------
+function renderHourly() {
+  const w = S.w; if (!w) { $("hours").innerHTML = ""; return; }
+  const nws = S.src === "nws" && S.nw?.hr?.length ? S.nw.hr : null, base = (nws ?? w.hr).slice(0, 48), p = S.place;
+  let lastDay = null;
+  $("hours").innerHTML = base.map(h => {
+    const m = w.hr.find(x => Math.abs(x.t - h.t) < HOUR / 2) ?? {}, dk = sunAlt(h.t + HOUR / 2, p.lat, p.lon) < -18, dn = dayOf(h.t, zone());
+    const label = dn !== lastDay ? (lastDay = dn, dn === today() ? "Today" : wkday(h.t)) : "";
+    const cl = (v, n) => `<div title="${n} clouds ${Math.round(v ?? 0)}%"><i style="width:${Math.round(v ?? 0)}%"></i></div>`;
+    return `<div class="hr${dk ? " dk" : ""}"><div class="day">${label}</div><div class="t">${hourOnly(h.t)}</div>${skyIcon(h.code, h.day, m.cl)}<div class="T">${deg(h.T)}</div>
+      <div class="clouds">${cl(m.hi, "High")}${cl(m.mid, "Mid")}${cl(m.lo, "Low")}</div><div>${m.cl != null ? Math.round(m.cl) + "% ☁" : ""}</div>
+      <div class="pop">${h.pop ? Math.round(h.pop) + "%" + (m.sn > 0 ? " ❄" : " 💧") : "&nbsp;"}</div><div class="w">${arrow(h.dir)}${Math.round(F() ? (h.w ?? 0) / 1.609 : h.w ?? 0)}${m.g && !nws ? "<small>/" + Math.round(F() ? m.g / 1.609 : m.g) + "</small>" : ""}</div></div>`; }).join("");
+  $("hrNote").textContent = (nws ? "Temperature, wind and rain chance from the NWS; clouds from the forecast model. " : "") + "Cloud bars: high, mid, low. Darker cards are true dark. Wind " + (F() ? "mph" : "km/h") + (nws ? "." : " with gusts.");
+}
+
+// ---------- daily ----------
+function renderDaily() {
+  const w = S.w; if (!w) { $("days").innerHTML = ""; return; }
+  const nwsDay = S.src === "nws" && S.nw?.days?.length ? S.nw.days : null;
+  $("days").innerHTML = w.days.map((d, i) => {
+    const dn = dayOf(d.at, zone()), m = moonAt(d.at + 22 * HOUR, zone());
+    let hi = d.hi, lo = d.lo, tx = CODES[d.code] ?? "", code = d.code;
+    if (nwsDay) { const hit = nwsDay.filter(x => dayOf(x.t, zone()) === dn), dd = hit.find(x => x.day), nn = hit.find(x => !x.day); if (dd) { hi = dd.T; tx = dd.tx; code = dd.code; } if (nn) lo = nn.T; }
+    return `<div class="dayrow"><div class="dn">${i === 0 ? "Today" : wkday(d.at)}<small>${md(d.at)}</small></div>${skyIcon(code, true, d.cloud)}
+      <div class="mid">${esc(tx)}<br>${d.cloud != null ? Math.round(d.cloud) + "% clouds · " : ""}${d.pop ? Math.round(d.pop) + "% precip · " : ""}moon ${Math.round(m.lit * 100)}%</div>
+      <div class="tx"><span class="hi">${deg(hi)}</span> <span class="lo">${deg(lo)}</span></div></div>`; }).join("");
+}
+
+// ---------- air ----------
+function renderAir() {
+  const a = S.aq; if (!a || a.aqi == null) { $("airBox").innerHTML = '<p class="note">Air quality is unavailable right now.</p>'; return; }
+  const [name, bg, ink] = aqiCat(a.aqi);
+  $("airBox").innerHTML = `<div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(a.aqi)}</div><div><b>${name}</b><p>PM2.5 ${a.pm25 != null ? a.pm25.toFixed(1) : "--"} µg/m³ · PM10 ${a.pm10 != null ? Math.round(a.pm10) : "--"} µg/m³</p><p>Smoke and haze: ${a.aod != null ? hazeOf(a.aod) + " (aerosol depth " + a.aod.toFixed(2) + ")" : "--"}</p></div></div>
+    <div class="aqbars" aria-label="US AQI, next 24 hours">${a.hr.map(h => { const [, c] = aqiCat(h.a ?? 0); return `<i style="height:${Math.min(100, (h.a ?? 0) / 1.5)}%;background:${c}" title="${hourOnly(h.t)}: AQI ${h.a ?? "--"}"></i>`; }).join("")}</div>
+    <p class="note">US AQI for the next 24 hours. Global model, about 45 km grid. Haze above 0.2 dims faint stars.</p>`;
+}
+
+// ---------- events ----------
+const evMs = e => midnightOf(e.d) || e.d * DAY;
+function nightWx(e) {
+  const start = midnightOf(e.d), d = S.w?.days?.find(x => dayOf(x.at, zone()) === e.d);
+  if (!d) return e.d >= today() ? "Forecast not available yet (it reaches 16 days out)." : null;
+  const hrs = S.w.hr.filter(h => h.t >= start + 20 * HOUR && h.t < start + 29 * HOUR), cl = hrs.length ? Math.round(hrs.reduce((s, h) => s + h.cl, 0) / hrs.length) : null;
+  return `<b>${deg(d.hi)} / ${deg(d.lo)}</b> · ${esc(CODES[d.code] ?? "")} · ${d.cloud != null ? Math.round(d.cloud) + "% clouds (day avg)" : ""}${cl != null ? " · " + cl + "% clouds 8 PM–5 AM" : ""}${d.pop ? " · " + Math.round(d.pop) + "% precip" : ""} · wind to ${spd(d.w)} ${dirName(d.dir)}`;
+}
+function renderNext() {
+  const t = today(), e = S.ev.find(x => x.d >= t), b = $("nextEvent");
+  if (!e) { b.hidden = true; return; }
+  const n = e.d - t; b.hidden = false; b.dataset.key = e.d + e.n;
+  b.innerHTML = `<small>Next astro event</small><strong>${esc(e.s)}</strong><em>${esc(sayDay(e.d))} · ${n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"}${e.x.peak ? " · peak " + esc(e.x.peak) : ""}</em>${rateBox(e.r)}`;
+}
+const sayDay = d => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "numeric", day: "numeric", timeZone: "UTC" }).format(new Date(d * DAY));
+function renderEvents() {
+  const t = today(), list = S.ev.filter(e => (S.evMode === "up" ? e.d >= t : S.evMode === "past" ? e.d < t : true));
+  if (S.evMode === "past") list.reverse();
+  if (!S.ev.length) { $("evList").innerHTML = '<p class="note">No events loaded. The sheet must be shared as "Anyone with the link can view".</p>'; return; }
+  $("evList").innerHTML = list.map(e => {
+    const key = e.d + e.n, open = S.open.has(key), m = moonAt(evMs(e) + 22 * HOUR, zone()), litCalc = Math.round(m.lit * 100), litSheet = parseFloat(e.x.lit);
+    const off = !isNaN(litSheet) && Math.abs(litSheet - litCalc) > 10;
+    const rows = [["Type", e.type], ["Peak", e.x.peak], ["Active window", e.x.win], ["Moon (sheet)", [e.x.phase, e.x.lit].filter(Boolean).join(", ")],
+      ["Moon (calculated)", `${m.name}, ${litCalc}% lit at 10 PM` + (off ? ` <span class="flag">· differs from the sheet</span>` : "")], ["ZHR / intensity", e.x.zhr], ["Notes", e.x.notes], ["Lens notes", e.lens], ["Rationale", e.x.why]]
+      .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${k === "Moon (calculated)" ? v : esc(v)}</dd>`).join("");
+    const wx = nightWx(e), n = e.d - t;
+    return `<div class="ev${e.d < t ? " past" : ""}${open ? " open" : ""}" id="ev-${e.d}"><button aria-expanded="${open}" data-key="${esc(key)}"><span class="date"><b>${new Date(e.d * DAY).getUTCMonth() + 1}/${new Date(e.d * DAY).getUTCDate()}</b><small>${new Date(e.d * DAY).getUTCFullYear()}</small></span>
+      <span class="nm">${esc(e.n)}<small>${esc(sayDay(e.d))}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(e.r)}</button>
+      <div class="evd"><dl>${rows}</dl>${wx ? `<div class="wx">Weather for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
+}
+
+// ---------- map ----------
+const MAP = { map: null, radar: [], frame: 0, timer: null, clouds: null, on: { radar: true, clouds: true } };
+async function initMap() {
+  if (MAP.map || !window.L) return;
+  const L = window.L, p = S.place;
+  MAP.map = L.map("mapBox", { zoomControl: true, attributionControl: true }).setView([p.lat, p.lon], 6);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 12, attribution: "© OpenStreetMap, © CARTO" }).addTo(MAP.map);
+  MAP.pin = L.circleMarker([p.lat, p.lon], { radius: 7, color: "#1B2633", weight: 2, fillColor: "#E9D99A", fillOpacity: 1 }).addTo(MAP.map);
+  await Promise.allSettled([setupClouds(), setupRadar()]);
+}
+async function setupRadar() {
+  try { const { host, frames } = await radarFrames(); if (!frames.length) throw new Error("no frames");
+    MAP.radar = frames.map(f => window.L.tileLayer(host + f.path + "/256/{z}/{x}/{y}/2/1_1.png", { maxNativeZoom: 7, maxZoom: 12, opacity: 0, zIndex: 20, attribution: "Radar © RainViewer" }));
+    MAP.radar.forEach(l => l.addTo(MAP.map)); MAP.times = frames.map(f => f.time * 1000); showFrame(MAP.radar.length - 1); }
+  catch (e) { $("mapNote").textContent = "Radar couldn't load (" + e.message + "). " + $("mapNote").textContent; }
+}
+function showFrame(i) { MAP.frame = i; MAP.radar.forEach((l, k) => l.setOpacity(k === i && MAP.on.radar ? 0.75 : 0)); $("frameTime").textContent = MAP.times?.[i] ? "Radar " + clock(MAP.times[i]) : ""; }
+const tryImg = src => new Promise(res => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = src; setTimeout(() => res(false), 8000); });
+async function setupClouds() {
+  // GOES-East infrared from NASA GIBS. The newest frames lag; try a few times and both zoom sets.
+  const base = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/";
+  const t0 = Math.floor((Date.now() - 30 * 60000) / 600000) * 600000;
+  for (const back of [0, 30, 60, 120]) for (const lv of [7, 6]) {
+    const ts = new Date(t0 - back * 60000).toISOString().slice(0, 19) + "Z", url = base + ts + "/GoogleMapsCompatible_Level" + lv + "/{z}/{y}/{x}.png";
+    if (await tryImg(url.replace("{z}", 3).replace("{y}", 3).replace("{x}", 2))) {
+      MAP.clouds = window.L.tileLayer(url, { maxNativeZoom: lv, maxZoom: 12, opacity: 0.55, zIndex: 10, attribution: "Clouds: NASA GIBS / GOES-East" });
+      if (MAP.on.clouds) MAP.clouds.addTo(MAP.map); MAP.cloudAt = Date.parse(ts); $("mapNote").textContent = `Radar: RainViewer, past 2 hours. Clouds: GOES-East infrared at ${clock(MAP.cloudAt)}, shows clouds day and night.`; return; } }
+  $("mapNote").innerHTML = 'Cloud imagery couldn\'t load. <a href="https://www.star.nesdis.noaa.gov/goes/sector.php?sat=G19&sector=se" target="_blank" rel="noopener" style="color:var(--accent)">Open the NOAA satellite loop</a>.';
+}
+function toggleLayer(name, btn) {
+  MAP.on[name] = !MAP.on[name]; btn.classList.toggle("on", MAP.on[name]);
+  if (name === "clouds" && MAP.clouds) MAP.on.clouds ? MAP.clouds.addTo(MAP.map) : MAP.clouds.remove();
+  if (name === "radar") showFrame(MAP.frame);
+}
+function playRadar() {
+  const b = $("playBtn");
+  if (MAP.timer) { clearInterval(MAP.timer); MAP.timer = null; b.textContent = "Play radar"; b.classList.remove("on"); showFrame(MAP.radar.length - 1); return; }
+  if (!MAP.radar.length) return; b.textContent = "Stop"; b.classList.add("on"); let i = 0;
+  MAP.timer = setInterval(() => { showFrame(i); i = (i + 1) % MAP.radar.length; }, 600);
+}
+function moveMap() { if (!MAP.map) return; const p = S.place; MAP.map.setView([p.lat, p.lon], MAP.map.getZoom()); MAP.pin.setLatLng([p.lat, p.lon]); }
+
+// ---------- places ----------
+function setPlace(p) {
+  S.place = p; store.set("place", p); S.src = null; store.set("src", null);
+  moveMap(); render(); loadAll();
+}
+function renderSaved() {
+  $("savedList").innerHTML = S.saved.map((p, i) => `<div class="pl${p.id === S.place.id || (p.lat === S.place.lat && p.lon === S.place.lon) ? " cur" : ""}"><button type="button" data-go="${i}">${esc(placeLabel(p))}${p.elev ? ` <small>${Math.round(p.elev * 3.281).toLocaleString()} ft</small>` : ""}</button>${p.id === "home" ? "" : `<button type="button" data-del="${i}" aria-label="Remove ${esc(p.name)}">✕</button>`}</div>`).join("");
+}
+async function findPlaces() {
+  const q = $("placeIn").value.trim(); if (!q) return;
+  if (/jane\s*bald|roan/i.test(q)) { showResults([JANE]); return; }
+  $("placeMsg").textContent = "Searching…";
+  try { const r = await searchPlaces(q); showResults(r); $("placeMsg").textContent = r.length ? "" : "No town found for " + q + ". Try adding the state, like Boone, NC."; }
+  catch (e) { $("placeMsg").textContent = "Search failed: " + e.message; }
+}
+let found = [];
+function showResults(list) {
+  found = list;
+  $("results").innerHTML = list.map((p, i) => `<div class="pl"><button type="button" data-pick="${i}">${esc(placeLabel(p))}${p.cc && p.cc !== "US" ? " <small>" + esc(p.cc) + "</small>" : ""}</button><button type="button" data-save="${i}" aria-label="Save ${esc(p.name)}">☆ Save</button></div>`).join("");
+}
+function useGps() {
+  if (!navigator.geolocation) { $("placeMsg").textContent = "This browser can't share your location."; return; }
+  $("placeMsg").textContent = "Finding you…";
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = +pos.coords.latitude.toFixed(4), lon = +pos.coords.longitude.toFixed(4), n = await nameSpot(lat, lon);
+    const p = { id: "gps", ...n, lat, lon }; $("placeMsg").textContent = ""; showResults([p]); setPlace(p); $("placeDlg").close();
+  }, err => { $("placeMsg").textContent = err.code === 1 ? "Location permission was denied. Allow it in your browser settings." : "Couldn't get your location."; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 });
+}
+
+// ---------- wiring ----------
+function render() { renderNow(); renderTonight(); renderHourly(); renderDaily(); renderAir(); renderNext(); renderEvents(); }
+{
+  $("sheetLink").href = SHEET_VIEW;
+  $("placeBtn").addEventListener("click", () => { renderSaved(); $("placeMsg").textContent = ""; $("placeDlg").showModal(); });
+  $("findBtn").addEventListener("click", findPlaces);
+  $("placeIn").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); findPlaces(); } });
+  $("gpsBtn").addEventListener("click", useGps);
+  $("placeForm").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.go != null) { setPlace(S.saved[+b.dataset.go]); $("placeDlg").close(); }
+    if (b.dataset.del != null) { S.saved.splice(+b.dataset.del, 1); store.set("saved", S.saved); renderSaved(); }
+    if (b.dataset.pick != null) { setPlace(found[+b.dataset.pick]); $("placeDlg").close(); }
+    if (b.dataset.save != null) { const p = found[+b.dataset.save]; if (!S.saved.some(x => x.lat === p.lat && x.lon === p.lon)) { S.saved.push(p.id === "gps" ? { ...p, id: "s" + Date.now() } : p); store.set("saved", S.saved); } b.textContent = "★ Saved"; renderSaved(); }
+  });
+  $("srcSel").addEventListener("change", async e => { S.src = e.target.value; store.set("src", S.src); status("Updating…"); const errs = []; await loadSource(errs); render(); status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0); });
+  $("unitBtn").addEventListener("click", () => { S.unit = F() ? "C" : "F"; store.set("unit", S.unit); render(); });
+  $("refreshBtn").addEventListener("click", loadAll);
+  $("nextEvent").addEventListener("click", () => { const k = $("nextEvent").dataset.key; S.evMode = "up"; S.open.add(k); document.querySelectorAll("[data-ev]").forEach(x => x.classList.toggle("on", x.dataset.ev === "up")); renderEvents(); $("events").scrollIntoView({ behavior: "smooth" }); });
+  document.querySelectorAll("[data-ev]").forEach(b => b.addEventListener("click", () => { S.evMode = b.dataset.ev; document.querySelectorAll("[data-ev]").forEach(x => x.classList.toggle("on", x === b)); renderEvents(); }));
+  $("evList").addEventListener("click", e => { const b = e.target.closest("button[data-key]"); if (!b) return; const k = b.dataset.key; S.open.has(k) ? S.open.delete(k) : S.open.add(k); b.parentElement.classList.toggle("open"); b.setAttribute("aria-expanded", S.open.has(k)); });
+  document.querySelectorAll("[data-layer]").forEach(b => b.addEventListener("click", () => toggleLayer(b.dataset.layer, b)));
+  $("playBtn").addEventListener("click", playRadar);
+  const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); initMap(); } }, { rootMargin: "300px" });
+  io.observe($("mapBox"));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.lastLoad && Date.now() - S.lastLoad > 15 * 60000) { S.lastLoad = Date.now(); loadAll(); } });
+  setInterval(() => { if (!document.hidden) { S.lastLoad = Date.now(); loadAll(); } }, 30 * 60000);
+  setInterval(() => { if (!document.hidden && !S.loading) renderNow(), renderTonight(); }, 60000);
+  S.lastLoad = Date.now();
+  render(); loadAll();
+}

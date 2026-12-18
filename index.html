@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sky Tonight</title>
+<meta name="description" content="Weather, sun and moon times, twilight, radar, clouds and astrophotography events for any place.">
+<meta name="theme-color" content="#1B2633">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header id="top">
+  <button id="placeBtn" class="place" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 18s6-5.6 6-10a6 6 0 1 0-12 0c0 4.4 6 10 6 10z"/><circle cx="10" cy="8" r="2.2"/></svg><span id="placeName">Johnson City, TN</span></button>
+  <div class="tools">
+    <select id="srcSel" aria-label="Weather source">
+      <option value="nws">NWS</option>
+      <option value="model">Model</option>
+      <option value="st">Station</option>
+    </select>
+    <button id="unitBtn" class="chip" aria-label="Switch units">°F</button>
+    <button id="refreshBtn" class="chip icon" aria-label="Refresh"><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v3.5h-3.5"/></svg></button>
+  </div>
+</header>
+<nav class="tabs scroll" aria-label="Sections">
+  <a href="#now">Now</a><a href="#tonight">Tonight</a><a href="#hourly">Hourly</a><a href="#daily">Days</a><a href="#map">Map</a><a href="#air">Air</a><a href="#events">Events</a>
+</nav>
+<main>
+  <p id="status" class="status" role="status">Loading the sky…</p>
+
+  <section id="now" class="hero">
+    <div class="hero-main">
+      <div class="temp" id="nowTemp">--°</div>
+      <div class="cond" id="nowCond"></div>
+      <div class="feel" id="nowFeel"></div>
+      <div class="hilo" id="nowHiLo"></div>
+    </div>
+    <figure class="moonfig">
+      <div id="moonDisc" class="moon"></div>
+      <figcaption><b id="moonName"></b><span id="moonLit"></span></figcaption>
+    </figure>
+    <div class="facts" id="nowFacts"></div>
+    <p class="src" id="srcLine"></p>
+  </section>
+
+  <button id="nextEvent" class="next" hidden></button>
+
+  <section id="tonight" class="card">
+    <h2>Tonight's sky</h2>
+    <div class="dark" id="darkWin"></div>
+    <div class="tw" id="twBar"></div>
+    <div class="twrows" id="twRows"></div>
+  </section>
+
+  <section id="hourly" class="card">
+    <h2>Next 48 hours</h2>
+    <div class="hours scroll" id="hours"></div>
+    <p class="note" id="hrNote"></p>
+  </section>
+
+  <section id="daily" class="card">
+    <h2>Next 16 days</h2>
+    <div id="days"></div>
+  </section>
+
+  <section id="map" class="card">
+    <h2>Radar and clouds</h2>
+    <div class="maptools">
+      <button class="chip on" data-layer="radar">Radar</button>
+      <button class="chip on" data-layer="clouds">Clouds (infrared)</button>
+      <button class="chip" id="playBtn">Play radar</button>
+      <span id="frameTime" class="note"></span>
+    </div>
+    <div id="mapBox"></div>
+    <p class="note" id="mapNote">Radar: RainViewer, past 2 hours. Clouds: NASA GIBS, GOES-East infrared, shows clouds day and night.</p>
+  </section>
+
+  <section id="air" class="card">
+    <h2>Air quality and smoke</h2>
+    <div id="airBox"></div>
+  </section>
+
+  <section id="events" class="card">
+    <h2>Astro events</h2>
+    <div class="evtools">
+      <button class="chip on" data-ev="up">Upcoming</button>
+      <button class="chip" data-ev="past">Past</button>
+      <button class="chip" data-ev="all">All</button>
+      <a class="chip" id="sheetLink" target="_blank" rel="noopener">Open sheet</a>
+    </div>
+    <div id="evList"></div>
+  </section>
+
+  <footer>Weather: National Weather Service and Open-Meteo. Sun and moon times are calculated for a flat horizon; ridges can shift them by minutes.</footer>
+</main>
+
+<dialog id="placeDlg">
+  <form method="dialog" class="dlg" id="placeForm">
+    <h2>Places</h2>
+    <div id="savedList"></div>
+    <button type="button" id="gpsBtn" class="wide">Use my location</button>
+    <label for="placeIn">Find a town</label>
+    <div class="row"><input id="placeIn" type="search" placeholder="Boone, NC" autocomplete="off"><button type="button" id="findBtn">Find</button></div>
+    <div id="results"></div>
+    <p class="note" id="placeMsg"></p>
+    <button value="close" class="wide ghost">Close</button>
+  </form>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
