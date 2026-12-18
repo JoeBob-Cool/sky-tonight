@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797595382";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt } from "./data.js?v=1797595382";
+import { HOUR, DAY, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797597175";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt } from "./data.js?v=1797597175";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -404,11 +404,27 @@ async function showExtra() {
       EX.layer = L.tileLayer(g.url, { maxNativeZoom: g.lv, maxZoom: 12, opacity: 0.9, zIndex: 15, className: "lights", attribution: "Night lights: NASA Black Marble" }).addTo(MAP.map);
       legend('Brighter = more artificial light at night (NASA satellite, 2016). Dark areas are your best dark-sky spots.');
     } else if (k === "fire") {
-      const d0 = new Date(), ds = [0, 1].map(n => new Date(d0 - n * DAY).toISOString().slice(0, 10));
-      const g = await gibsLayer(["VIIRS_NOAA20_Thermal_Anomalies_375m_All", "VIIRS_SNPP_Thermal_Anomalies_375m_All", "MODIS_Combined_Thermal_Anomalies_All"], ds, [8, 7, 9, 6]);
-      if (!g) throw new Error("NASA fire layer didn't answer");
-      EX.layer = L.tileLayer(g.url, { maxNativeZoom: g.lv, maxZoom: 12, zIndex: 15, attribution: "Fires: NASA FIRMS / GIBS" }).addTo(MAP.map);
-      legend('Red/orange dots = fires and other hot spots seen by satellite in the last day (NASA). Use it to see where smoke is coming from.');
+      // NASA's fire layers are vector data, so ask NASA's map server (WMS) to draw them as pictures.
+      const WMS = "https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi", day = new Date(Date.now() - DAY).toISOString().slice(0, 10);
+      const probe = name => WMS + "?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&SRS=EPSG:3857&BBOX=-10018754,2504688,-7514065,5009377&WIDTH=64&HEIGHT=64&FORMAT=image/png&TRANSPARENT=true&STYLES=&LAYERS=" + name + "&TIME=" + day;
+      let name = null;
+      for (const n of ["VIIRS_NOAA20_Thermal_Anomalies_375m_All", "VIIRS_SNPP_Thermal_Anomalies_375m_All", "MODIS_Combined_Thermal_Anomalies_All"]) if (await tryImg(probe(n))) { name = n; break; }
+      const group = L.layerGroup();
+      if (name) L.tileLayer.wms(WMS, { layers: name, format: "image/png", transparent: true, version: "1.1.1", styles: "", TIME: day, zIndex: 15, attribution: "Fire hot spots: NASA FIRMS / GIBS" }).addTo(group);
+      // Named US wildfires from the National Interagency Fire Center, with size and containment.
+      let named = 0;
+      try {
+        const r = await fetch("https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0/query?where=1%3D1&outFields=*&resultRecordCount=2000&f=geojson");
+        if (r.ok) { const gj = await r.json();
+          for (const f of gj.features ?? []) { const q = f.properties ?? {}, c = f.geometry?.coordinates; if (!c) continue;
+            const acres = q.IncidentSize ?? q.DailyAcres ?? q.CalculatedAcres ?? null, pct = q.PercentContained ?? null, nm = q.IncidentName ?? q.POOName ?? "Wildfire";
+            if (acres != null && acres < 10) continue; named++;
+            L.circleMarker([c[1], c[0]], { radius: Math.max(4, Math.min(14, 3 + Math.log10((acres ?? 10) + 1) * 2.5)), color: "#2A0E05", weight: 1, fillColor: pct >= 90 ? "#C9B79C" : "#FF7A1A", fillOpacity: 0.9 })
+              .bindPopup(`<b>${esc(nm)}</b><br>${acres != null ? Math.round(acres).toLocaleString() + " acres" : "Size unknown"}${pct != null ? " · " + pct + "% contained" : ""}`).addTo(group); } }
+      } catch {}
+      if (!name && !named) throw new Error("NASA and NIFC fire data didn't answer");
+      EX.layer = group.addTo(MAP.map);
+      legend(`${name ? "Small red dots = hot spots NASA satellites saw since " + md(Date.now() - DAY) + "." : "NASA hot spots couldn't load."} ${named ? "Orange circles = " + named + " named US wildfires (10+ acres) from NIFC; tap one for size and containment. Tan = 90%+ contained." : ""}`);
     } else {
       $("hrLabel").textContent = "Loading…";
       const G = await gridData(k), hrs = G.times.filter(t => t > Date.now() - HOUR).length, i0 = G.times.length - hrs;
