@@ -1,12 +1,12 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798058185";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798058185";
-import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798058185";
-import { pct, skylineSvg } from "./events.js?v=1798058185";
-import { makeView } from "./sky3d.js?v=1798058185";
-import { loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798058185";
-import { cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798058185";
+import { HOUR } from "./astro.js?v=1798058432";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798058432";
+import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798058432";
+import { pct, skylineSvg } from "./events.js?v=1798058432";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798058432";
+import { loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798058432";
+import { cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798058432";
 
 const TYPE = {
   G: "Galaxy",
@@ -65,7 +65,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798058185");
+    const r = await fetch("data/messier.json?v=1798058432");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -88,8 +88,10 @@ function night() {
   N.comets = cometsTonight(S.place, env, N, 10);
   [...N.iss, ...N.comets].forEach(R => (R._key = "ds:" + R.key));
   N.moon = moonItem(N);
+  N.sun = bodyItem(N, "Sun", "sun");
+  N.mw = coreItem(N);
   S.dsLive = new Map([...N.objs, ...N.iss, ...N.comets].map(R => [R._key, R]));
-  N.byKey = new Map([...N.objs, ...N.iss, ...N.comets, N.moon].map(R => [R.key, R]));
+  N.byKey = new Map([...N.objs, ...N.iss, ...N.comets, N.moon, N.sun, N.mw].map(R => [R.key, R]));
   S.dsNight = N;
   S.dsKey = key;
   return N;
@@ -129,6 +131,32 @@ function moonItem(N) {
         h = A.Horizon(t, obs, eq.ra, eq.dec, "normal");
       return { az: h.azimuth, alt: h.altitude };
     },
+  };
+}
+function bodyItem(N, body, key) {
+  const A = window.Astronomy;
+  return {
+    key,
+    kind: key,
+    pathName: body,
+    night: { start: N.start, end: N.end },
+    posAt: ms => {
+      const t = A.MakeTime(new Date(ms)),
+        obs = new A.Observer(S.place.lat, S.place.lon, S.place.elev ?? 0),
+        eq = A.Equator(body, t, obs, true, true),
+        h = A.Horizon(t, obs, eq.ra, eq.dec, "normal");
+      return { az: h.azimuth, alt: h.altitude };
+    },
+  };
+}
+// The Milky Way: its core as a point, plus the band along the galactic equator.
+function coreItem(N) {
+  return {
+    key: "mw",
+    kind: "mw",
+    pathName: "Milky Way core",
+    night: { start: N.start, end: N.end },
+    posAt: ms => starAltAz(266.405, -29.008, ms, observer(S.place)),
   };
 }
 // Objects shown in the 3D sky (remembered on this phone).
@@ -198,17 +226,34 @@ export async function renderDeep() {
 }
 // ---------- 3D sky ----------
 // Short label for the sky view, and a position function for any item.
-const shortOf = R => (R.kind === "deep" ? "M" + R.o.m : R.kind === "comet" ? R.pathName : R.kind === "iss" ? "ISS" : "Moon");
+const shortOf = R =>
+  R.kind === "deep"
+    ? "M" + R.o.m
+    : R.kind === "comet"
+      ? R.pathName
+      : R.kind === "iss"
+        ? "ISS"
+        : R.kind === "mw"
+          ? "Milky Way core"
+          : R.pathName;
 const longOf = R =>
-  R.kind === "deep" ? label(R.o) : R.kind === "comet" ? R.c.name : R.kind === "iss" ? `ISS ${dayClock(R.start)}` : "Moon";
+  R.kind === "deep"
+    ? label(R.o)
+    : R.kind === "comet"
+      ? R.c.name
+      : R.kind === "iss"
+        ? `ISS ${dayClock(R.start)}`
+        : R.kind === "mw"
+          ? "Milky Way"
+          : R.pathName;
 function posOf(R, ms) {
   if (R.kind === "iss") return ms >= R.start && ms <= R.end ? R.posAt(ms) : null; // only during its pass
   if (R.posAt) return R.posAt(ms);
   return starAltAz(R.rad.ra, R.rad.dec, ms, observer(S.place));
 }
-function moonPath(N) {
+function bodyPath(N, R) {
   const out = [];
-  for (let ms = N.start; ms <= N.end; ms += 15 * 60e3) out.push({ ms, ...N.moon.posAt(ms) });
+  for (let ms = N.start; ms <= N.end; ms += 15 * 60e3) out.push({ ms, ...R.posAt(ms) });
   return out;
 }
 let VIEW = null,
@@ -249,14 +294,11 @@ async function startGlobe(N) {
 }
 function render3dView(N) {
   const sel = sel3d();
-  if (!sel.size) {
-    // First visit: start with tonight's three best objects.
-    N.objs
-      .filter(R => R.best)
-      .sort((a, b) => b.chance - a.chance)
-      .slice(0, 3)
-      .forEach(R => sel.add(R.key));
+  if (!store.get("ds3dInit", false)) {
+    // First visit only: start with the Moon, the Milky Way and the Sun (removing everything later is allowed).
+    ["moon", "mw", "sun"].forEach(k => sel.add(k));
     save3d();
+    store.set("ds3dInit", true);
   }
   const items = [...sel].map(k => N.byKey.get(k)).filter(Boolean);
   if (!items.find(R => R.key === S.ds3dHi)) S.ds3dHi = items[0]?.key ?? null;
@@ -270,7 +312,7 @@ function render3dView(N) {
     )
     .join("");
   const q = (S.ds3dQ ?? "").trim().toLowerCase();
-  const pool = [N.moon, ...N.iss.filter(R => R.start <= N.end && R.end >= N.start), ...N.comets, ...N.objs];
+  const pool = [N.moon, N.sun, N.mw, ...N.iss.filter(R => R.start <= N.end && R.end >= N.start), ...N.comets, ...N.objs];
   const hits = q
     ? pool
         .filter(R => {
@@ -326,9 +368,10 @@ function render3dView(N) {
         kind: R.kind,
         short: shortOf(R),
         pos: posOf(R, t),
-        path: R.key === S.ds3dHi ? (R.kind === "moon" ? moonPath(N) : R.path) : null,
+        path: R.key === S.ds3dHi ? (R.path ?? bodyPath(N, R)) : null,
       }));
-    return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt };
+    const band = sel3d().has("mw") ? galacticPlane().map(g => starAltAz(g.ra, g.dec, t, obs)) : null;
+    return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt, band };
   };
   const keep = VIEW ? { az: VIEW.az, alt: VIEW.alt, fov: VIEW.fov } : {};
   VIEW = makeView(cv, { ...keep, state, onPick: k => ((S.ds3dHi = k), renderDeep()) });

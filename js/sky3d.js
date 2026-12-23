@@ -4,6 +4,30 @@ const D2R = Math.PI / 180,
   vec = (az, alt) => [Math.cos(alt * D2R) * Math.sin(az * D2R), Math.cos(alt * D2R) * Math.cos(az * D2R), Math.sin(alt * D2R)],
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const PHASES = [
+  { from: -0.833, name: "Daylight", col: "#5a7fb8" },
+  { from: -6, name: "Civil twilight", col: "#3d5f9e" },
+  { from: -12, name: "Nautical twilight", col: "#24396e" },
+  { from: -18, name: "Astronomical twilight", col: "#152147" },
+  { from: -90, name: "True dark", col: "#070d1a" },
+];
+// Galactic equator (b = 0) and the core, as J2000 RA/Dec, for the Milky Way band.
+const GAL = (() => {
+  // Rows of the standard galactic→equatorial (J2000) rotation.
+  const M = [
+    [-0.0548755604, 0.4941094279, -0.867666149],
+    [-0.8734370902, -0.44482963, -0.1980763734],
+    [-0.4838350155, 0.7469822445, 0.4559837762],
+  ];
+  const out = [];
+  for (let l = 0; l <= 360; l += 4) {
+    const g = [Math.cos(l * D2R), Math.sin(l * D2R), 0],
+      e = [0, 1, 2].map(i => M[i][0] * g[0] + M[i][1] * g[1] + M[i][2] * g[2]); // l = 0 → RA 266.4°, Dec −28.9° (the core)
+    out.push({ ra: (Math.atan2(e[1], e[0]) / D2R + 360) % 360, dec: Math.asin(e[2]) / D2R });
+  }
+  return out;
+})();
+export const galacticPlane = () => GAL;
 
 export function makeView(canvas, opts) {
   const V = { az: opts.az ?? 180, alt: opts.alt ?? 35, fov: opts.fov ?? 100, ...opts };
@@ -26,10 +50,10 @@ export function makeView(canvas, opts) {
     const scale = W / 2 / (2 * Math.tan((V.fov * D2R) / 4));
     return { f, r, u, scale };
   }
-  function proj(B, az, alt) {
+  function proj(B, az, alt, cut = -0.2) {
     const v = vec(az, alt),
       d = dot(v, B.f);
-    if (d < -0.2) return null;
+    if (d < cut) return null;
     const k = 2 / (1 + d);
     return [W / 2 + k * dot(v, B.r) * B.scale, H / 2 - k * dot(v, B.u) * B.scale, d];
   }
@@ -38,7 +62,7 @@ export function makeView(canvas, opts) {
     let pen = false,
       prev = null;
     for (const [az, alt] of pts) {
-      const p = proj(B, az, alt);
+      const p = isNaN(alt) ? null : proj(B, az, alt);
       if (!p || (prev && Math.hypot(p[0] - prev[0], p[1] - prev[1]) > W)) {
         pen = false;
         prev = p;
@@ -58,9 +82,10 @@ export function makeView(canvas, opts) {
     if (!W) size();
     const S = V.state(); // { items, hi, t, hz, sunAlt }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const B = basis(),
-      night = S.sunAlt < -12;
-    ctx.fillStyle = S.sunAlt > -0.8 ? "#2f4a86" : S.sunAlt > -6 ? "#1d2c55" : S.sunAlt > -12 ? "#132042" : "#070d1a";
+    const B = basis();
+    // Sky colour by twilight phase (same colours as the Tonight's sky bar), with a label.
+    const ph = PHASES.find(p => S.sunAlt >= p.from) ?? PHASES[PHASES.length - 1];
+    ctx.fillStyle = ph.col;
     ctx.fillRect(0, 0, W, H);
     // Grid: altitude rings and compass lines.
     for (const a of [30, 60])
@@ -79,15 +104,30 @@ export function makeView(canvas, opts) {
         1,
         [3, 4],
       );
+    // Milky Way band (when chosen): a soft wide line along the galactic equator.
+    if (S.band?.length) {
+      line(
+        B,
+        S.band.map(p => [p.az, p.alt]),
+        "rgba(200,190,255,.16)",
+        26,
+      );
+      line(
+        B,
+        S.band.map(p => [p.az, p.alt]),
+        "rgba(200,190,255,.22)",
+        9,
+      );
+    }
     // Ground: the real skyline, filled down below the horizon.
     const hz = S.hz;
     ctx.fillStyle = ctx.strokeStyle = "#2c4a34";
     ctx.lineWidth = 1;
-    const bot = Math.min(-5, Math.max(-80, V.alt - 95)); // deep enough to fill the screen, but never behind the camera
+    const bot = Math.min(-5, Math.max(-89, V.alt - 112)); // deep enough to fill the screen corners, never behind the camera
     for (let az = 0; az < 360; az += 2) {
       const h0 = hz ? Math.max(0, hz.alt[az % 360]) : 0,
         h1 = hz ? Math.max(0, hz.alt[(az + 2) % 360]) : 0;
-      const q = [proj(B, az, h0), proj(B, az + 2, h1), proj(B, az + 2, bot), proj(B, az, bot)];
+      const q = [proj(B, az, h0, -0.5), proj(B, az + 2, h1, -0.5), proj(B, az + 2, bot, -0.5), proj(B, az, bot, -0.5)];
       if (q.some(p => !p)) continue;
       ctx.beginPath();
       q.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
@@ -116,7 +156,7 @@ export function makeView(canvas, opts) {
     if (hi && hi.path?.length > 1) {
       line(
         B,
-        hi.path.map(q => [q.az, q.alt]),
+        hi.path.map(q => [q.az, q.alt < -0.5 ? NaN : q.alt]), // only the part above the horizon
         "#e9d99a",
         2,
       );
@@ -124,7 +164,7 @@ export function makeView(canvas, opts) {
       for (let i = Math.floor(step / 2); i < hi.path.length - 1; i += step) {
         const a = proj(B, hi.path[i].az, hi.path[i].alt),
           b = proj(B, hi.path[i + 1].az, hi.path[i + 1].alt);
-        if (!a || !b || Math.hypot(b[0] - a[0], b[1] - a[1]) > W / 3) continue;
+        if (!a || !b || hi.path[i].alt < 0 || Math.hypot(b[0] - a[0], b[1] - a[1]) > W / 3) continue;
         const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
         ctx.save();
         ctx.translate(a[0], a[1]);
@@ -150,8 +190,10 @@ export function makeView(canvas, opts) {
       const isHi = it.key === S.hi,
         moon = it.kind === "moon";
       ctx.beginPath();
-      ctx.arc(p[0], p[1], moon ? 8 : isHi ? 4.5 : 3, 0, 2 * Math.PI);
-      ctx.fillStyle = moon ? "#e9d99a" : it.kind === "iss" ? "#c9a0ff" : "#ffffff";
+      const sunI = it.kind === "sun",
+        core = it.kind === "mw";
+      ctx.arc(p[0], p[1], sunI ? 10 : moon ? 8 : core ? 5 : isHi ? 4.5 : 3, 0, 2 * Math.PI);
+      ctx.fillStyle = sunI ? "#ffc857" : moon ? "#e9d99a" : core ? "#c9a0ff" : it.kind === "iss" ? "#c9a0ff" : "#ffffff";
       ctx.fill();
       if (isHi) {
         ctx.beginPath();
@@ -162,14 +204,13 @@ export function makeView(canvas, opts) {
       }
       ctx.font = `${isHi ? "600 " : ""}12px system-ui, sans-serif`;
       ctx.fillStyle = isHi ? "#e9d99a" : "#aebbd0";
-      ctx.fillText(it.short, p[0] + (moon ? 11 : 8), p[1] - 6);
+      ctx.fillText(it.short, p[0] + (sunI ? 13 : moon ? 11 : 8), p[1] - 6);
       V.hits.push({ key: it.key, x: p[0], y: p[1] });
     }
-    if (!night) {
-      ctx.fillStyle = "rgba(233,217,154,.9)";
-      ctx.font = "12px system-ui, sans-serif";
-      ctx.fillText(S.sunAlt > -0.8 ? "Sun is up at this time" : "Twilight at this time", 10, H - 10);
-    }
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(233,217,154,.95)";
+    ctx.fillText(`${ph.name} · sun ${Math.round(S.sunAlt)}°`, 10, H - 10);
   }
   // Drag to look around, pinch or wheel to zoom, tap an object to highlight it.
   const pts = new Map();
@@ -192,7 +233,7 @@ export function makeView(canvas, opts) {
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2 && pinch0) {
       const [a, b] = [...pts.values()];
-      V.fov = Math.max(25, Math.min(150, (pinch0.fov * pinch0.d) / Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1]))));
+      V.fov = Math.max(25, Math.min(120, (pinch0.fov * pinch0.d) / Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1]))));
       moved = true;
     } else if (start) {
       const dx = e.clientX - start.x,
@@ -222,13 +263,13 @@ export function makeView(canvas, opts) {
     "wheel",
     e => {
       e.preventDefault();
-      V.fov = Math.max(25, Math.min(150, V.fov * (e.deltaY > 0 ? 1.1 : 0.9)));
+      V.fov = Math.max(25, Math.min(120, V.fov * (e.deltaY > 0 ? 1.1 : 0.9)));
       draw();
     },
     { passive: false },
   );
   V.zoom = f => {
-    V.fov = Math.max(25, Math.min(150, V.fov * f));
+    V.fov = Math.max(25, Math.min(120, V.fov * f));
     draw();
   };
   V.lookAt = (az, alt) => {
