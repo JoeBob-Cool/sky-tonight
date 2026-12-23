@@ -1,6 +1,7 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797998320";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797998320";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797998908";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797998908";
+import { drawMoon } from "./moon3d.js?v=1797998908";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -108,7 +109,10 @@ function renderNow() {
   const hl = hiLoToday();
   $("nowHiLo").innerHTML = `<span class="hi">H ${deg(hl.hi)}</span> &nbsp;<span class="lo">L ${deg(hl.lo)}</span>`;
   const m = moonAt(Date.now(), zone());
-  $("moonDisc").innerHTML = moonSvg(m); $("moonName").textContent = m.name; $("moonLit").textContent = Math.round(m.lit * 100) + "% lit";
+  // Realistic moon when the phone can draw it; the simple drawing stays as the fallback underneath.
+  if (!$("moonDisc").dataset.real) $("moonDisc").innerHTML = moonSvg(m) + '<canvas id="moon3d" aria-hidden="true"></canvas>';
+  else $("moonDisc").querySelector("svg").outerHTML = moonSvg(m);
+  drawMoon($("moon3d"), Date.now()).then(ok => { $("moonDisc").classList.toggle("real", ok); if (ok) $("moonDisc").dataset.real = "1"; }); $("moonName").textContent = m.name; $("moonLit").textContent = Math.round(m.lit * 100) + "% lit";
   const sd = sunDay(start, p.lat, p.lon), mt = moonTimes(start, p.lat, p.lon);
   const facts = [["Clouds", c?.cloud != null ? Math.round(c.cloud) + "%" : "--"], ["Wind", c ? arrow(c.dir) + spd(c.w) + " " + dirName(c.dir) + (c.g ? `<small>&nbsp;g ${Math.round(F() ? c.g / 1.609 : c.g)}</small>` : "") : "--"],
     ["Sunrise", clock(sd.sun.up)], ["Sunset", clock(sd.sun.down)], ["Moonrise", clock(mt.rise)], ["Moonset", clock(mt.set)]];

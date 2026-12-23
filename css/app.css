@@ -273,3 +273,7 @@ html.red body { background: #000; }
 html.desk2 .twrows { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 #layoutBtn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
 #layoutInfo { font-size: 12px; }
+.moon { position: relative; }
+#moon3d { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .4s; }
+.moon.real #moon3d { opacity: 1; }
+.moon.real svg { opacity: 0; }
