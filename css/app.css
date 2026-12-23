@@ -1465,3 +1465,12 @@ html.red body {
 .skyline .peak { fill: none; stroke: #F0997B; stroke-width: 2.5; }
 .skyline .key { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 2; }
 .skyline .now { fill: #FFF4C2; stroke: #0B1220; stroke-width: 1.5; }
+/* skyline in red mode: the filter maps brightness to red, so thin dark lines need to be brighter to stay visible */
+html.red .skyline .grid { stroke: #8FA0B3; stroke-width: 1.2; }
+html.red .skyline .hz0 { stroke: #C3CDD8; }
+html.red .skyline .disc { stroke: #C3CDD8; stroke-width: 1.5; }
+html.red .skyline .land { fill: #6F8C7A; stroke: #DCE8E0; }
+html.red .skyline .ridge { stroke: #DCE8E0; stroke-width: 1.5; }
+html.red .skyline .lbl, html.red .skyline .wip { fill: #C3CDD8; }
+html.red .skyline text { fill: #DCE3EA; }
+html.red .skyline .obj { stroke-width: 2.5; }
