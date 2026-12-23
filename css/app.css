@@ -1501,3 +1501,9 @@ svg.mw { width: 26px; height: 18px; display: block; }
 #tonight .head h2 { flex: 1 1 auto; min-width: 9em; }
 /* 7-day list: small arrow to show all days */
 .morebtn { display: block; margin: 6px auto 0; background: transparent; border: 1px solid var(--track); color: var(--soft); border-radius: 14px; padding: 2px 18px; font-size: 13px; line-height: 1.4; }
+/* Aurora and Milky Way buttons: icons only on phones, icon + words in the desktop layout */
+html:not(.desk) #auroraBtn span,
+html:not(.desk) #mwBtn span { display: none; }
+html:not(.desk) #auroraBtn,
+html:not(.desk) #mwBtn { padding-left: 10px; padding-right: 10px; }
+html.desk #mwBtn { display: inline-flex; align-items: center; gap: 6px; }

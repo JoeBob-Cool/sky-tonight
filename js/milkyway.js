@@ -1,9 +1,9 @@
 // Milky Way core view in Tonight's sky: nightly core rating (rating.js coreNight) and the core's path on the skyline.
-import { DAY, HOUR } from "./astro.js?v=1798048411";
-import { $, S, clock, esc, midnightOf, today } from "./core.js?v=1798048411";
-import { compassOf, coreNight } from "./rating.js?v=1798048411";
-import { skylineSvg } from "./events.js?v=1798048411";
-import { renderTonight } from "./tonight.js?v=1798048411";
+import { DAY, HOUR } from "./astro.js?v=1798048476";
+import { $, S, clock, esc, midnightOf, today } from "./core.js?v=1798048476";
+import { compassOf, coreNight } from "./rating.js?v=1798048476";
+import { skylineSvg } from "./events.js?v=1798048476";
+import { renderTonight } from "./tonight.js?v=1798048476";
 
 const pct = v => Math.round(v * 100) + "%";
 export function showMilkyWay(on) {

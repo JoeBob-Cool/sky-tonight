@@ -1,8 +1,8 @@
 // Hourly, daily and air quality panels.
-import { HOUR, dayOf, moonAt, sunAlt } from "./astro.js?v=1798048411";
-import { aqiCat, hazeOf, uvCat } from "./data.js?v=1798048411";
-import { $, CODES, F, S, arrow, clock, deg, esc, hourOnly, md, skyIcon, today, wkday, zone } from "./core.js?v=1798048411";
-import { miles } from "./now.js?v=1798048411";
+import { HOUR, dayOf, moonAt, sunAlt } from "./astro.js?v=1798048476";
+import { aqiCat, hazeOf, uvCat } from "./data.js?v=1798048476";
+import { $, CODES, F, S, arrow, clock, deg, esc, hourOnly, md, skyIcon, today, wkday, zone } from "./core.js?v=1798048476";
+import { miles } from "./now.js?v=1798048476";
 
 // ---------- hourly ----------
 export function renderHourly() {
