@@ -1445,3 +1445,16 @@ html.red body {
 .skyline .key { fill: var(--accent); stroke: #0B1220; stroke-width: 1.5; }
 .skyline text { fill: #8FA0B3; font-size: 9px; text-anchor: middle; }
 .skyline figcaption { font-size: 12px; color: var(--dim); margin-top: 4px; }
+/* skyline views */
+.skytog { display: inline-flex; gap: 6px; margin-bottom: 6px; }
+.skytog button { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 14px; border: 1px solid var(--track); background: transparent; color: var(--soft); }
+.skytog button[aria-pressed="true"] { background: var(--accent); color: #1B2633; border-color: var(--accent); }
+.skyline .grid { stroke: #26354A; stroke-dasharray: 2 4; fill: none; }
+.skyline .lbl { fill: #6F8196; font-size: 9px; text-anchor: start; }
+.skyline svg.round { max-width: 320px; margin: 0 auto; background: transparent; }
+.skyline .disc { fill: #0B1220; stroke: #3C4F66; }
+.skyline .nesw { fill: #C3CDD8; font-size: 11px; text-anchor: start; }
+.skyline .land.nostroke { stroke: none; }
+.skyline .ridge { fill: none; stroke: #5D8C6E; stroke-width: 1; }
+.skyline .wip { fill: #6F8196; font-size: 8px; letter-spacing: 0.5px; }
+.skytog button small { font-size: 9px; opacity: 0.75; margin-left: 2px; }
