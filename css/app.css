@@ -2302,3 +2302,12 @@ html.deep main {
   padding-right: 2px;
   border-radius: 10px;
 }
+.zoom3 button[data-zoom3] {
+  color: var(--dim);
+  background: rgba(15, 22, 34, 0.85);
+}
+.zoom3 button[data-zoom3].lit {
+  color: #1b2633;
+  background: var(--accent);
+  border-color: var(--accent);
+}

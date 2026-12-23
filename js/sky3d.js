@@ -4,6 +4,7 @@ const D2R = Math.PI / 180,
   vec = (az, alt) => [Math.cos(alt * D2R) * Math.sin(az * D2R), Math.cos(alt * D2R) * Math.cos(az * D2R), Math.sin(alt * D2R)],
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+export const NATURAL_FOV = 60;
 const PHASES = [
   { from: -0.833, name: "Daylight", col: "#5a7fb8" },
   { from: -6, name: "Civil twilight", col: "#3d5f9e" },
@@ -30,7 +31,8 @@ const GAL = (() => {
 export const galacticPlane = () => GAL;
 
 export function makeView(canvas, opts) {
-  const V = { az: opts.az ?? 180, alt: opts.alt ?? 35, fov: opts.fov ?? 100, ...opts };
+  // 60° across is the natural, undistorted view (no fisheye); zooming out widens it up to 120°.
+  const V = { az: opts.az ?? 180, alt: opts.alt ?? 35, ...opts, fov: opts.fov ?? NATURAL_FOV };
   const ctx = canvas.getContext("2d");
   let W = 0,
     H = 0,
@@ -80,6 +82,7 @@ export function makeView(canvas, opts) {
   }
   function draw() {
     if (!W) size();
+    V.onZoom?.(V.fov);
     const S = V.state(); // { items, hi, t, hz, sunAlt }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const B = basis();
@@ -296,6 +299,7 @@ export function makeView(canvas, opts) {
   );
   V.zoom = f => {
     V.fov = Math.max(25, Math.min(120, V.fov * f));
+    if (Math.abs(V.fov - NATURAL_FOV) < 1) V.fov = NATURAL_FOV; // steps land back exactly on the natural view
     draw();
   };
   V.lookAt = (az, alt) => {

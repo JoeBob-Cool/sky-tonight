@@ -1,12 +1,12 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798058698";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798058698";
-import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798058698";
-import { pct, skylineSvg } from "./events.js?v=1798058698";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798058698";
-import { loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798058698";
-import { cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798058698";
+import { HOUR } from "./astro.js?v=1798058932";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798058932";
+import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798058932";
+import { pct, skylineSvg } from "./events.js?v=1798058932";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798058932";
+import { loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798058932";
+import { cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798058932";
 
 const TYPE = {
   G: "Galaxy",
@@ -65,7 +65,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798058698");
+    const r = await fetch("data/messier.json?v=1798058932");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -257,6 +257,13 @@ function bodyPath(N, R) {
   for (let ms = N.start; ms <= N.end; ms += 15 * 60e3) out.push({ ms, ...R.posAt(ms) });
   return out;
 }
+// Zoom buttons: both dim at the natural 1:1 view; "−" lights when zoomed out (wider), "+" lights when zoomed in.
+function zoomUi(fov) {
+  const zin = document.querySelector('[data-zoom3="0.8"]'),
+    zout = document.querySelector('[data-zoom3="1.25"]');
+  zin?.classList.toggle("lit", fov < 59.5);
+  zout?.classList.toggle("lit", fov > 60.5);
+}
 let VIEW = null,
   GLOBE = null,
   STARS = null;
@@ -264,7 +271,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798058698")).json(),
+    const d = await (await fetch("data/stars.json?v=1798058932")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -338,7 +345,14 @@ async function startGlobe(N) {
   const keep = GLOBE
     ? { lon: GLOBE.lon, lat: GLOBE.lat, zoom: GLOBE.zoom }
     : { lon: S.place.lon, lat: Math.max(-60, Math.min(60, S.place.lat)) };
-  GLOBE = makeGlobe(cv, { ...keep, state });
+  GLOBE = makeGlobe(cv, {
+    ...keep,
+    state,
+    onZoom: z => {
+      document.querySelector('[data-zoom3="0.8"]')?.classList.toggle("lit", z > 1.01);
+      document.querySelector('[data-zoom3="1.25"]')?.classList.toggle("lit", z < 0.99);
+    },
+  });
   GLOBE.resize();
 }
 function render3dView(N) {
@@ -425,7 +439,7 @@ function render3dView(N) {
     return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt, band, stars, starLm: starCache?.lm };
   };
   const keep = VIEW ? { az: VIEW.az, alt: VIEW.alt, fov: VIEW.fov } : {};
-  VIEW = makeView(cv, { ...keep, state, onPick: k => ((S.ds3dHi = k), renderDeep()) });
+  VIEW = makeView(cv, { ...keep, state, onZoom: zoomUi, onPick: k => ((S.ds3dHi = k), renderDeep()) });
   if ((S.ds3dJump || keep.az == null) && hi) {
     S.ds3dJump = false;
     const p = posOf(hi, S.ds3dT) ?? hi.best ?? hi.peakPt;

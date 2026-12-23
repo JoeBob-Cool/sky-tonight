@@ -5,7 +5,7 @@ let LAND = null;
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798058698")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798058932")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -54,6 +54,7 @@ export function makeGlobe(canvas, opts) {
   }
   function draw() {
     if (!W) size();
+    V.onZoom?.(V.zoom);
     const S = V.state(); // { t, home:{lat,lon}, track:[{lat,lon,ms}], now:{lat,lon}|null, sun:{lat,lon} }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#05080f";
@@ -216,6 +217,7 @@ export function makeGlobe(canvas, opts) {
   );
   V.zoomBy = f => {
     V.zoom = Math.max(0.6, Math.min(4, V.zoom / f));
+    if (Math.abs(V.zoom - 1) < 0.02) V.zoom = 1;
     draw();
   };
   V.draw = draw;

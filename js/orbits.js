@@ -1,7 +1,7 @@
 // ISS passes (SGP4 from CelesTrak elements, data/iss.json) and comets (Minor Planet Center orbits, data/comets.txt),
 // both refreshed daily by the "Orbits (daily)" GitHub job. Everything is computed on the phone for the selected place.
-import { twoline2satrec, propagate, gstime, eciToEcf, ecfToLookAngles, eciToGeodetic } from "./vendor/satellite.min.js?v=1798058698";
-import { clearAt, limitingMag, observer, terrainAt } from "./rating.js?v=1798058698";
+import { twoline2satrec, propagate, gstime, eciToEcf, ecfToLookAngles, eciToGeodetic } from "./vendor/satellite.min.js?v=1798058932";
+import { clearAt, limitingMag, observer, terrainAt } from "./rating.js?v=1798058932";
 
 const AE = () => globalThis.Astronomy,
   D2R = Math.PI / 180,
