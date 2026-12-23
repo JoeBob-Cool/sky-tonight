@@ -1,0 +1,282 @@
+// Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
+// Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
+const HOUR = 3600e3, DAY = 24 * HOUR, D2R = Math.PI / 180;
+const AE = () => globalThis.Astronomy;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const r1 = v => Math.round(v * 10) / 10;
+
+// ---------- reading the sheet's new columns ----------
+// Compass Target: "Sun", "Moon" or "Radiant 271.4 +33.6 (Lyra)" (RA and Dec in degrees).
+export function eventKind(e) {
+  const t = (e.target || "").trim(), n = (e.n || "").toLowerCase();
+  const m = t.match(/^radiant\s+(-?[\d.]+)\s+([+-]?[\d.]+)\s*(?:\((.*)\))?/i);
+  if (m) return { kind: "meteor", ra: +m[1], dec: +m[2], con: m[3] || "" };
+  if (/^sun/i.test(t)) return { kind: /eclipse/.test(n) ? "solar" : "season" };
+  if (/^moon/i.test(t)) return { kind: /eclipse/.test(n) ? "lunar" : "moon" };
+  return { kind: "none" };
+}
+const peakOf = e => { const v = Date.parse(e.peakU || ""); return isNaN(v) ? null : v; };
+
+// ---------- sky brightness ----------
+const fluxOf = mag => Math.pow(10, -0.4 * mag);
+const magOf = f => -2.5 * Math.log10(f);
+// Airmass for a zenith distance (degrees), Krisciunas & Schaefer form.
+const airmass = z => 1 / Math.sqrt(1 - 0.96 * Math.pow(Math.sin(z * D2R), 2));
+// Moonlight at the zenith in mag/arcsec² (Krisciunas & Schaefer 1991). k = extinction per airmass.
+function moonSky(moonAlt, phaseAngle, k) {
+  if (moonAlt <= 0) return 99;
+  const a = Math.abs(phaseAngle), I = Math.pow(10, -0.4 * (3.84 + 0.026 * a + 4e-9 * Math.pow(a, 4)));
+  const rho = 90 - moonAlt, f = Math.pow(10, 5.36) * (1.06 + Math.pow(Math.cos(rho * D2R), 2)) + Math.pow(10, 6.15 - rho / 40);
+  const B = f * I * Math.pow(10, -0.4 * k * airmass(90 - moonAlt)) * (1 - Math.pow(10, -0.4 * k)); // nanoLamberts
+  return B > 0 ? (20.7233 - Math.log(B / 34.08)) / 0.92104 : 99;
+}
+// Twilight glow at the zenith, mag/arcsec² (rough fit: negligible at -18°, ~17 at -12°).
+const twilightSky = sunAlt => (sunAlt <= -18 ? 99 : 24.5 - 1.2 * (sunAlt + 18));
+// Faintest naked-eye star for a sky brightness (Schaefer-style fit).
+const limitingMag = sb => 7.93 - 5 * Math.log10(Math.pow(10, 4.316 - sb / 5) + 1);
+// Extinction from haze: clean air ~0.15 mag per airmass, more with aerosols.
+const extinction = aod => 0.12 + 0.9 * (aod ?? 0.1);
+
+// ---------- positions ----------
+function observer(p) { return new (AE().Observer)(p.lat, p.lon, p.elev ?? 0); }
+function altAz(body, ms, obs) {
+  const A = AE(), t = A.MakeTime(new Date(ms)), eq = A.Equator(body, t, obs, true, true), h = A.Horizon(t, obs, eq.ra, eq.dec, "normal");
+  return { alt: h.altitude, az: h.azimuth };
+}
+function starAltAz(raDeg, dec, ms, obs) {
+  const A = AE(), h = A.Horizon(A.MakeTime(new Date(ms)), obs, raDeg / 15, dec, "normal");
+  return { alt: h.altitude, az: h.azimuth };
+}
+const moonPhaseAngle = ms => AE().Illumination("Moon", AE().MakeTime(new Date(ms))).phase_angle;
+const moonLit = ms => AE().Illumination("Moon", AE().MakeTime(new Date(ms))).phase_fraction;
+function riseSet(body, dir, fromMs, obs, days = 1.5) {
+  const r = AE().SearchRiseSet(body, obs, dir, AE().MakeTime(new Date(fromMs)), days);
+  return r ? r.date.getTime() : null;
+}
+const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+export const compassOf = az => COMPASS[Math.round(((az % 360) + 360) % 360 / 22.5) % 16];
+
+// ---------- weather lookups ----------
+// env.wx: hourly forecast { t:[ms], cc, ccl, ccm, cch, temp, td, rh, wind, gust, vis }; env.aod: { t:[ms], v:[] };
+// env.clim(ms) -> typical clear fraction for that date (10-year history), or null.
+function hourIdx(series, ms) {
+  if (!series || !series.t.length || ms < series.t[0] - HOUR || ms > series.t[series.t.length - 1] + HOUR) return -1;
+  let i = Math.round((ms - series.t[0]) / HOUR); return clamp(i, 0, series.t.length - 1);
+}
+// Clouds that block stars: low and mid fully, high (thin cirrus) counts 40%.
+function clearAt(env, ms) {
+  const i = hourIdx(env.wx, ms);
+  if (i >= 0) { const w = env.wx, eff = Math.max(w.ccl[i] ?? w.cc[i], w.ccm[i] ?? 0, 0.4 * (w.cch[i] ?? 0)); return { c: 1 - clamp(eff, 0, 100) / 100, src: "forecast" }; }
+  const c = env.clim ? env.clim(ms) : null;
+  return c == null ? { c: null, src: "none" } : { c, src: "typical" };
+}
+const aodAt = (env, ms) => { const i = hourIdx(env.aod, ms); return i >= 0 ? env.aod.v[i] : null; };
+
+// Local conditions over a set of times: fog risk 0–1, strongest gust (m/s), dew/frost.
+function conditions(env, times) {
+  const w = env.wx; let fog = 0, gust = 0, dew = false, frost = false, n = 0;
+  for (const ms of times) {
+    const i = hourIdx(w, ms); if (i < 0) continue; n++;
+    const spread = w.temp[i] - w.td[i];
+    let f = 0;
+    if ((w.rh[i] ?? 0) >= 97 || spread <= 1) f += 0.6;
+    if (w.vis[i] != null && w.vis[i] < 1000) f += 0.6;
+    if (f > 0 && (w.wind[i] ?? 9) < 2) f += 0.3;
+    fog = Math.max(fog, Math.min(1, f));
+    gust = Math.max(gust, w.gust[i] ?? 0);
+    if (spread <= 2.5) { dew = true; if (w.temp[i] <= 0) frost = true; }
+  }
+  return n ? { fog, gust, dew, frost } : null;
+}
+function flagsFrom(cond, extra = []) {
+  const f = [...extra];
+  if (cond) {
+    if (cond.fog >= 0.5) f.push({ k: "fog", t: cond.fog >= 0.9 ? "Fog likely" : "Fog risk" });
+    if (cond.gust * 2.237 >= 15) f.push({ k: "wind", t: `Gusts ${Math.round(cond.gust * 2.237)} mph` });
+    if (cond.frost) f.push({ k: "dew", t: "Frost on gear likely" }); else if (cond.dew) f.push({ k: "dew", t: "Lens dew likely" });
+  }
+  return f;
+}
+// Second score: also takes off for fog and wind (haze already counts in the main rating).
+function conditionScore(score, cond) {
+  if (!cond) return null;
+  const mph = cond.gust * 2.237, windPen = mph > 15 ? Math.min(1.5, (mph - 15) / 10) : 0;
+  return r1(clamp(score - 1.5 * cond.fog - windPen, 1, 10));
+}
+const withWeather = (sky, clear) => (clear == null ? sky : 1 + (sky - 1) * clear);
+
+// ---------- meteor showers ----------
+const STEP = 15 * 60e3;
+function rateMeteor(e, k, p, env) {
+  const peak = peakOf(e), zhr = parseFloat(e.zhrN), hw = parseFloat(e.hw) || 12, r = parseFloat(e.pop) || 2.4;
+  if (peak == null || !(zhr > 0)) return null;
+  const obs = observer(p), siteSB = env.sqm ?? 21.9;
+  // Sample 36 h either side of the peak; group dark samples into nights; keep the best night.
+  const nights = []; let cur = null;
+  for (let ms = peak - 36 * HOUR; ms <= peak + 36 * HOUR; ms += STEP) {
+    const sun = altAz("Sun", ms, obs);
+    if (sun.alt > -12) { if (cur) { nights.push(cur); cur = null; } continue; }
+    const rad = starAltAz(k.ra, k.dec, ms, obs), moon = altAz("Moon", ms, obs);
+    const aod = aodAt(env, ms), kx = extinction(aod);
+    const sb = magOf(fluxOf(siteSB) + fluxOf(moonSky(moon.alt, moonPhaseAngle(ms), kx)) + fluxOf(twilightSky(sun.alt)));
+    const lm = Math.min(6.5, limitingMag(sb));
+    const act = zhr * Math.pow(10, -0.301 * Math.abs(ms - peak) / (hw * HOUR));
+    const dim = rad.alt > 0 ? Math.pow(r, -kx * (airmass(90 - rad.alt) - 1)) : 0;
+    const vr = rad.alt > 0 ? act * Math.sin(rad.alt * D2R) * Math.pow(r, lm - 6.5) * dim : 0;
+    (cur ??= { s: [] }).s.push({ ms, vr, rad, moon, sun: sun.alt, sb, lm, act, aod });
+  }
+  if (cur) nights.push(cur);
+  if (!nights.length) return { kind: "meteor", sky: 1, score: 1, score2: null, note: "No true dark near the peak at this place.", flags: [] };
+  for (const n of nights) n.sum = n.s.reduce((a, x) => a + x.vr, 0);
+  const night = nights.reduce((a, b) => (b.sum > a.sum ? b : a));
+  const best = night.s.reduce((a, b) => (b.vr > a.vr ? b : a));
+  const good = night.s.filter(x => x.vr >= 0.5 * best.vr && best.vr > 0);
+  const hrs = good.length * STEP / HOUR;
+  const base = 1 + 4.3 * Math.log10(Math.max(best.vr, 1));
+  const raw = good.length ? clamp((hrs - 2.5) / 1.5, -1, 1) : -1;
+  // A long window only helps when there's something to see.
+  const bonus = raw > 0 ? raw * clamp((base - 1) / 3, 0, 1) : raw;
+  const sky = r1(clamp(base + bonus, 1, 10));
+  // Weather over the good window.
+  const cl = good.map(x => clearAt(env, x.ms)), known = cl.filter(x => x.c != null);
+  const clear = known.length ? known.reduce((a, x) => a + x.c, 0) / known.length : null;
+  const src = known.some(x => x.src === "forecast") ? "forecast" : known.length ? "typical" : "none";
+  const score = r1(clamp(withWeather(sky, clear), 1, 10));
+  const cond = conditions(env, good.map(x => x.ms));
+  const extra = /^yes/i.test(e.outb || "") ? [{ k: "burst", t: "Outbursts possible" }] : [];
+  // Moon over the night: lit fraction and rise/set inside the dark hours.
+  const n0 = night.s[0].ms, n1 = night.s[night.s.length - 1].ms;
+  const mRise = riseSet("Moon", +1, n0 - HOUR, obs, (n1 - n0) / DAY + 0.1), mSet = riseSet("Moon", -1, n0 - HOUR, obs, (n1 - n0) / DAY + 0.1);
+  const upAll = night.s.every(x => x.moon.alt > 0), downAll = night.s.every(x => x.moon.alt <= 0);
+  return {
+    kind: "meteor", sky, score, score2: conditionScore(score, cond), clear, src, flags: flagsFrom(cond, extra),
+    night: { start: n0, end: n1 }, win: good.length ? { start: good[0].ms, end: good[good.length - 1].ms, hrs } : null,
+    best: { ms: best.ms, vr: best.vr, alt: best.rad.alt, az: best.rad.az, lm: best.lm, sb: best.sb, actPct: best.act / zhr },
+    moon: { lit: moonLit(best.ms), upAll, downAll, rise: mRise && mRise < n1 ? mRise : null, set: mSet && mSet < n1 ? mSet : null },
+    peak, zhr, siteSB: env.sqm, aod: best.aod, rad: k
+  };
+}
+
+// ---------- lunar eclipses ----------
+function rateLunar(e, p, env) {
+  const A = AE(), peak = peakOf(e); if (peak == null) return null;
+  const ecl = A.SearchLunarEclipse(A.MakeTime(new Date(peak - 2 * DAY))), obs = observer(p), pk = ecl.peak.date.getTime();
+  const half = (ecl.sd_total || ecl.sd_partial || ecl.sd_penum) * 60e3;
+  let vis = 0, n = 0;
+  for (let ms = pk - half; ms <= pk + half; ms += 5 * 60e3) { n++; if (altAz("Moon", ms, obs).alt > 0 && altAz("Sun", ms, obs).alt < -6) vis++; }
+  const visFrac = n ? vis / n : 0;
+  const depth = ecl.kind === "total" ? 10 : ecl.kind === "partial" ? 4 + 4 * (ecl.obscuration ?? 0.5) : 3;
+  const sky = r1(clamp(1 + (depth - 1) * visFrac, 1, 10));
+  const c = clearAt(env, pk), score = r1(clamp(withWeather(sky, c.c), 1, 10)), cond = conditions(env, [pk - HOUR, pk, pk + HOUR]);
+  const at = (label, ms) => ({ label, ms, ...altAz("Moon", ms, obs) });
+  const contacts = [at("Penumbra begins", pk - ecl.sd_penum * 60e3)];
+  if (ecl.sd_partial) contacts.push(at("Partial begins", pk - ecl.sd_partial * 60e3));
+  if (ecl.sd_total) contacts.push(at("Total begins", pk - ecl.sd_total * 60e3));
+  contacts.push(at("Maximum", pk));
+  if (ecl.sd_total) contacts.push(at("Total ends", pk + ecl.sd_total * 60e3));
+  if (ecl.sd_partial) contacts.push(at("Partial ends", pk + ecl.sd_partial * 60e3));
+  contacts.push(at("Penumbra ends", pk + ecl.sd_penum * 60e3));
+  return { kind: "lunar", sky, score, score2: conditionScore(score, cond), clear: c.c, src: c.src, flags: flagsFrom(cond), eclKind: ecl.kind, visFrac, contacts, peak: pk };
+}
+
+// ---------- solar eclipses ----------
+function rateSolar(e, p, env) {
+  const A = AE(), peak = peakOf(e); if (peak == null) return null;
+  const obs = observer(p);
+  let ecl; try { ecl = A.SearchLocalSolarEclipse(A.MakeTime(new Date(peak - 2 * DAY)), obs); } catch { ecl = null; }
+  if (!ecl || Math.abs(ecl.peak.time.date.getTime() - peak) > DAY) return { kind: "solar", sky: 1, score: 1, score2: null, note: "This eclipse can't be seen from here.", flags: [], contacts: [] };
+  const pk = ecl.peak.time.date.getTime(), sunUp = ecl.peak.altitude > 0;
+  const sky = r1(sunUp ? clamp(1 + 9 * Math.pow(ecl.obscuration, 0.7), 1, 10) : 1);
+  const c = clearAt(env, pk), score = r1(clamp(withWeather(sky, c.c), 1, 10)), cond = conditions(env, [pk]);
+  const at = (label, ev) => ev && ({ label, ms: ev.time.date.getTime(), ...altAz("Sun", ev.time.date.getTime(), obs) });
+  const contacts = [at("Partial begins", ecl.partial_begin), at("Total begins", ecl.total_begin), at("Maximum", ecl.peak), at("Total ends", ecl.total_end), at("Partial ends", ecl.partial_end)].filter(Boolean);
+  return { kind: "solar", sky, score, score2: conditionScore(score, cond), clear: c.c, src: c.src, flags: flagsFrom(cond), eclKind: ecl.kind, obscuration: ecl.obscuration, contacts, peak: pk };
+}
+
+// ---------- full moons ----------
+// Best moment: moonrise near sunset, or moonset near sunrise.
+function rateMoon(e, p, env) {
+  const peak = peakOf(e); if (peak == null) return null;
+  const obs = observer(p), from = peak - 1.5 * DAY, opts = [];
+  for (let t = from; t < peak + 1.5 * DAY;) {
+    const mr = riseSet("Moon", +1, t, obs, 1.2); if (!mr) break;
+    const ss = riseSet("Sun", -1, mr - 12 * HOUR, obs, 1); if (ss) opts.push({ what: "Moonrise", ms: mr, gap: (mr - ss) / 60e3, sunMs: ss, az: altAz("Moon", mr, obs).az });
+    t = mr + HOUR;
+  }
+  for (let t = from; t < peak + 1.5 * DAY;) {
+    const ms_ = riseSet("Moon", -1, t, obs, 1.2); if (!ms_) break;
+    const sr = riseSet("Sun", +1, ms_ - 12 * HOUR, obs, 1); if (sr) opts.push({ what: "Moonset", ms: ms_, gap: (ms_ - sr) / 60e3, sunMs: sr, az: altAz("Moon", ms_, obs).az });
+    t = ms_ + HOUR;
+  }
+  if (!opts.length) return { kind: "moon", sky: 1, score: 1, score2: null, note: "The moon doesn't rise or set near the peak here.", flags: [] };
+  // Closest to twilight, with a small nudge toward the moment nearest the peak (2 min per hour away).
+  const cost = o => Math.abs(o.gap) + 2 * Math.abs(o.ms - peak) / HOUR;
+  const pick = opts.reduce((a, b) => (cost(b) < cost(a) ? b : a)), g = Math.abs(pick.gap);
+  const sky = g <= 30 ? 9 : g <= 60 ? 8 : g <= 120 ? 6 : 4;
+  const c = clearAt(env, pick.ms), score = r1(clamp(withWeather(sky, c.c), 1, 10)), cond = conditions(env, [pick.ms]);
+  return { kind: "moon", sky, score, score2: conditionScore(score, cond), clear: c.c, src: c.src, flags: flagsFrom(cond), pick, peak, lit: moonLit(peak) };
+}
+
+// ---------- equinox / solstice: weather only ----------
+function rateSeason(e, p, env) {
+  const peak = peakOf(e); if (peak == null) return null;
+  const obs = observer(p), day0 = peak - 12 * HOUR;
+  const sr = riseSet("Sun", +1, day0, obs, 1), ss = riseSet("Sun", -1, day0, obs, 1);
+  const cs = [sr && { what: "Sunrise", ms: sr, ...clearAt(env, sr), az: altAz("Sun", sr, obs).az }, ss && { what: "Sunset", ms: ss, ...clearAt(env, ss), az: altAz("Sun", ss, obs).az }].filter(Boolean);
+  const known = cs.filter(x => x.c != null), pick = known.length ? known.reduce((a, b) => (b.c > a.c ? b : a)) : cs[0];
+  const score = r1(pick && pick.c != null ? clamp(1 + 9 * pick.c, 1, 10) : 5), cond = pick ? conditions(env, [pick.ms]) : null;
+  return { kind: "season", sky: null, score, score2: conditionScore(score, cond), clear: pick?.c ?? null, src: pick?.src ?? "none", flags: flagsFrom(cond), sun: cs, peak };
+}
+
+export function rateEvent(e, place, env) {
+  if (!AE()) return null;
+  const k = eventKind(e);
+  try {
+    if (k.kind === "meteor") return rateMeteor(e, k, place, env);
+    if (k.kind === "lunar") return rateLunar(e, place, env);
+    if (k.kind === "solar") return rateSolar(e, place, env);
+    if (k.kind === "moon") return rateMoon(e, place, env);
+    if (k.kind === "season") return rateSeason(e, place, env);
+  } catch (err) { console.warn("rating failed for", e.n, err); }
+  return null;
+}
+
+// ---------- data for the ratings (fetched once per place, cached) ----------
+const CACHE = new Map();
+const keyOf = p => p.lat.toFixed(2) + "," + p.lon.toFixed(2);
+async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function loadWx(p) {
+  const u = "https://api.open-meteo.com/v1/forecast?latitude=" + p.lat.toFixed(4) + "&longitude=" + p.lon.toFixed(4)
+    + "&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,temperature_2m,dew_point_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,visibility"
+    + "&forecast_days=16&timeformat=unixtime&wind_speed_unit=ms" + (p.elev != null ? "&elevation=" + p.elev : "");
+  const h = (await getJSON(u)).hourly;
+  return { t: h.time.map(x => x * 1000), cc: h.cloud_cover, ccl: h.cloud_cover_low, ccm: h.cloud_cover_mid, cch: h.cloud_cover_high, temp: h.temperature_2m, td: h.dew_point_2m, rh: h.relative_humidity_2m, wind: h.wind_speed_10m, gust: h.wind_gusts_10m, vis: h.visibility };
+}
+async function loadAod(p) {
+  const u = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + p.lat.toFixed(4) + "&longitude=" + p.lon.toFixed(4) + "&hourly=aerosol_optical_depth&forecast_days=5&timeformat=unixtime";
+  const h = (await getJSON(u)).hourly; return { t: h.time.map(x => x * 1000), v: h.aerosol_optical_depth };
+}
+// 10 years of daily cloud cover; saved in the browser per place (it never changes).
+async function loadClim(p) {
+  const key = "sky.clim." + p.lat.toFixed(1) + "," + p.lon.toFixed(1);
+  let days = null; try { days = JSON.parse(localStorage.getItem(key) || "null"); } catch {}
+  if (!days) {
+    const u = "https://archive-api.open-meteo.com/v1/archive?latitude=" + p.lat.toFixed(2) + "&longitude=" + p.lon.toFixed(2) + "&start_date=2016-01-01&end_date=2025-12-31&daily=cloud_cover_mean&timezone=GMT";
+    const d = (await getJSON(u)).daily, byDoy = Array.from({ length: 366 }, () => []);
+    d.time.forEach((t, i) => { const v = d.cloud_cover_mean[i]; if (v == null) return; const dt = new Date(t + "T00:00Z"), doy = Math.floor((dt - Date.UTC(dt.getUTCFullYear(), 0, 1)) / DAY); byDoy[Math.min(365, doy)].push(v); });
+    days = byDoy.map(a => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null));
+    try { localStorage.setItem(key, JSON.stringify(days)); } catch {}
+  }
+  // Typical clear fraction for a date: average of the 15 days around it.
+  return ms => { const dt = new Date(ms), doy = Math.floor((dt - Date.UTC(dt.getUTCFullYear(), 0, 1)) / DAY); let s = 0, n = 0;
+    for (let k = -7; k <= 7; k++) { const v = days[((doy + k) % 366 + 366) % 366]; if (v != null) { s += v; n++; } } return n ? 1 - s / n / 100 : null; };
+}
+// Light pollution comes in from the app (its Lorenz reader) as mag/arcsec².
+export async function ratingEnv(p, lpAt) {
+  const key = keyOf(p), hit = CACHE.get(key);
+  if (hit && Date.now() - hit.at < HOUR) return hit.env;
+  const [wx, aod, clim, lp] = await Promise.all([loadWx(p).catch(() => null), loadAod(p).catch(() => null), loadClim(p).catch(() => null), lpAt(p.lat, p.lon).catch(() => null)]);
+  const env = { wx, aod, clim, sqm: lp?.mpsas ?? null };
+  CACHE.set(key, { at: Date.now(), env });
+  return env;
+}

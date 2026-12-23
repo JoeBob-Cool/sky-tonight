@@ -1,7 +1,8 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798006485";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798006485";
-import { drawMoon } from "./moon3d.js?v=1798006485";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798009183";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798009183";
+import { drawMoon } from "./moon3d.js?v=1798009183";
+import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798009183";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -54,7 +55,58 @@ const moonSvg = m => {
   const gibbous = m.lit > 0.5, path = `M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${rx.toFixed(2)} ${r} 0 0 ${gibbous ? 1 : 0} ${c} ${c - r}Z`;
   return `<svg viewBox="0 0 100 100" role="img" aria-label="${esc(m.name)}, ${Math.round(m.lit * 100)}% lit"><circle cx="${c}" cy="${c}" r="${r}" fill="#2C3A4E"/><path d="${path}" fill="#F1E6B8" ${m.waxing ? "" : `transform="translate(100 0) scale(-1 1)"`}/><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#5E7590" stroke-width="1"/></svg>`;
 };
-const rateBox = r => (r == null ? "" : `<span class="rate${r <= 3 ? " lo3" : ""}" aria-label="Rating ${r} of 10">${r}<small>/10</small></span>`);
+const rateBox = r => (r == null ? "" : `<span class="rate${r <= 3 ? " lo3" : ""}" aria-label="Rating ${r} of 10 here">${r}<small>/10</small></span>`);
+// ---------- location-based ratings (js/rating.js) ----------
+const evKey = e => e.d + e.n;
+const locRate = e => S.rate?.get(evKey(e)) ?? null;
+async function computeRatings() {
+  if (!window.Astronomy || !S.ev?.length) return;
+  const p = S.place, tag = p.lat + "," + p.lon; S.rateTag = tag;
+  let env; try { env = await ratingEnv(p, lpAt); } catch { env = { wx: null, aod: null, clim: null, sqm: null }; }
+  const out = new Map();
+  for (let i = 0; i < S.ev.length; i++) {
+    if (S.rateTag !== tag) return; // place changed meanwhile
+    const r = rateEvent(S.ev[i], p, env); if (r) out.set(evKey(S.ev[i]), r);
+    if (i % 4 === 3) await new Promise(res => setTimeout(res, 0)); // keep the page responsive
+  }
+  S.rate = out; S.rateEnv = env; renderNext(); renderEvents();
+}
+const dtShort = ms => fmt(ms, { weekday: "short", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
+const pct = v => Math.round(v * 100) + "%";
+const posTxt = (alt, az) => `${Math.round(az)}° ${compassOf(az)}, ${Math.round(alt)}° high`;
+const awayFromHome = () => { const p = S.place, dLat = (p.lat - HOME.lat) * 111, dLon = (p.lon - HOME.lon) * 111 * Math.cos(HOME.lat * RAD); return Math.hypot(dLat, dLon) > 150; };
+function clearTxt(R) {
+  if (R.clear == null) return "No cloud data yet";
+  return R.src === "forecast" ? `${pct(R.clear)} clear (forecast)` : `${pct(R.clear)} clear on a typical year (10-year history)`;
+}
+function rateHtml(e, R) {
+  if (!R) return window.Astronomy ? "" : '<p class="note">Sky math library didn\'t load; ratings unavailable.</p>';
+  const rows = [];
+  const add = (k, v) => v != null && v !== "" && rows.push(`<dt>${k}</dt><dd>${v}</dd>`);
+  add("Rating here", `<b>${R.score}</b>/10` + (R.score2 != null ? ` · with fog and wind: <b>${R.score2}</b>` : ""));
+  if (R.sky != null) add("Sky score (before weather)", R.sky + "/10");
+  if (R.note) add("Note", esc(R.note));
+  if (R.kind === "meteor" && R.best) {
+    const m = R.moon;
+    add("Best night", `${md(R.night.start)}–${md(R.night.end)}`);
+    add("Best visible rate", `${Math.round(R.best.vr)} per hour at ${clock(R.best.ms)} <small>(meteors you'd see with your eyes; ZHR ${R.zhr})</small>`);
+    add("Radiant at best", posTxt(R.best.alt, R.best.az) + (R.rad.con ? ` · ${esc(R.rad.con)}` : ""));
+    add("Good window", R.win ? `${clock(R.win.start)}–${clock(R.win.end)} (${R.win.hrs.toFixed(1)} h at half the best rate or more)` : "none");
+    add("Shower activity at best", pct(R.best.actPct) + " of peak");
+    add("Moon", `${pct(m.lit)} lit · ` + (m.downAll ? "down all night" : m.upAll ? "up all night" : [m.set && "sets " + clock(m.set), m.rise && "rises " + clock(m.rise)].filter(Boolean).join(", ")));
+    add("Darkness at best", `faintest stars mag ${R.best.lm.toFixed(1)} · sky ${R.best.sb.toFixed(2)} mag/arcsec²` + (R.siteSB != null ? ` (light pollution alone ${R.siteSB.toFixed(2)})` : ""));
+    add("Haze", R.aod != null ? `aerosol depth ${R.aod.toFixed(2)} (forecast)` : "typical (no forecast yet)");
+  }
+  if ((R.kind === "lunar" || R.kind === "solar") && R.contacts?.length) {
+    add("Eclipse", `${esc(R.eclKind)}` + (R.kind === "solar" ? ` · ${pct(R.obscuration)} of the sun covered` : ` · ${pct(R.visFrac)} of the main phase visible here`));
+    add("Where in the sky", '<ul class="contacts">' + R.contacts.map(c => `<li><b>${esc(c.label)}</b> ${dtShort(c.ms)} · ${c.alt > 0 ? posTxt(c.alt, c.az) : "below the horizon"}</li>`).join("") + "</ul>");
+  }
+  if (R.kind === "moon" && R.pick) add("Best moment", `${R.pick.what} ${dtShort(R.pick.ms)} at ${Math.round(R.pick.az)}° ${compassOf(R.pick.az)}, ${Math.abs(Math.round(R.pick.gap))} min from ${R.pick.what === "Moonrise" ? "sunset" : "sunrise"}`);
+  if (R.kind === "season" && R.sun) R.sun.forEach(x => add(x.what, `${dtShort(x.ms)} at ${Math.round(x.az)}° ${compassOf(x.az)}` + (x.c != null ? ` · ${pct(x.c)} clear (${x.src === "forecast" ? "forecast" : "typical"})` : "")));
+  if (!R.note) add("Clouds", clearTxt(R));
+  if (R.flags?.length) add("Flags", R.flags.map(f => `<span class="flag fl-${f.k}">${esc(f.t)}</span>`).join(" "));
+  return `<h3 class="sub">Rating breakdown for ${esc(placeLabel(S.place))}</h3><dl class="rb">${rows.join("")}</dl>`;
+}
 
 // ---------- loading ----------
 function status(text, err) { const el = $("status"); el.textContent = text ?? ""; el.className = "status" + (err ? " err" : ""); }
@@ -74,6 +126,7 @@ async function loadAll() {
   await loadSource(errs);
   S.loading = false;
   render();
+  computeRatings();
   status(errs.length ? "Couldn't load " + errs.join(" and ") + ". Pull to refresh or tap ↻." : "", errs.length > 0);
 }
 async function loadSource(errs = []) {
@@ -272,7 +325,7 @@ function renderNext() {
   const t = today(), e = S.ev.find(x => x.d >= t), b = $("nextEvent");
   if (!e) { b.hidden = true; return; }
   const n = e.d - t; b.hidden = false; b.dataset.key = e.d + e.n;
-  b.innerHTML = `<small>Next astro event</small><strong>${esc(e.s)}</strong><em>${esc(sayDay(e.d))} · ${n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"}${e.x.peak ? " · peak " + esc(e.x.peak) : ""}</em>${rateBox(e.r)}`;
+  b.innerHTML = `<small>Next astro event</small><strong>${esc(e.s)}</strong><em>${esc(sayDay(e.d))} · ${n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"}${!isNaN(Date.parse(e.peakU || "")) ? " · peak " + dtShort(Date.parse(e.peakU)) : ""}</em>${rateBox(locRate(e)?.score ?? null)}`;
 }
 const sayDay = d => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "numeric", day: "numeric", timeZone: "UTC" }).format(new Date(d * DAY));
 function renderEvents() {
@@ -280,15 +333,14 @@ function renderEvents() {
   if (S.evMode === "past") list.reverse();
   if (!S.ev.length) { $("evList").innerHTML = '<p class="note">No events loaded. The sheet must be shared as "Anyone with the link can view".</p>'; return; }
   $("evList").innerHTML = list.map(e => {
-    const key = e.d + e.n, open = S.open.has(key), m = moonAt(evMs(e) + 22 * HOUR, zone()), litCalc = Math.round(m.lit * 100), litSheet = parseFloat(e.x.lit);
-    const off = !isNaN(litSheet) && Math.abs(litSheet - litCalc) > 10;
-    const rows = [["Type", e.type], ["Peak", e.x.peak], ["Active window", e.x.win], ["Moon (sheet)", [e.x.phase, e.x.lit].filter(Boolean).join(", ")],
-      ["Moon (calculated)", `${m.name}, ${litCalc}% lit at 10 PM` + (off ? ` <span class="flag">· differs from the sheet</span>` : "")], ["ZHR / intensity", e.x.zhr], ["Notes", e.x.notes], ["Lens notes", e.lens], ["Rationale", e.x.why]]
-      .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${k === "Moon (calculated)" ? v : esc(v)}</dd>`).join("");
+    const key = e.d + e.n, open = S.open.has(key), R = locRate(e), pk = Date.parse(e.peakU || "");
+    const rows = [["Type", esc(e.type)], ["Peak", isNaN(pk) ? esc(e.x.peak) : dtShort(pk)], ["Active window", esc(e.x.win)],
+      ["Notes", e.x.notes ? esc(e.x.notes) + (awayFromHome() ? ' <span class="flag">written for East TN</span>' : "") : ""]]
+      .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
     const wx = nightWx(e), n = e.d - t;
     return `<div class="ev${e.d < t ? " past" : ""}${open ? " open" : ""}" id="ev-${e.d}"><button aria-expanded="${open}" data-key="${esc(key)}"><span class="date"><b>${new Date(e.d * DAY).getUTCMonth() + 1}/${new Date(e.d * DAY).getUTCDate()}</b><small>${new Date(e.d * DAY).getUTCFullYear()}</small></span>
-      <span class="nm">${esc(e.n)}<small>${esc(sayDay(e.d))}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(e.r)}</button>
-      <div class="evd"><dl>${rows}</dl>${wx ? `<div class="wx">Weather for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}${open ? evSky(e) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
+      <span class="nm">${esc(e.n)}<small>${esc(sayDay(e.d))}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(R ? R.score : null)}</button>
+      <div class="evd"><dl>${rows}</dl>${open ? rateHtml(e, R) : ""}${wx ? `<div class="wx">Weather for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}${open ? evSky(e) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
 }
 
 // ---------- map ----------
@@ -913,7 +965,7 @@ async function omTap(ll) {
 
 // ---------- places ----------
 function setPlace(p) {
-  S.place = p; store.set("place", p); S.src = null; store.set("src", null);
+  S.place = p; store.set("place", p); S.src = null; store.set("src", null); S.rate = null;
   moveMap(); render(); loadAll();
 }
 function renderSaved() {
