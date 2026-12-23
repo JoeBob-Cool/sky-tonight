@@ -1,0 +1,25 @@
+name: Imagery (Earth and deep sky pictures)
+on:
+  push:
+    paths:
+      - scripts/imagery.py
+      - .github/workflows/imagery.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: imagery
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow numpy
+      - run: python3 scripts/imagery.py static
+      - run: python3 scripts/imagery.py clouds
+      - name: Save if changed
+        if: always()
+        run: |
+          git config user.name "imagery-bot"
+          git config user.email "imagery-bot@users.noreply.github.com"
+          git add data/earth data/dss
+          git diff --cached --quiet || (git commit -m "Earth imagery and deep sky pictures" && git pull --rebase && git push)

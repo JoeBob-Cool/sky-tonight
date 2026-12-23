@@ -366,6 +366,7 @@ export function makeView(canvas, opts) {
     pinch0 = null;
   canvas.style.touchAction = "none";
   canvas.addEventListener("pointerdown", e => {
+    if (e.isPrimary) pts.clear(); // a first finger down means no others are; drop any lost pointers (they caused false pinches)
     canvas.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     start = { x: e.clientX, y: e.clientY, az: V.az, alt: V.alt };
@@ -406,6 +407,7 @@ export function makeView(canvas, opts) {
   };
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("lostpointercapture", up);
   canvas.addEventListener(
     "wheel",
     e => {
