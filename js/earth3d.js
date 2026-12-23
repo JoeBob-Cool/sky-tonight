@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 1024×512 longitude–latitude grid
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798062273")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798064619")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -148,7 +148,8 @@ export function makeGlobe(canvas, opts) {
     // Globe surface, pixel by pixel: land or water from the mask, darkened on the night side
     // (soft edge across twilight, sun 0° to 18° down). Doing it per pixel avoids polygons that wrap the
     // far side of the globe filling the whole disc.
-    const N = Math.max(64, Math.min(420, Math.round(2 * R))),
+    // Full detail when still; a quarter of the pixels while you're dragging (sharpens again on release).
+    const N = Math.max(64, Math.round(Math.min(420, 2 * R) * (V.moving ? 0.5 : 1))),
       sun = S.sun;
     shade.width = shade.height = N;
     const sx = shade.getContext("2d"),
@@ -267,6 +268,14 @@ export function makeGlobe(canvas, opts) {
       pinch0 = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: V.zoom };
     }
   });
+  let raf = 0,
+    still = 0;
+  const redraw = () => {
+    V.moving = true;
+    clearTimeout(still);
+    still = setTimeout(() => ((V.moving = false), draw()), 160);
+    if (!raf) raf = requestAnimationFrame(() => ((raf = 0), draw()));
+  };
   canvas.addEventListener("pointermove", e => {
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -278,7 +287,7 @@ export function makeGlobe(canvas, opts) {
       V.lon = ((((start.lon - (e.clientX - start.x) * k + 180) % 360) + 360) % 360) - 180;
       V.lat = Math.max(-85, Math.min(85, start.lat + (e.clientY - start.y) * k));
     }
-    draw();
+    redraw();
   });
   const up = e => {
     pts.delete(e.pointerId);
@@ -292,7 +301,7 @@ export function makeGlobe(canvas, opts) {
     e => {
       e.preventDefault();
       V.zoom = Math.max(0.6, Math.min(4, V.zoom * (e.deltaY > 0 ? 0.9 : 1.1)));
-      draw();
+      redraw();
     },
     { passive: false },
   );

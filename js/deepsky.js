@@ -1,13 +1,13 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798062273";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798062273";
-import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798062273";
-import { pct, skylineSvg } from "./events.js?v=1798062273";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798062273";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798062273";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798062273";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798062273";
+import { HOUR } from "./astro.js?v=1798064619";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798064619";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798064619";
+import { pct, skylineSvg } from "./events.js?v=1798064619";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798064619";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798064619";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798064619";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798064619";
 
 const TYPE = {
   G: "Galaxy",
@@ -66,7 +66,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798062273");
+    const r = await fetch("data/messier.json?v=1798064619");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -91,8 +91,14 @@ function night() {
   N.moon = moonItem(N);
   N.sun = bodyItem(N, "Sun", "sun");
   N.mw = coreItem(N);
+  N.planets = ["Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"].map(b => ({
+    ...bodyItem(N, b, "pl-" + b.toLowerCase()),
+    kind: "planet",
+    body: b,
+  }));
+  N.radiants = radiantItems(N);
   S.dsLive = new Map([...N.objs, ...N.iss, ...N.comets].map(R => [R._key, R]));
-  N.byKey = new Map([...N.objs, ...N.iss, ...N.comets, N.moon, N.sun, N.mw].map(R => [R.key, R]));
+  N.byKey = new Map([...N.objs, ...N.iss, ...N.comets, N.moon, N.sun, N.mw, ...N.planets, ...N.radiants].map(R => [R.key, R]));
   S.dsNight = N;
   S.dsKey = key;
   return N;
@@ -149,6 +155,30 @@ function bodyItem(N, body, key) {
       return { az: h.azimuth, alt: h.altitude };
     },
   };
+}
+// Meteor shower radiants for showers peaking within 60 days of tonight (from the events list and its IMO data).
+function radiantItems(N) {
+  const out = [];
+  for (const e of S.ev || []) {
+    const k = eventKind(e);
+    if (k.kind !== "meteor") continue;
+    const peak = Date.parse(e.peakU || "") || (e.d ? midnightOf(e.d) : NaN);
+    if (!isFinite(peak) || peak < N.start - 20 * 864e5 || peak > N.start + 60 * 864e5) continue; // recent or coming up
+    out.push({
+      key: "rad-" + e.n.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      kind: "radiant",
+      pathName: e.n
+        .replace(/meteor shower/i, "")
+        .replace(/\(.*?\)/g, "")
+        .replace(/[^\p{L}\p{N} '-]/gu, "")
+        .trim(),
+      peak,
+      rad: { ra: k.ra, dec: k.dec },
+      night: { start: N.start, end: N.end },
+      posAt: ms => starAltAz(k.ra, k.dec, ms, observer(S.place)),
+    });
+  }
+  return out;
 }
 // The Milky Way: its core as a point, plus the band along the galactic equator.
 function coreItem(N) {
@@ -223,31 +253,40 @@ export async function renderDeep() {
       N.objs.map(rowHtml).join("") +
       "</div>";
   }
+  const keepScroll = box.querySelector(".dsscroll")?.scrollTop ?? 0; // re-rendering must not jump the list back to the top
   box.innerHTML = `${head}<div id="dsList">${body}</div>
     <p class="evfoot">Chance to see = naked eye, from a dark-adapted spot at this place: the object's brightness and size against the sky's darkness (light pollution, moon, twilight, haze), then clouds. Counted once the sun is 12° down and the object is 3° above your skyline. It's an estimate fitted to the Bortle scale's naked-eye notes; binoculars show far more. Catalog: OpenNGC (CC BY-SA 4.0).</p>`;
+  const sc = box.querySelector(".dsscroll");
+  if (sc) sc.scrollTop = keepScroll;
 }
 // ---------- 3D sky ----------
 // Short label for the sky view, and a position function for any item.
 const shortOf = R =>
-  R.kind === "deep"
-    ? "M" + R.o.m
-    : R.kind === "comet"
-      ? R.pathName
-      : R.kind === "iss"
-        ? "ISS"
-        : R.kind === "mw"
-          ? "Milky Way core"
-          : R.pathName;
+  R.kind === "radiant"
+    ? R.pathName.replace(/s$/, "") + " radiant"
+    : R.kind === "deep"
+      ? "M" + R.o.m
+      : R.kind === "comet"
+        ? R.pathName
+        : R.kind === "iss"
+          ? "ISS"
+          : R.kind === "mw"
+            ? "Milky Way core"
+            : R.pathName;
 const longOf = R =>
-  R.kind === "deep"
-    ? label(R.o)
-    : R.kind === "comet"
-      ? R.c.name
-      : R.kind === "iss"
-        ? `ISS ${dayClock(R.start)}`
-        : R.kind === "mw"
-          ? "Milky Way"
-          : R.pathName;
+  R.kind === "radiant"
+    ? `${R.pathName} radiant (peak ${fmt(R.peak, { month: "numeric", day: "numeric" })})`
+    : R.kind === "planet"
+      ? R.body
+      : R.kind === "deep"
+        ? label(R.o)
+        : R.kind === "comet"
+          ? R.c.name
+          : R.kind === "iss"
+            ? `ISS ${dayClock(R.start)}`
+            : R.kind === "mw"
+              ? "Milky Way"
+              : R.pathName;
 function posOf(R, ms) {
   if (R.kind === "iss") return ms >= R.start && ms <= R.end ? R.posAt(ms) : null; // only during its pass
   if (R.posAt) return R.posAt(ms);
@@ -274,7 +313,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798062273")).json(),
+    const d = await (await fetch("data/stars.json?v=1798064619")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -359,7 +398,16 @@ function globeSky(N, t, noStars) {
     if (R.kind === "deep") v = A.VectorFromSphere(new A.Spherical(R.o.dec, R.o.ra, 1), tm);
     else if (R.kind === "comet") v = cometAt(R.c, t).vec;
     else if (R.kind === "mw") v = A.VectorFromSphere(new A.Spherical(-29.008, 266.405, 1), tm);
-    if (v) out.push({ d: eqjToEcef(v, t), r: 3.5, col: R.kind === "mw" ? "#c9a0ff" : "#ffffff", label: shortOf(R), big: true });
+    else if (R.kind === "planet") v = A.GeoVector(R.body, tm, true);
+    else if (R.kind === "radiant") v = A.VectorFromSphere(new A.Spherical(R.rad.dec, R.rad.ra, 1), tm);
+    if (v)
+      out.push({
+        d: eqjToEcef(v, t),
+        r: R.kind === "planet" ? 4 : 3.5,
+        col: R.kind === "mw" ? "#c9a0ff" : R.kind === "planet" ? "#ffd9a0" : R.kind === "radiant" ? "#7fd3ff" : "#ffffff",
+        label: shortOf(R),
+        big: true,
+      });
   }
   skyCache = { key, list: out };
   return out;
@@ -411,6 +459,14 @@ async function startGlobe(N) {
   const keep = GLOBE
     ? { lon: GLOBE.lon, lat: GLOBE.lat, zoom: GLOBE.zoom }
     : { lon: S.place.lon, lat: Math.max(-60, Math.min(60, S.place.lat)) };
+  window.SKYDEBUG3 = {
+    get VIEW() {
+      return VIEW;
+    },
+    get GLOBE() {
+      return GLOBE;
+    },
+  };
   GLOBE = makeGlobe(cv, {
     ...keep,
     state,
@@ -441,12 +497,23 @@ function render3dView(N) {
     )
     .join("");
   const q = (S.ds3dQ ?? "").trim().toLowerCase();
-  const pool = [N.moon, N.sun, N.mw, ...N.iss.filter(R => R.start <= N.end && R.end >= N.start), ...N.comets, ...N.objs];
+  const pool = [
+    N.moon,
+    N.sun,
+    N.mw,
+    ...N.planets,
+    ...N.radiants,
+    ...N.iss.filter(R => R.start <= N.end && R.end >= N.start),
+    ...N.comets,
+    ...N.objs,
+  ];
   const hits = q
     ? pool
         .filter(R => {
           const hay = (
-            R.kind === "deep" ? [`m${R.o.m}`, `m ${R.o.m}`, R.o.id, ...(R.o.names || []), TYPE[R.o.t], CON[R.o.con]] : [longOf(R), R.kind]
+            R.kind === "deep"
+              ? [`m${R.o.m}`, `m ${R.o.m}`, R.o.id, ...(R.o.names || []), TYPE[R.o.t], CON[R.o.con]]
+              : [longOf(R), R.kind, R.kind === "radiant" ? "meteor shower" : "", R.kind === "planet" ? "planet" : ""]
           )
             .join("|")
             .toLowerCase();
@@ -462,7 +529,16 @@ function render3dView(N) {
       p && p.alt > 0
         ? `${Math.round(p.alt)}° high, ${Math.round(p.az)}° ${compassOf(p.az)} at ${clock(S.ds3dT)}`
         : `below the horizon at ${clock(S.ds3dT)}`;
-    const right = hi.kind === "deep" ? (hi.best ? pct(hi.chance) : "--") : hi.kind === "comet" ? `mag ${hi.mag.toFixed(1)}` : "";
+    const right =
+      hi.kind === "deep"
+        ? hi.best
+          ? pct(hi.chance)
+          : "--"
+        : hi.kind === "comet"
+          ? `mag ${hi.mag.toFixed(1)}`
+          : hi.kind === "planet"
+            ? `mag ${window.Astronomy.Illumination(hi.body, window.Astronomy.MakeTime(new Date(S.ds3dT))).mag.toFixed(1)}`
+            : "";
     card = `<div class="card3"><div><b>${esc(longOf(hi))}</b><small>${where}${hi.best ? ` · best ${clock(hi.best.ms)}` : ""}</small></div><span class="dsodds">${right}</span></div>`;
   }
   $("deepView").innerHTML =

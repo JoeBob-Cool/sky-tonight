@@ -211,17 +211,27 @@ export function makeView(canvas, opts) {
         }
       }
       ctx.textAlign = "left";
-      for (const k of S.peaks || []) {
-        const top = proj(B, k.az, k.alt),
-          tag = proj(B, k.az, k.alt + 2.2);
-        if (!top || !tag || top[2] < 0.1) continue;
+      // Peak labels: closer peaks first; a farther peak in the same line of sight is stacked above the closer one.
+      const placed = [];
+      for (const k of [...(S.peaks || [])].sort((a, b) => a.km - b.km)) {
+        const top = proj(B, k.az, k.alt);
+        if (!top || top[2] < 0.1) continue;
+        let tier = 0;
+        while (placed.some(q => q.tier === tier && Math.abs(q.x - top[0]) < 26)) tier++;
+        placed.push({ x: top[0], tier });
+        const ty = top[1] - 22 - tier * 68; // room for the slanted label below it
         ctx.strokeStyle = "rgba(233,217,154,.55)";
+        ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(top[0], top[1]);
-        ctx.lineTo(tag[0], tag[1]);
+        ctx.lineTo(top[0], ty);
         ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(top[0], top[1], 1.8, 0, 2 * Math.PI);
+        ctx.fillStyle = "rgba(233,217,154,.9)";
+        ctx.fill();
         ctx.save();
-        ctx.translate(tag[0], tag[1]);
+        ctx.translate(top[0], ty);
         ctx.rotate(-Math.PI / 3);
         ctx.font = "600 10px system-ui, sans-serif";
         ctx.fillStyle = "rgba(240,228,180,.92)";
@@ -284,7 +294,17 @@ export function makeView(canvas, opts) {
       const sunI = it.kind === "sun",
         core = it.kind === "mw";
       ctx.arc(p[0], p[1], sunI ? 10 : moon ? 8 : core ? 5 : isHi ? 4.5 : 3, 0, 2 * Math.PI);
-      ctx.fillStyle = sunI ? "#ffc857" : moon ? "#e9d99a" : core ? "#c9a0ff" : it.kind === "iss" ? "#c9a0ff" : "#ffffff";
+      ctx.fillStyle = sunI
+        ? "#ffc857"
+        : moon
+          ? "#e9d99a"
+          : core || it.kind === "iss"
+            ? "#c9a0ff"
+            : it.kind === "planet"
+              ? "#ffd9a0"
+              : it.kind === "radiant"
+                ? "#7fd3ff"
+                : "#ffffff";
       ctx.fill();
       if (isHi) {
         ctx.beginPath();
@@ -305,7 +325,8 @@ export function makeView(canvas, opts) {
   }
   // Drag to look around, pinch or wheel to zoom, tap an object to highlight it.
   const pts = new Map();
-  let start = null,
+  let raf = 0,
+    start = null,
     moved = false,
     pinch0 = null;
   canvas.style.touchAction = "none";
@@ -334,7 +355,7 @@ export function makeView(canvas, opts) {
       V.az = (((start.az - dx * k) % 360) + 360) % 360;
       V.alt = Math.max(-10, Math.min(90, start.alt + dy * k));
     }
-    draw();
+    if (!raf) raf = requestAnimationFrame(() => ((raf = 0), draw())); // at most one draw per screen frame
   });
   const up = e => {
     pts.delete(e.pointerId);
