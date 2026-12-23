@@ -1,7 +1,7 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797998908";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797998908";
-import { drawMoon } from "./moon3d.js?v=1797998908";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797999769";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1797999769";
+import { drawMoon } from "./moon3d.js?v=1797999769";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -105,7 +105,8 @@ function renderNow() {
   $("nowTemp").textContent = c ? deg(c.t) : "--°";
   $("nowCond").textContent = c?.cond ?? "";
   const feels = c?.feel != null && c?.t != null && Math.abs(c.feel - c.t) >= 1 ? (c.feel < c.t && c.w > 4.8 ? "Wind chill " : "Feels like ") + deg(c.feel) : "";
-  $("nowFeel").textContent = feels;
+  const uvNow = S.w?.now?.uv;
+  $("nowFeel").innerHTML = esc(feels) + (uvNow != null ? `${feels ? " &nbsp;·&nbsp; " : ""}<span class="uvchip" style="background:${uvCat(uvNow)[1]};color:${uvCat(uvNow)[2]}">UV ${Math.round(uvNow)}</span>` : "");
   const hl = hiLoToday();
   $("nowHiLo").innerHTML = `<span class="hi">H ${deg(hl.hi)}</span> &nbsp;<span class="lo">L ${deg(hl.lo)}</span>`;
   const m = moonAt(Date.now(), zone());
@@ -236,12 +237,22 @@ function monitorHtml() {
   return `<h3 class="sub">Measured now</h3><div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(top[1].aqi)}</div><div><b>${name}</b>
     <p>${esc(m.name)} monitor · ${m.d.toFixed(0)} mi away · ${isNaN(t) ? "" : clock(t)}</p><p>${Object.entries(m.p).map(([k, v]) => NAMES[k] + " AQI " + v.aqi).join(" · ")}</p></div></div><h3 class="sub">Forecast model</h3>`;
 }
+function uvHtml() {
+  const w = S.w; if (!w || w.now?.uv == null) return "";
+  const u = w.now.uv, [name, bg, ink] = uvCat(u), d0 = w.days?.[0], hrs = w.hr.slice(0, 24), peak = hrs.reduce((m, h) => ((h.uv ?? -1) > (m.uv ?? -1) ? h : m), hrs[0] ?? {});
+  const sunUp = hrs.filter(h => (h.uv ?? 0) >= 3);
+  return `<h3 class="sub">UV index</h3><div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(u)}</div><div><b>${name}</b>
+    <p>Today's peak ${d0?.uvMax != null ? Math.round(d0.uvMax) + " (" + uvCat(d0.uvMax)[0].toLowerCase() + ")" : "--"}${peak?.uv != null && peak.uv > 0 ? " around " + hourOnly(peak.t) : ""}</p>
+    <p>${sunUp.length ? "UV 3 or higher from " + hourOnly(sunUp[0].t) + " to " + hourOnly(sunUp[sunUp.length - 1].t + HOUR) + ": use sun protection" : "No sun protection needed in the next 24 hours"}</p></div></div>
+    <div class="aqbars" aria-label="UV index, next 24 hours">${hrs.map(h => `<i style="height:${Math.min(100, (h.uv ?? 0) / 11 * 100)}%;background:${uvCat(h.uv ?? 0)[1]}" title="${hourOnly(h.t)}: UV ${h.uv ?? "--"}"></i>`).join("")}</div>
+    <p class="note">UV index for the next 24 hours, from the forecast model (clouds included). Snow and high elevation like Roan raise it.</p>`;
+}
 function renderAir() {
   const a = S.aq; if (!a || a.aqi == null) { $("airBox").innerHTML = monitorHtml() + '<p class="note">The model forecast is unavailable right now.</p>'; return; }
   const [name, bg, ink] = aqiCat(a.aqi);
   $("airBox").innerHTML = monitorHtml() + `<div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(a.aqi)}</div><div><b>${name}</b><p>PM2.5 ${a.pm25 != null ? a.pm25.toFixed(1) : "--"} µg/m³ · PM10 ${a.pm10 != null ? Math.round(a.pm10) : "--"} µg/m³</p><p>Smoke and haze: ${a.aod != null ? hazeOf(a.aod) + " (aerosol depth " + a.aod.toFixed(2) + ")" : "--"}</p></div></div>
     <div class="aqbars" aria-label="US AQI, next 24 hours">${a.hr.map(h => { const [, c] = aqiCat(h.a ?? 0); return `<i style="height:${Math.min(100, (h.a ?? 0) / 1.5)}%;background:${c}" title="${hourOnly(h.t)}: AQI ${h.a ?? "--"}"></i>`; }).join("")}</div>
-    <p class="note">US AQI for the next 24 hours. Global model, about 45 km grid. Haze above 0.2 dims faint stars.</p>`;
+    <p class="note">US AQI for the next 24 hours. Global model, about 45 km grid. Haze above 0.2 dims faint stars.</p>` + uvHtml();
 }
 
 // ---------- events ----------
@@ -405,7 +416,7 @@ async function grid(src, map = MAP.map) {
   const q = "latitude=" + lats.join(",") + "&longitude=" + lons.join(",") + "&forecast_hours=9&timezone=GMT&timeformat=unixtime";
   const url = src === "aq" ? "https://air-quality-api.open-meteo.com/v1/air-quality?hourly=aerosol_optical_depth&" + q
     : src === "sea" ? "https://marine-api.open-meteo.com/v1/marine?hourly=wave_height,wave_period,wave_direction&" + q
-    : "https://api.open-meteo.com/v1/forecast?hourly=cloud_cover,temperature_2m,wind_speed_10m,wind_direction_10m,cape,freezing_level_height,pressure_msl,visibility,dew_point_2m&wind_speed_unit=mph&" + q;
+    : "https://api.open-meteo.com/v1/forecast?hourly=cloud_cover,temperature_2m,wind_speed_10m,wind_direction_10m,cape,freezing_level_height,pressure_msl,visibility,dew_point_2m,uv_index&wind_speed_unit=mph&" + q;
   const r = await fetch(url);
   if (r.status === 429) { GRID.wait = Date.now() + 60000; throw new Error("Open-Meteo's free limit was hit; try again in a minute"); }
   if (!r.ok) throw new Error("Open-Meteo answered " + r.status);
@@ -720,7 +731,7 @@ async function otherData(src) {
   const ll = "latitude=" + p.lat.toFixed(4) + "&longitude=" + p.lon.toFixed(4) + "&forecast_hours=48&timezone=auto&timeformat=unixtime";
   const url = src === "ens" ? "https://ensemble-api.open-meteo.com/v1/ensemble?models=gfs_seamless&hourly=wind_speed_10m,wind_direction_10m&" + ll
     : src === "sea" ? "https://marine-api.open-meteo.com/v1/marine?hourly=wave_height,wave_period,wave_direction,swell_wave_height,swell_wave_period,sea_level_height_msl&" + ll
-    : "https://api.open-meteo.com/v1/forecast?hourly=cape,freezing_level_height,surface_pressure,pressure_msl,visibility,temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover_low&" + ll + (p.elev != null ? "&elevation=" + p.elev : "");
+    : "https://api.open-meteo.com/v1/forecast?hourly=cape,freezing_level_height,surface_pressure,pressure_msl,visibility,temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover_low,uv_index&" + ll + (p.elev != null ? "&elevation=" + p.elev : "");
   const r = await fetch(url);
   if (r.status === 429) { GRID.wait = Date.now() + 60000; throw new Error("Open-Meteo's free limit was hit; try again in a minute"); }
   if (!r.ok) { let why = ""; try { why = (await r.json()).reason ?? ""; } catch {} throw new Error(why || "Open-Meteo answered " + r.status); }
@@ -764,7 +775,12 @@ async function renderOther() {
         <p class="note">Open-Meteo marine forecast for the nearest sea grid point (about 5–25 km). Tide times are to the nearest hour; check an official tide table before relying on them for safety.</p>`;
     } else {
       const d = await otherData("wx"), h = d.h, i0 = nowIdx(d.t);
-      if (k === "cape") {
+      if (k === "uv") {
+        const v = h.uv_index, peak = v.reduce((m, x, i) => ((x ?? -1) > (v[m] ?? -1) ? i : m), i0);
+        box.innerHTML = `<div class="onow"><b>UV ${Math.round(v[i0] ?? 0)}</b><span>${uvCat(v[i0] ?? 0)[0]} now · peak ${Math.round(v[peak] ?? 0)} (${uvCat(v[peak] ?? 0)[0].toLowerCase()}) ${wkday(d.t[peak])} ${hourOnly(d.t[peak])}</span></div>
+          ${bars(d.t, v, 11, x => uvCat(x ?? 0)[1], "UV index")}
+          <p class="note">UV index: 0–2 low, 3–5 moderate, 6–7 high, 8–10 very high, 11+ extreme. Use sun protection at 3 and above.</p>`;
+      } else if (k === "cape") {
         const v = h.cape, lab = x => (x == null ? "--" : x < 300 ? "Very little" : x < 1000 ? "Weak" : x < 2500 ? "Moderate" : x < 4000 ? "Strong" : "Extreme"), col = x => (x < 300 ? "#5CD67A" : x < 1000 ? "#F4D35E" : x < 2500 ? "#FF8A3D" : "#E5383B");
         const peak = v.reduce((m, x, i) => (x > v[m] ? i : m), i0);
         box.innerHTML = `<div class="onow"><b>${Math.round(v[i0] ?? 0)} J/kg</b><span>${lab(v[i0])} storm energy now · peak ${Math.round(v[peak] ?? 0)} (${lab(v[peak]).toLowerCase()}) ${wkday(d.t[peak])} ${hourOnly(d.t[peak])}</span></div>
@@ -806,16 +822,17 @@ const ORAMP = {
   pres: [[996, "#3D5BD9"], [1008, "#8FA0B3"], [1016, "#C3CDD8"], [1028, "#FF8A3D"]],
   base: [[0, "#FFFFFF"], [1000, "#C3CDD8"], [3000, "#4FC3F7"], [6000, "#3D5BD9"]],
   sea: [[0.3, "#4FC3F7"], [1, "#5CD67A"], [2, "#F4D35E"], [4, "#FF8A3D"], [7, "#E5383B"]],
+  uv: [[0.5, "#5CD67A"], [3, "#F4D35E"], [6, "#FF8A3D"], [8, "#E5383B"], [11, "#B07CFF"]],
 };
 const OVAL = {  // value per grid point and hour, in the units the legend uses
-  cape: (x, h) => x.cape?.[h], frz: (x, h) => x.freezing_level_height?.[h] == null ? null : x.freezing_level_height[h] * 3.281, pres: (x, h) => x.pressure_msl?.[h],
+  cape: (x, h) => x.cape?.[h], frz: (x, h) => x.freezing_level_height?.[h] == null ? null : x.freezing_level_height[h] * 3.281, pres: (x, h) => x.pressure_msl?.[h], uv: (x, h) => x.uv_index?.[h],
   fog: (x, h) => x.visibility?.[h], base: (x, h) => x.temperature_2m?.[h] == null ? null : Math.max(0, (x.temperature_2m[h] - x.dew_point_2m[h]) * 125 * 3.281), sea: (x, h) => x.wave_height?.[h],
 };
 function omLegend(k) {
   const r = ORAMP[k], ramp = r ? `<span class="ramp" style="background:${rampCss(r)}"></span>` : "";
   return { cape: `CAPE, J/kg ${ramp} 100 · 1,000 · 2,500 · 4,000+`, frz: `Freezing level, ft above sea level ${ramp} 0 · 6,000 · 14,000+`,
     pres: `Sea-level pressure, hPa ${ramp} lines every 4 hPa · L/H = lowest/highest`, fog: "White = low visibility (fog, mist, heavy rain or snow); solid white is under 1 km.",
-    base: `Estimated cloud base, ft above ground ${ramp} 0 · 1,000 · 3,000 · 6,000+`, sea: `Wave height, m ${ramp} 0.3 · 1 · 2 · 4 · 7+ (ocean only)`, windc: "", }[k];
+    base: `Estimated cloud base, ft above ground ${ramp} 0 · 1,000 · 3,000 · 6,000+`, sea: `Wave height, m ${ramp} 0.3 · 1 · 2 · 4 · 7+ (ocean only)`, uv: `UV index ${ramp} low · 3 · 6 · 8 · 11+ (night = clear)`, windc: "", }[k];
 }
 async function renderOtherMap() {
   const k = OT.kind, note = $("omNote");
@@ -845,6 +862,7 @@ async function renderOtherMap() {
   vals.forEach((v, n) => { if (v == null) return;
     if (k === "fog") { if (v < 5000) img.data.set([255, 255, 255, Math.round(230 * (1 - Math.max(0, v - 1000) / 4000))], n * 4); return; }
     if (k === "cape" && v < 100) return;
+    if (k === "uv" && v < 0.5) return;
     img.data.set([...rampAt(ORAMP[k], v), k === "pres" ? 90 : 150], n * 4); });
   c2.putImageData(img, 0, 0);
   const group = L.layerGroup([L.imageOverlay(cv.toDataURL(), [[s0 - dy, w0 - dx], [n0 + dy, e0 + dx]], { className: "fc", interactive: false })]);
@@ -874,7 +892,7 @@ async function omTap(ll) {
     if (Date.now() < GRID.wait) throw new Error("Open-Meteo asked us to slow down; try again in a minute");
     const q = "latitude=" + lat.toFixed(3) + "&longitude=" + lon.toFixed(3) + "&forecast_hours=48&timezone=auto&timeformat=unixtime";
     const r = await fetch(k === "sea" ? "https://marine-api.open-meteo.com/v1/marine?hourly=wave_height,wave_period,wave_direction,swell_wave_height&" + q
-      : "https://api.open-meteo.com/v1/forecast?hourly=cape,freezing_level_height,pressure_msl,surface_pressure,visibility,temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover_low&" + q);
+      : "https://api.open-meteo.com/v1/forecast?hourly=cape,freezing_level_height,pressure_msl,surface_pressure,visibility,temperature_2m,dew_point_2m,wind_speed_10m,cloud_cover_low,uv_index&" + q);
     if (r.status === 429) { GRID.wait = Date.now() + 60000; throw new Error("Open-Meteo's free limit was hit; try again in a minute"); }
     if (!r.ok) throw new Error("Open-Meteo answered " + r.status);
     const j = await r.json(), H = j.hourly, i = Math.max(0, H.time.findIndex(t => Math.abs(t * 1000 - want) < HOUR / 2)), tz = j.timezone, when = tzClock(H.time[i] * 1000, tz);
@@ -882,6 +900,7 @@ async function omTap(ll) {
     const ph = x => (x == null ? "--" : F() ? (x * 0.02953).toFixed(2) + " inHg (" + Math.round(x) + " hPa)" : Math.round(x) + " hPa");
     const body = {
       cape: () => `CAPE <b>${Math.round(H.cape[i] ?? 0)} J/kg</b>`,
+      uv: () => `UV index <b>${Math.round(H.uv_index[i] ?? 0)}</b> · ${uvCat(H.uv_index[i] ?? 0)[0]}`,
       frz: () => `Freezing level <b>${ft(H.freezing_level_height[i])}</b>${j.elevation != null && H.freezing_level_height[i] <= j.elevation ? " · freezing at the ground" : ""}`,
       pres: () => `Sea-level <b>${ph(H.pressure_msl[i])}</b><br>At this elevation ${ph(H.surface_pressure[i])}`,
       fog: () => { const v = H.visibility[i], sp = H.temperature_2m[i] - H.dew_point_2m[i]; return `Visibility <b>${v == null ? "--" : F() ? (v / 1609).toFixed(1) + " mi" : (v / 1000).toFixed(1) + " km"}</b> · temp–dew point gap ${Math.round(sp * (F() ? 1.8 : 1))}°`; },

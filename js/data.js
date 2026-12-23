@@ -1,5 +1,5 @@
 // Data loaders. Weather comes back in Celsius and km/h; the screens convert.
-import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1797998908";
+import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1797999769";
 
 export const SHEET = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/gviz/tq?tqx=out:csv&headers=1";
 export const SHEET_VIEW = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/edit";
@@ -15,19 +15,19 @@ const getJSON = async (url, opts) => { const r = await fetch(url, opts); if (!r.
 // Open-Meteo forecast (the "Model" source; also gives the place's time zone and daily sun times).
 export async function loadModel(p) {
   const u = "https://api.open-meteo.com/v1/forecast?latitude=" + p.lat.toFixed(4) + "&longitude=" + p.lon.toFixed(4)
-    + "&current=temperature_2m,apparent_temperature,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,is_day,relative_humidity_2m"
-    + "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,cloud_cover_mean,wind_speed_10m_max,wind_direction_10m_dominant,precipitation_probability_max,precipitation_sum,snowfall_sum,weather_code"
-    + "&hourly=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,snowfall,precipitation_probability,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,relative_humidity_2m,dew_point_2m"
+    + "&current=temperature_2m,apparent_temperature,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,is_day,relative_humidity_2m,uv_index"
+    + "&daily=temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset,cloud_cover_mean,wind_speed_10m_max,wind_direction_10m_dominant,precipitation_probability_max,precipitation_sum,snowfall_sum,weather_code"
+    + "&hourly=uv_index,temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,snowfall,precipitation_probability,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,relative_humidity_2m,dew_point_2m"
     + "&forecast_hours=72&forecast_days=16&timezone=auto&timeformat=unixtime" + (p.elev != null ? "&elevation=" + p.elev : "");
   const d = await getJSON(u), c = d.current, y = d.daily, h = d.hourly;
   const from = Math.max(0, h.time.findIndex(t => t * 1000 > c.time * 1000 - HOUR));
   return {
     zone: d.timezone, elev: p.elev ?? d.elevation ?? null, at: c.time * 1000,
-    now: { t: c.temperature_2m, feel: c.apparent_temperature, cloud: c.cloud_cover, w: c.wind_speed_10m, g: c.wind_gusts_10m, dir: c.wind_direction_10m, code: c.weather_code, day: c.is_day === 1, rh: c.relative_humidity_2m },
-    days: y.time.map((t, i) => ({ at: t * 1000, hi: y.temperature_2m_max[i], lo: y.temperature_2m_min[i], rise: y.sunrise[i] * 1000, set: y.sunset[i] * 1000, cloud: y.cloud_cover_mean?.[i] ?? null,
+    now: { t: c.temperature_2m, feel: c.apparent_temperature, cloud: c.cloud_cover, w: c.wind_speed_10m, g: c.wind_gusts_10m, dir: c.wind_direction_10m, code: c.weather_code, day: c.is_day === 1, rh: c.relative_humidity_2m, uv: c.uv_index ?? null },
+    days: y.time.map((t, i) => ({ at: t * 1000, hi: y.temperature_2m_max[i], lo: y.temperature_2m_min[i], uvMax: y.uv_index_max?.[i] ?? null, rise: y.sunrise[i] * 1000, set: y.sunset[i] * 1000, cloud: y.cloud_cover_mean?.[i] ?? null,
       w: y.wind_speed_10m_max?.[i] ?? null, dir: y.wind_direction_10m_dominant?.[i] ?? null, pop: y.precipitation_probability_max?.[i] ?? null, mm: y.precipitation_sum?.[i] ?? null, sn: y.snowfall_sum?.[i] ?? null, code: y.weather_code?.[i] ?? 0 })),
     hr: h.time.slice(from).map((t, k) => { const i = from + k;
-      return { t: t * 1000, T: r1(h.temperature_2m[i]), feel: r1(h.apparent_temperature?.[i]), code: h.weather_code[i] ?? 0, day: h.is_day[i] === 1, w: r1(h.wind_speed_10m[i]), g: r1(h.wind_gusts_10m?.[i]), dir: h.wind_direction_10m[i],
+      return { t: t * 1000, uv: h.uv_index?.[i] ?? null, T: r1(h.temperature_2m[i]), feel: r1(h.apparent_temperature?.[i]), code: h.weather_code[i] ?? 0, day: h.is_day[i] === 1, w: r1(h.wind_speed_10m[i]), g: r1(h.wind_gusts_10m?.[i]), dir: h.wind_direction_10m[i],
         mm: r1(h.precipitation[i] ?? 0), sn: r1(h.snowfall[i] ?? 0), pop: h.precipitation_probability[i] ?? 0, cl: h.cloud_cover?.[i] ?? 0, lo: h.cloud_cover_low?.[i] ?? 0, mid: h.cloud_cover_mid?.[i] ?? 0, hi: h.cloud_cover_high?.[i] ?? 0,
         rh: h.relative_humidity_2m?.[i] ?? null, dew: r1(h.dew_point_2m?.[i]) }; }),
   };
@@ -145,3 +145,6 @@ export async function lpAt(lat, lon) {
   const zone = LP_ZONES.find(z => ratio < z[0]);
   return { ratio, mpsas, zone: zone[1], color: zone[2] };
 }
+
+// UV index category (WHO/EPA scale): label and colors.
+export const uvCat = v => (v < 3 ? ["Low", "#5CD67A", "#0B1220"] : v < 6 ? ["Moderate", "#F4D35E", "#0B1220"] : v < 8 ? ["High", "#FF8A3D", "#0B1220"] : v < 11 ? ["Very high", "#E5383B", "#FFFFFF"] : ["Extreme", "#B07CFF", "#0B1220"]);
