@@ -1,14 +1,14 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798066602";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798066602";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798066602";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798066602";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798066602";
-import { declination } from "./vendor/geomag.min.js?v=1798066602";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798066602";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798066602";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798066602";
+import { HOUR } from "./astro.js?v=1798066867";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798066867";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798066867";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798066867";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798066867";
+import { declination } from "./vendor/geomag.min.js?v=1798066867";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798066867";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798066867";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798066867";
 
 const TYPE = {
   G: "Galaxy",
@@ -67,7 +67,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798066602");
+    const r = await fetch("data/messier.json?v=1798066867");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -298,7 +298,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798066602")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798066867")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -314,7 +314,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798066602")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798066867")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -482,7 +482,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798066602")).json(),
+    const d = await (await fetch("data/stars.json?v=1798066867")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -730,6 +730,7 @@ function render3dView(N) {
       PEAKLOAD.delete(k);
       PEAKS.set(k, list);
       VIEW?.draw();
+      if (list == null) setTimeout(() => PEAKS.get(k) === null && (PEAKS.delete(k), S.deep && S.ds3dView && renderDeep()), 30000); // one quiet retry
     });
   }
   const cv = $("cv3d"),
@@ -759,7 +760,7 @@ function render3dView(N) {
         : PEAKLOAD.has(placeKey())
           ? "Finding peak names…"
           : PEAKS.get(placeKey()) === null
-            ? "Peak names couldn't load — try again later"
+            ? "Peak names couldn't load — retrying soon (or tap ↻)"
             : PEAKS.has(placeKey())
               ? `${peaks.length} named peak${peaks.length === 1 ? "" : "s"} on your skyline`
               : "";
@@ -867,6 +868,12 @@ document.addEventListener("click", e => {
   if (g("[data-compass3]", () => setCompass(!COMPASS.on))) return;
   if (g("[data-detail3]", () => (store.set("ds3dDetail", !store.get("ds3dDetail", false)), renderDeep()))) return;
   g("[data-now3]", () => ((S.ds3dT = Date.now()), renderDeep()));
+});
+// The app's refresh button also retries peak names that failed to load.
+document.addEventListener("click", e => {
+  if (!e.target.closest("#refreshBtn")) return;
+  for (const [k, v] of PEAKS) if (v === null) PEAKS.delete(k);
+  if (S.deep && S.ds3dView) renderDeep();
 });
 window.addEventListener("resize", () => (S.ds3dTab === "earth" ? GLOBE?.resize() : VIEW?.resize()));
 
