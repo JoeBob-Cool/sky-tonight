@@ -1,190 +1,248 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sky Tonight</title>
-<meta name="description" content="Weather, sun and moon times, twilight, radar, clouds and astrophotography events for any place.">
-<meta name="theme-color" content="#1B2633">
-<link rel="manifest" href="manifest.json?v=1798011632">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=1798011632">
-</head>
-<body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <!-- Infrared mask: NASA's infrared tiles are gray where the sky is clear and colored where there are clouds.
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Sky Tonight</title>
+    <meta name="description" content="Weather, sun and moon times, twilight, radar, clouds and astrophotography events for any place." />
+    <meta name="theme-color" content="#1B2633" />
+    <link rel="manifest" href="manifest.json?v=1798011632" />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <link rel="stylesheet" href="css/app.css?v=1798011632" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <!-- Infrared mask: NASA's infrared tiles are gray where the sky is clear and colored where there are clouds.
        This keeps only the colored parts, so clear sky is see-through. -->
-  <filter id="irmask" color-interpolation-filters="sRGB">
-    <feColorMatrix in="SourceGraphic" result="a" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1 1 0 0 0"/>
-    <feColorMatrix in="SourceGraphic" result="b" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 -1 0 0 0"/>
-    <feColorMatrix in="SourceGraphic" result="c" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 -1 1 0 0"/>
-    <feColorMatrix in="SourceGraphic" result="d" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 1 -1 0 0"/>
-    <feComposite in="a" in2="b" operator="arithmetic" k2="1" k3="1" result="ab"/>
-    <feComposite in="c" in2="d" operator="arithmetic" k2="1" k3="1" result="cd"/>
-    <feComposite in="ab" in2="cd" operator="arithmetic" k2="1" k3="1" result="sum"/>
-    <feColorMatrix in="sum" result="mask" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 4 0"/>
-    <feComposite in="SourceGraphic" in2="mask" operator="in"/>
-  </filter>
-  <!-- Night vision: brightness goes into the red channel only. The curve keeps panels near black, lifts muted text and outlines so they stay readable. -->
-  <filter id="redmode" color-interpolation-filters="sRGB">
-    <feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/>
-    <feComponentTransfer><feFuncR type="table" tableValues="0 0.06 0.6 0.9 1"/></feComponentTransfer>
-  </filter>
-</svg>
-<header id="top">
-  <button id="placeBtn" class="place" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 18s6-5.6 6-10a6 6 0 1 0-12 0c0 4.4 6 10 6 10z"/><circle cx="10" cy="8" r="2.2"/></svg><span id="placeName">Johnson City, TN</span></button>
-  <div class="tools">
-    <select id="srcSel" aria-label="Weather source">
-      <option value="nws">NWS</option>
-      <option value="model">Open-Meteo</option>
-      <option value="st">Station</option>
-    </select>
-    <button id="redBtn" class="chip icon" aria-label="Night vision red mode" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.4"/></svg></button>
-    <button id="unitBtn" class="chip" aria-label="Switch units">°F</button>
-    <button id="refreshBtn" class="chip icon" aria-label="Refresh"><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v3.5h-3.5"/></svg></button>
-  </div>
-</header>
-<nav class="tabs scroll" aria-label="Sections">
-  <a href="#now">Now</a><a href="#tonight">Tonight</a><a href="#hourly">Hourly</a><a href="#daily">Days</a><a href="#map">Map</a><a href="#air">Air</a><a href="#events">Events</a><a href="#other">Other</a>
-</nav>
-<main>
-  <p id="status" class="status" role="status">Loading the sky…</p>
+      <filter id="irmask" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" result="a" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1 1 0 0 0" />
+        <feColorMatrix in="SourceGraphic" result="b" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 -1 0 0 0" />
+        <feColorMatrix in="SourceGraphic" result="c" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 -1 1 0 0" />
+        <feColorMatrix in="SourceGraphic" result="d" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 1 -1 0 0" />
+        <feComposite in="a" in2="b" operator="arithmetic" k2="1" k3="1" result="ab" />
+        <feComposite in="c" in2="d" operator="arithmetic" k2="1" k3="1" result="cd" />
+        <feComposite in="ab" in2="cd" operator="arithmetic" k2="1" k3="1" result="sum" />
+        <feColorMatrix in="sum" result="mask" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 4 0" />
+        <feComposite in="SourceGraphic" in2="mask" operator="in" />
+      </filter>
+      <!-- Night vision: brightness goes into the red channel only. The curve keeps panels near black, lifts muted text and outlines so they stay readable. -->
+      <filter id="redmode" color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" />
+        <feComponentTransfer><feFuncR type="table" tableValues="0 0.06 0.6 0.9 1" /></feComponentTransfer>
+      </filter>
+    </svg>
+    <header id="top">
+      <button id="placeBtn" class="place" aria-haspopup="dialog">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M10 18s6-5.6 6-10a6 6 0 1 0-12 0c0 4.4 6 10 6 10z" />
+          <circle cx="10" cy="8" r="2.2" /></svg
+        ><span id="placeName">Johnson City, TN</span>
+      </button>
+      <div class="tools">
+        <select id="srcSel" aria-label="Weather source">
+          <option value="nws">NWS</option>
+          <option value="model">Open-Meteo</option>
+          <option value="st">Station</option>
+        </select>
+        <button id="redBtn" class="chip icon" aria-label="Night vision red mode" aria-pressed="false">
+          <svg viewBox="0 0 20 20">
+            <path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z" />
+            <circle cx="10" cy="10" r="2.4" />
+          </svg>
+        </button>
+        <button id="unitBtn" class="chip" aria-label="Switch units">°F</button>
+        <button id="refreshBtn" class="chip icon" aria-label="Refresh">
+          <svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v3.5h-3.5" /></svg>
+        </button>
+      </div>
+    </header>
+    <nav class="tabs scroll" aria-label="Sections">
+      <a href="#now">Now</a><a href="#tonight">Tonight</a><a href="#hourly">Hourly</a><a href="#daily">Days</a><a href="#map">Map</a
+      ><a href="#air">Air</a><a href="#events">Events</a><a href="#other">Other</a>
+    </nav>
+    <main>
+      <p id="status" class="status" role="status">Loading the sky…</p>
 
-  <section id="now" class="hero">
-    <div class="hero-main">
-      <div class="temp" id="nowTemp">--°</div>
-      <div class="cond" id="nowCond"></div>
-      <div class="feel" id="nowFeel"></div>
-      <div class="hilo" id="nowHiLo"></div>
-    </div>
-    <figure class="moonfig">
-      <div id="moonDisc" class="moon"></div>
-      <figcaption><b id="moonName"></b><span id="moonLit"></span></figcaption>
-    </figure>
-    <div class="facts" id="nowFacts"></div>
-    <p class="src" id="srcLine"></p>
-  </section>
+      <section id="now" class="hero">
+        <div class="hero-main">
+          <div class="temp" id="nowTemp">--°</div>
+          <div class="cond" id="nowCond"></div>
+          <div class="feel" id="nowFeel"></div>
+          <div class="hilo" id="nowHiLo"></div>
+        </div>
+        <figure class="moonfig">
+          <div id="moonDisc" class="moon"></div>
+          <figcaption><b id="moonName"></b><span id="moonLit"></span></figcaption>
+        </figure>
+        <div class="facts" id="nowFacts"></div>
+        <p class="src" id="srcLine"></p>
+      </section>
 
-  <button id="nextEvent" class="next" hidden></button>
+      <button id="nextEvent" class="next" hidden></button>
 
-  <section id="tonight" class="card">
-    <div class="head"><h2 id="twTitle">Tonight's sky</h2>
-      <div class="tools"><button class="chip" id="twMode">Split by zone</button><button class="chip" id="auroraBtn" aria-pressed="false" aria-label="Show aurora forecast"><svg class="aur" viewBox="0 0 28 20" aria-hidden="true"><defs><linearGradient id="ag" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#5BF2A2"/><stop offset=".6" stop-color="#3FD3C9"/><stop offset="1" stop-color="#B07CFF" stop-opacity=".2"/></linearGradient></defs><path d="M2 16C5 8 7 13 9 5s4 6 6 1 3 7 5 0 3 5 6 2V16Z" fill="url(#ag)" opacity=".9"/><path d="M3 16c2-5 4-3 5-8M12 16c1-4 3-5 3-10M20 16c1-3 2-6 2-9" stroke="#C9FFE4" stroke-width="1" fill="none" opacity=".7"/><path d="M0 17.5h28" stroke="#E9D99A" stroke-width="1.6"/></svg><span>Aurora</span></button></div></div>
-    <div id="skyView">
-      <div class="daynav"><button class="chip icon" id="twPrev" aria-label="Previous day">‹ Prev</button><button class="chip" id="twToday" hidden>Tonight</button><button class="chip icon" id="twNext" aria-label="Next day">Next ›</button></div>
-      <div class="dark" id="darkWin"></div>
-      <div class="tw" id="twBar"></div>
-      <div class="twrows" id="twRows"></div>
-    </div>
-    <div id="auroraView" hidden><p class="note">Loading NOAA space weather…</p></div>
-  </section>
+      <section id="tonight" class="card">
+        <div class="head">
+          <h2 id="twTitle">Tonight's sky</h2>
+          <div class="tools">
+            <button class="chip" id="twMode">Split by zone</button
+            ><button class="chip" id="auroraBtn" aria-pressed="false" aria-label="Show aurora forecast">
+              <svg class="aur" viewBox="0 0 28 20" aria-hidden="true">
+                <defs>
+                  <linearGradient id="ag" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0" stop-color="#5BF2A2" />
+                    <stop offset=".6" stop-color="#3FD3C9" />
+                    <stop offset="1" stop-color="#B07CFF" stop-opacity=".2" />
+                  </linearGradient>
+                </defs>
+                <path d="M2 16C5 8 7 13 9 5s4 6 6 1 3 7 5 0 3 5 6 2V16Z" fill="url(#ag)" opacity=".9" />
+                <path
+                  d="M3 16c2-5 4-3 5-8M12 16c1-4 3-5 3-10M20 16c1-3 2-6 2-9"
+                  stroke="#C9FFE4"
+                  stroke-width="1"
+                  fill="none"
+                  opacity=".7"
+                />
+                <path d="M0 17.5h28" stroke="#E9D99A" stroke-width="1.6" /></svg
+              ><span>Aurora</span>
+            </button>
+          </div>
+        </div>
+        <div id="skyView">
+          <div class="daynav">
+            <button class="chip icon" id="twPrev" aria-label="Previous day">‹ Prev</button
+            ><button class="chip" id="twToday" hidden>Tonight</button
+            ><button class="chip icon" id="twNext" aria-label="Next day">Next ›</button>
+          </div>
+          <div class="dark" id="darkWin"></div>
+          <div class="tw" id="twBar"></div>
+          <div class="twrows" id="twRows"></div>
+        </div>
+        <div id="auroraView" hidden><p class="note">Loading NOAA space weather…</p></div>
+      </section>
 
-  <section id="hourly" class="card">
-    <h2>Next 48 hours</h2>
-    <div class="hours scroll" id="hours"></div>
-    <p class="note" id="hrNote"></p>
-  </section>
+      <section id="hourly" class="card">
+        <h2>Next 48 hours</h2>
+        <div class="hours scroll" id="hours"></div>
+        <p class="note" id="hrNote"></p>
+      </section>
 
-  <section id="daily" class="card">
-    <h2>Next 16 days</h2>
-    <div id="days"></div>
-  </section>
+      <section id="daily" class="card">
+        <h2>Next 16 days</h2>
+        <div id="days"></div>
+      </section>
 
-  <section id="map" class="card">
-    <h2>Radar and clouds</h2>
-    <div class="extra">
-      <label for="extraSel">More maps</label>
-      <select id="extraSel">
-        <option value="">None</option>
-        <option value="light">Light pollution</option>
-        <option value="smoke">Haze and smoke (NASA satellite)</option>
-        <option value="fire">Wildfires (satellite hotspots)</option>
-        <option value="temp">Temperature forecast</option>
-        <option value="wind">Wind forecast</option>
-      </select>
-      <span class="hrstep" id="hrStep" hidden><button class="chip icon" id="hrPrev" aria-label="Earlier hour">‹</button><b id="hrLabel">Now</b><button class="chip icon" id="hrNext" aria-label="Later hour">›</button></span>
-    </div>
-    <div class="legend extraleg" id="extraLeg" hidden></div>
-    <div class="maptools">
-      <button class="chip on" data-layer="radar">Radar</button>
-      <button class="chip on" data-layer="geo">GeoColor</button>
-      <button class="chip" data-layer="ir">Infrared</button>
-      <a class="chip" href="https://www.star.nesdis.noaa.gov/goes/sector.php?sat=G19&amp;sector=se" target="_blank" rel="noopener">NOAA satellite ↗</a>
-    </div>
-    <div id="mapBox"></div>
-    <div class="maptools loop">
-      <button class="chip" id="playBtn">▶ Play radar</button>
-      <button class="chip" id="loopBtn">▶ Play clouds</button>
-      <button class="chip" data-h="3">3 h</button><button class="chip" data-h="6">6 h</button><button class="chip" data-h="12">12 h</button>
-      <button class="chip" id="fcBtn" data-fc>+ 8 h forecast</button>
-      <span id="frameTime" class="note"></span><span id="loopTime" class="note"></span>
-    </div>
-    <p class="note" id="loopNote"></p>
-    <p class="note" id="mapNote">Loading satellite layers…</p>
-  </section>
+      <section id="map" class="card">
+        <h2>Radar and clouds</h2>
+        <div class="extra">
+          <label for="extraSel">More maps</label>
+          <select id="extraSel">
+            <option value="">None</option>
+            <option value="light">Light pollution</option>
+            <option value="smoke">Haze and smoke (NASA satellite)</option>
+            <option value="fire">Wildfires (satellite hotspots)</option>
+            <option value="temp">Temperature forecast</option>
+            <option value="wind">Wind forecast</option>
+          </select>
+          <span class="hrstep" id="hrStep" hidden
+            ><button class="chip icon" id="hrPrev" aria-label="Earlier hour">‹</button><b id="hrLabel">Now</b
+            ><button class="chip icon" id="hrNext" aria-label="Later hour">›</button></span
+          >
+        </div>
+        <div class="legend extraleg" id="extraLeg" hidden></div>
+        <div class="maptools">
+          <button class="chip on" data-layer="radar">Radar</button>
+          <button class="chip on" data-layer="geo">GeoColor</button>
+          <button class="chip" data-layer="ir">Infrared</button>
+          <a class="chip" href="https://www.star.nesdis.noaa.gov/goes/sector.php?sat=G19&amp;sector=se" target="_blank" rel="noopener"
+            >NOAA satellite ↗</a
+          >
+        </div>
+        <div id="mapBox"></div>
+        <div class="maptools loop">
+          <button class="chip" id="playBtn">▶ Play radar</button>
+          <button class="chip" id="loopBtn">▶ Play clouds</button>
+          <button class="chip" data-h="3">3 h</button><button class="chip" data-h="6">6 h</button
+          ><button class="chip" data-h="12">12 h</button>
+          <button class="chip" id="fcBtn" data-fc>+ 8 h forecast</button>
+          <span id="frameTime" class="note"></span><span id="loopTime" class="note"></span>
+        </div>
+        <p class="note" id="loopNote"></p>
+        <p class="note" id="mapNote">Loading satellite layers…</p>
+      </section>
 
-  <section id="air" class="card">
-    <h2>Air quality and smoke</h2>
-    <div id="airBox"></div>
-  </section>
+      <section id="air" class="card">
+        <h2>Air quality and smoke</h2>
+        <div id="airBox"></div>
+      </section>
 
-  <section id="events" class="card">
-    <h2>Astro events</h2>
-    <div class="evtools">
-      <button class="chip on" data-ev="up">Upcoming</button>
-      <button class="chip" data-ev="past">Past</button>
-      <button class="chip" data-ev="all">All</button>
-    </div>
-    <div id="evList"></div>
-  </section>
+      <section id="events" class="card">
+        <h2>Astro events</h2>
+        <div class="evtools">
+          <button class="chip on" data-ev="up">Upcoming</button>
+          <button class="chip" data-ev="past">Past</button>
+          <button class="chip" data-ev="all">All</button>
+        </div>
+        <div id="evList"></div>
+      </section>
 
-  <section id="other" class="card">
-    <div class="head"><h2>Other</h2>
-      <select id="otherSel" aria-label="Choose what to show">
-        <option value="cape">CAPE (storm energy)</option>
-        <option value="uv">UV index</option>
-        <option value="frz">Freezing level</option>
-        <option value="pres">Air pressure</option>
-        <option value="fog">Fog and visibility</option>
-        <option value="base">Cloud base</option>
-        <option value="windc">Wind forecast confidence</option>
-        <option value="sea">Tides and waves</option>
-      </select>
-    </div>
-    <div id="otherBox"><p class="note">Pick something above.</p></div>
-    <div id="omWrap">
-      <h3 class="sub">Map</h3>
-      <div class="extra"><button class="chip on" id="omLoad">Load map for this view</button>
-        <span class="hrstep" id="omStep" hidden><button class="chip icon" id="omPrev" aria-label="Earlier hour">‹</button><b id="omLabel">Now</b><button class="chip icon" id="omNext" aria-label="Later hour">›</button></span></div>
-      <div class="legend extraleg" id="omLeg"></div>
-      <div id="omap"></div>
-      <p class="note">Tap anywhere on the map for that spot's exact forecast. One square per forecast point.</p>
-    </div>
-    <p class="note" id="omNote"></p>
-  </section>
+      <section id="other" class="card">
+        <div class="head">
+          <h2>Other</h2>
+          <select id="otherSel" aria-label="Choose what to show">
+            <option value="cape">CAPE (storm energy)</option>
+            <option value="uv">UV index</option>
+            <option value="frz">Freezing level</option>
+            <option value="pres">Air pressure</option>
+            <option value="fog">Fog and visibility</option>
+            <option value="base">Cloud base</option>
+            <option value="windc">Wind forecast confidence</option>
+            <option value="sea">Tides and waves</option>
+          </select>
+        </div>
+        <div id="otherBox"><p class="note">Pick something above.</p></div>
+        <div id="omWrap">
+          <h3 class="sub">Map</h3>
+          <div class="extra">
+            <button class="chip on" id="omLoad">Load map for this view</button>
+            <span class="hrstep" id="omStep" hidden
+              ><button class="chip icon" id="omPrev" aria-label="Earlier hour">‹</button><b id="omLabel">Now</b
+              ><button class="chip icon" id="omNext" aria-label="Later hour">›</button></span
+            >
+          </div>
+          <div class="legend extraleg" id="omLeg"></div>
+          <div id="omap"></div>
+          <p class="note">Tap anywhere on the map for that spot's exact forecast. One square per forecast point.</p>
+        </div>
+        <p class="note" id="omNote"></p>
+      </section>
 
-  <footer>Weather: National Weather Service and Open-Meteo. Sun and moon times are calculated for a flat horizon; ridges can shift them by minutes. Moon maps: NASA's Scientific Visualization Studio (LRO).</footer>
-</main>
+      <footer>
+        Weather: National Weather Service and Open-Meteo. Sun and moon times are calculated for a flat horizon; ridges can shift them by
+        minutes. Moon maps: NASA's Scientific Visualization Studio (LRO).
+      </footer>
+    </main>
 
-<dialog id="placeDlg">
-  <form method="dialog" class="dlg" id="placeForm">
-    <h2>Places</h2>
-    <div id="savedList"></div>
-    <button type="button" id="gpsBtn" class="wide">Use my location</button>
-    <label for="placeIn">Find a town</label>
-    <div class="row"><input id="placeIn" type="search" placeholder="Boone, NC" autocomplete="off"><button type="button" id="findBtn">Find</button></div>
-    <div id="results"></div>
-    <p class="note" id="placeMsg"></p>
-    <button value="close" class="wide ghost">Close</button>
-  </form>
-</dialog>
+    <dialog id="placeDlg">
+      <form method="dialog" class="dlg" id="placeForm">
+        <h2>Places</h2>
+        <div id="savedList"></div>
+        <button type="button" id="gpsBtn" class="wide">Use my location</button>
+        <label for="placeIn">Find a town</label>
+        <div class="row">
+          <input id="placeIn" type="search" placeholder="Boone, NC" autocomplete="off" /><button type="button" id="findBtn">Find</button>
+        </div>
+        <div id="results"></div>
+        <p class="note" id="placeMsg"></p>
+        <button value="close" class="wide ghost">Close</button>
+      </form>
+    </dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="js/vendor/astronomy.min.js"></script>
-<script type="module" src="js/app.js?v=1798011632"></script>
-</body>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script src="js/vendor/astronomy.min.js"></script>
+    <script type="module" src="js/app.js?v=1798011632"></script>
+  </body>
 </html>
