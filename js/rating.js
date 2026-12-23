@@ -1,4 +1,4 @@
-import { horizonProfile, horizonAt } from "./terrain.js?v=1798044613";
+import { horizonProfile, horizonAt } from "./terrain.js?v=1798045138";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -83,6 +83,28 @@ function clearsTerrain(body, t0, step, limit, obs, env) {
   }
   return null;
 }
+// The whole arc a body makes across the sky: from its last rise before `around` to the next set.
+function fullArc(body, around, obs) {
+  let r = riseSet(body, +1, around - 26 * HOUR, obs, 1.2);
+  for (let i = 0; i < 3 && r; i++) {
+    const r2 = riseSet(body, +1, r + HOUR, obs, 1.1);
+    if (r2 && r2 <= around) r = r2;
+    else break;
+  }
+  if (!r || r > around) return null;
+  const st = riseSet(body, -1, r, obs, 1.2);
+  return st ? pathOf(body, r - 10 * 60e3, st + 10 * 60e3, 10 * 60e3, obs) : null;
+}
+// A star-like point (meteor radiant) across a span.
+function starPath(ra, dec, from, to, step, obs) {
+  const out = [];
+  for (let t = from; t <= to; t += step) {
+    const a = starAltAz(ra, dec, t, obs);
+    out.push({ ms: t, az: a.az, alt: a.alt });
+  }
+  return out;
+}
+const pointOf = (ms, a) => ({ ms, az: a.az, alt: a.alt });
 function pathOf(body, from, to, step, obs) {
   const out = [];
   for (let t = from; t <= to; t += step) {
@@ -264,7 +286,12 @@ function rateMeteor(e, k, p, env) {
     terrain: env.hz
       ? { hzAtBest: best.hzA, clears: night.s.find(x => x.rad.alt > x.hzA)?.ms ?? null, blockedAll: night.s.every(x => x.rad.alt <= x.hzA) }
       : null,
-    path: night.s.filter((_, i) => i % 2 === 0).map(x => ({ ms: x.ms, az: x.rad.az, alt: x.rad.alt })),
+    path: (() => {
+      const ss = riseSet("Sun", -1, n0 - 8 * HOUR, obs, 1) ?? n0,
+        sr = riseSet("Sun", +1, n1 - HOUR, obs, 1) ?? n1;
+      return starPath(k.ra, k.dec, ss, sr, 15 * 60e3, obs);
+    })(),
+    peakPt: pointOf(peak, starAltAz(k.ra, k.dec, peak, obs)),
     pathName: "Radiant",
     radUp: (() => {
       const up = night.s.filter(x => x.rad.alt > (x.hzA ?? 0));
@@ -331,7 +358,8 @@ function rateLunar(e, p, env) {
   return {
     kind: "lunar",
     clearHrs: c.hrs,
-    path: pathOf("Moon", contacts[0].ms, contacts[contacts.length - 1].ms, 15 * 60e3, obs),
+    path: fullArc("Moon", pk, obs) ?? pathOf("Moon", contacts[0].ms, contacts[contacts.length - 1].ms, 15 * 60e3, obs),
+    peakPt: pointOf(pk, altAz("Moon", pk, obs)),
     pathName: "Moon",
     terrain: env.hz ? {} : null,
     sky,
@@ -392,7 +420,8 @@ function rateSolar(e, p, env) {
   return {
     kind: "solar",
     clearHrs: c.hrs,
-    path: pathOf("Sun", contacts[0].ms, contacts[contacts.length - 1].ms, 10 * 60e3, obs),
+    path: fullArc("Sun", pk, obs) ?? pathOf("Sun", contacts[0].ms, contacts[contacts.length - 1].ms, 10 * 60e3, obs),
+    peakPt: pointOf(pk, altAz("Sun", pk, obs)),
     pathName: "Sun",
     terrain: env.hz ? {} : null,
     sky,
@@ -470,7 +499,10 @@ function rateMoon(e, p, env) {
   const rise = pick.what === "Moonrise";
   return {
     kind: "moon",
-    path: pathOf("Moon", rise ? pick.ms - 30 * 60e3 : pick.ms - 3 * HOUR, rise ? pick.ms + 3 * HOUR : pick.ms + 30 * 60e3, 10 * 60e3, obs),
+    path:
+      fullArc("Moon", peak, obs) ??
+      pathOf("Moon", rise ? pick.ms - 30 * 60e3 : pick.ms - 3 * HOUR, rise ? pick.ms + 3 * HOUR : pick.ms + 30 * 60e3, 10 * 60e3, obs),
+    peakPt: pointOf(peak, altAz("Moon", peak, obs)),
     pathName: "Moon",
     terrain: env.hz ? {} : null,
     sky,
@@ -524,11 +556,14 @@ function rateSeason(e, p, env) {
     peak,
     terrain: env.hz ? {} : null,
     // Sunset and sunrise can fall on different days: two short pieces, split by null.
-    path: [
-      ...(ss ? pathOf("Sun", ss - 3 * HOUR, ss + 30 * 60e3, 10 * 60e3, obs) : []),
-      null,
-      ...(sr ? pathOf("Sun", sr - 30 * 60e3, sr + 3 * HOUR, 10 * 60e3, obs) : []),
-    ],
+    // The sun's whole arc on the day of its sunrise here; the peak dot only shows if the sun is up at that moment.
+    path: sr
+      ? (() => {
+          const st = riseSet("Sun", -1, sr, obs, 1);
+          return st ? pathOf("Sun", sr - 10 * 60e3, st + 10 * 60e3, 10 * 60e3, obs) : null;
+        })()
+      : null,
+    peakPt: pointOf(peak, altAz("Sun", peak, obs)),
     pathName: "Sun",
   };
 }

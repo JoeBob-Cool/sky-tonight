@@ -1,6 +1,6 @@
 // Astro events list and the location-based ratings shown with each event (math in rating.js).
-import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798044613";
-import { HOME, lpAt } from "./data.js?v=1798044613";
+import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798045138";
+import { HOME, lpAt } from "./data.js?v=1798045138";
 import {
   $,
   CODES,
@@ -19,11 +19,11 @@ import {
   spd,
   today,
   zone,
-} from "./core.js?v=1798044613";
-import { drawMoonCopy } from "./moon3d.js?v=1798044613";
-import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798044613";
-import { horizonAt } from "./terrain.js?v=1798044613";
-import { darkHtml, sky, twHtml } from "./tonight.js?v=1798044613";
+} from "./core.js?v=1798045138";
+import { drawMoonCopy } from "./moon3d.js?v=1798045138";
+import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798045138";
+import { horizonAt } from "./terrain.js?v=1798045138";
+import { darkHtml, sky, twHtml } from "./tonight.js?v=1798045138";
 
 // ---------- location-based ratings (js/rating.js) ----------
 export const evKey = e => e.d + e.n;
@@ -246,7 +246,8 @@ export function skyRows(R) {
 // Terrain skyline with the event's object path: a 360° strip, or a round sky compass (map-style: north up, east right;
 // center = straight overhead at 90°, edge = horizon at 0°). A switch picks the view; the choice is remembered.
 function keyPoint(R, path) {
-  const keyMs = R.best?.ms ?? R.pick?.clear ?? R.pick?.ms ?? R.contacts?.find(c => /Maximum/.test(c.label))?.ms;
+  // Gold dot: the best moment, for meteor showers (the peak gets its own coral dot).
+  const keyMs = R.kind === "meteor" ? R.best?.ms : null;
   return keyMs != null && path.length ? path.reduce((a, b) => (Math.abs(b.ms - keyMs) < Math.abs(a.ms - keyMs) ? b : a), path[0]) : null;
 }
 function stripSvg(R, hz) {
@@ -256,7 +257,7 @@ function stripSvg(R, hz) {
     top = Math.max(
       20,
       Math.ceil((Math.max(...hz.alt) + 6) / 10) * 10,
-      Math.min(60, Math.ceil((Math.max(0, ...path.map(q => q.alt)) + 5) / 10) * 10),
+      Math.min(90, Math.ceil((Math.max(0, ...path.map(q => q.alt)) + 5) / 10) * 10),
     );
   const y = a => H - 14 - (Math.max(-2, Math.min(top, a)) / top) * (H - 22);
   const land =
@@ -268,7 +269,7 @@ function stripSvg(R, hz) {
   let d = "",
     prev = null;
   for (const q of R.path || []) {
-    if (!q) {
+    if (!q || q.alt < -1) {
       prev = null;
       continue;
     }
@@ -283,7 +284,7 @@ function stripSvg(R, hz) {
     .map((t, i) => `<text x="${Math.min(W - 4, Math.max(4, i * 90))}" y="${H - 2}">${t}</text>`)
     .join("");
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Terrain skyline strip with the ${esc(R.pathName || "object")} path">${grid}
-    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="hz0"/><path d="${land}" class="land"/>${d ? `<path d="${d}" class="obj"/>` : ""}${key ? `<circle cx="${key.az.toFixed(1)}" cy="${y(key.alt).toFixed(1)}" r="4" class="key"/>` : ""}${ticks}</svg>`;
+    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="hz0"/><path d="${land}" class="land"/>${d ? `<path d="${d}" class="obj"/>` : ""}${key ? `<circle cx="${key.az.toFixed(1)}" cy="${y(key.alt).toFixed(1)}" r="4" class="key"/>` : ""}${R.peakPt && R.peakPt.alt > -1 ? `<circle cx="${R.peakPt.az.toFixed(1)}" cy="${y(R.peakPt.alt).toFixed(1)}" r="4.5" class="peak"/>` : ""}${ticks}</svg>`;
 }
 function roundSvg(R, hz) {
   const C = 110,
@@ -323,7 +324,7 @@ function roundSvg(R, hz) {
   return `<svg viewBox="0 0 220 222" class="round" role="img" aria-label="Round sky compass: center is straight overhead, edge is the horizon; ${esc(R.pathName || "object")} path in gold">
     <circle cx="${C}" cy="${C}" r="${RAD0}" class="disc"/>${rings}<path d="${land}" class="land nostroke" fill-rule="evenodd"/><path d="M${contour} Z" class="ridge"/><text x="2" y="218" class="wip">WIP</text>
     <line x1="${C}" y1="${C - RAD0}" x2="${C}" y2="${C + RAD0}" class="grid"/><line x1="${C - RAD0}" y1="${C}" x2="${C + RAD0}" y2="${C}" class="grid"/>
-    ${d ? `<path d="${d}" class="obj"/>` : ""}${key && key.alt >= 0 ? `<circle cx="${pt(key.az, key.alt)[0].toFixed(1)}" cy="${pt(key.az, key.alt)[1].toFixed(1)}" r="4.5" class="key"/>` : ""}${lab}</svg>`;
+    ${d ? `<path d="${d}" class="obj"/>` : ""}${key && key.alt >= 0 ? `<circle cx="${pt(key.az, key.alt)[0].toFixed(1)}" cy="${pt(key.az, key.alt)[1].toFixed(1)}" r="4.5" class="key"/>` : ""}${R.peakPt && R.peakPt.alt >= 0 ? `<circle cx="${pt(R.peakPt.az, R.peakPt.alt)[0].toFixed(1)}" cy="${pt(R.peakPt.az, R.peakPt.alt)[1].toFixed(1)}" r="5" class="peak"/>` : ""}${lab}</svg>`;
 }
 function skylineSvg(R, hz) {
   if (!hz) return "";
@@ -333,7 +334,7 @@ function skylineSvg(R, hz) {
   const how = view === "round" ? "Center is straight overhead (90°), the edge is the horizon (0°); north up, east right. " : "";
   return `<figure class="skyline"><div class="skytog" role="group" aria-label="Skyline view">${btn("strip", "Strip")}${btn("round", "Round <small>WIP</small>")}</div>
     ${view === "round" ? roundSvg(R, hz) : stripSvg(R, hz)}
-    <figcaption>${how}${esc(R.pathName || "Path")} in gold, dot at the key moment; land in green. Highest land ${hz.alt[hi].toFixed(1)}° at ${hi}° ${compassOf(hi)}, ${hz.dist[hi]} km away. From elevation data; trees and buildings aren't included.</figcaption></figure>`;
+    <figcaption>${how}${esc(R.pathName || "Path")}'s whole path in gold${R.kind === "meteor" ? ", gold dot at the best time" : ""}${R.peakPt ? (R.peakPt.alt >= 0 ? `, coral dot at the peak (${clock(R.peakPt.ms)})` : ` · peak at ${clock(R.peakPt.ms)} is below the horizon`) : ""}; land in green. Highest land ${hz.alt[hi].toFixed(1)}° at ${hi}° ${compassOf(hi)}, ${hz.dist[hi]} km away. From elevation data; trees and buildings aren't included.</figcaption></figure>`;
 }
 // The switch between the strip and the round view (remembered on this phone).
 document.addEventListener("click", ev => {
