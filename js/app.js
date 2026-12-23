@@ -1,8 +1,8 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798009682";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798009682";
-import { drawMoon } from "./moon3d.js?v=1798009682";
-import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798009682";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798009915";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798009915";
+import { drawMoon } from "./moon3d.js?v=1798009915";
+import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798009915";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -59,6 +59,8 @@ const rateBox = r => (r == null ? "" : `<span class="rate${r <= 3 ? " lo3" : ""}
 // ---------- location-based ratings (js/rating.js) ----------
 const evKey = e => e.d + e.n;
 const locRate = e => S.rate?.get(evKey(e)) ?? null;
+// The day shown for an event: the computed night or moment when there is one, else the sheet's date.
+const evDay = e => { const R = locRate(e); if (!R) return e.d; if (R.night) return dayOf(R.night.start, zone()); const M = keyMoment(R); return M ? dayOf(M.start + (R.kind === "moon" || R.kind === "season" ? 30 * 60e3 : 0), zone()) : e.d; };
 async function computeRatings() {
   if (!window.Astronomy || !S.ev?.length) return;
   const p = S.place, tag = p.lat + "," + p.lon; S.rateTag = tag;
@@ -88,14 +90,6 @@ function keyMoment(R) {
   if (R.kind === "moon" && R.pick) return { start: R.pick.ms - 30 * 60e3, end: R.pick.ms + 30 * 60e3, what: R.pick.what };
   if (R.kind === "season" && R.sun?.length) { const b = R.sun.filter(x => x.c != null).sort((a, b) => b.c - a.c)[0] ?? R.sun[0]; return { start: b.ms - 30 * 60e3, end: b.ms + 30 * 60e3, what: b.what }; }
   return null;
-}
-const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); return d >= 2 ? d + " days" : d === 1 ? "1 day " + h + " h" : h ? h + " h " + (m % 60) + " m" : (m % 60) + " m"; };
-function countdown(m) {
-  if (!m) return "";
-  const now = Date.now();
-  if (now < m.start) return `${m.what} starts in <b>${dur(m.start - now)}</b> (${dtShort(m.start)})`;
-  if (now <= m.end) return `<b>Happening now</b> · ${m.what.toLowerCase()} ends in ${dur(m.end - now)}`;
-  return `${m.what} ended ${now - m.end < 2 * DAY ? dur(now - m.end) + " ago" : md2y(m.end)}`;
 }
 // Weather over the key time span, from the 16-day hourly forecast used by the ratings.
 function liveWx(m) {
@@ -356,25 +350,25 @@ function evSky(e, day = e.d) {
     <div class="dark">${darkHtml(e.d)}</div>${twHtml(X, false)}`;
 }
 function renderNext() {
-  const t = today(), e = S.ev.find(x => x.d >= t), b = $("nextEvent");
+  const t = today(), e = [...S.ev].sort((a, b) => evDay(a) - evDay(b)).find(x => evDay(x) >= t), b = $("nextEvent");
   if (!e) { b.hidden = true; return; }
-  const n = e.d - t; b.hidden = false; b.dataset.key = e.d + e.n;
-  b.innerHTML = `<small>Next astro event</small><strong>${esc(e.s)}</strong><em>${esc(sayDay(e.d))} · ${n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"}${!isNaN(Date.parse(e.peakU || "")) ? " · peak " + dtShort(Date.parse(e.peakU)) : ""}</em>${rateBox(locRate(e)?.score ?? null)}`;
+  const dd = evDay(e), n = dd - t; b.hidden = false; b.dataset.key = e.d + e.n;
+  b.innerHTML = `<small>Next astro event</small><strong>${esc(e.s)}</strong><em>${esc(sayDay(dd))} · ${n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days"}${!isNaN(Date.parse(e.peakU || "")) ? " · peak " + dtShort(Date.parse(e.peakU)) : ""}</em>${rateBox(locRate(e)?.score ?? null)}`;
 }
 const sayDay = d => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "numeric", day: "numeric", timeZone: "UTC" }).format(new Date(d * DAY));
 function renderEvents() {
-  const t = today(), list = S.ev.filter(e => (S.evMode === "up" ? e.d >= t : S.evMode === "past" ? e.d < t : true));
+  const t = today(), list = [...S.ev].sort((a, b) => evDay(a) - evDay(b)).filter(e => (S.evMode === "up" ? evDay(e) >= t : S.evMode === "past" ? evDay(e) < t : true));
   if (S.evMode === "past") list.reverse();
   if (!S.ev.length) { $("evList").innerHTML = '<p class="note">No events loaded. The sheet must be shared as "Anyone with the link can view".</p>'; return; }
   $("evList").innerHTML = list.map(e => {
-    const key = e.d + e.n, open = S.open.has(key), R = locRate(e), pk = Date.parse(e.peakU || "");
-    const rows = [["Type", esc(e.type)], ["Peak", isNaN(pk) ? esc(e.x.peak) : dtShort(pk)], ["Active window", esc(e.x.win)],
+    const key = e.d + e.n, open = S.open.has(key), R = locRate(e), pk = Date.parse(e.peakU || ""), dd = evDay(e);
+    const rows = [["Type", esc(e.type)], ["Peak", isNaN(pk) ? esc(e.x.peak) : dtShort(pk)], ["Active window", esc(e.x.win)], ["Sheet date", dd !== e.d ? sayDay(e.d) + " (computed date shown above)" : ""],
       ["Notes", e.x.notes ? esc(e.x.notes) + (awayFromHome() ? ' <span class="flag">written for East TN</span>' : "") : ""]]
       .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
-    const M = keyMoment(R), wx = R ? liveWx(M) : nightWx(e), n = e.d - t, skyDay = R?.night ? dayOf(R.night.start, zone()) : M ? dayOf(M.start, zone()) : e.d;
-    return `<div class="ev${e.d < t ? " past" : ""}${open ? " open" : ""}" id="ev-${e.d}"><button aria-expanded="${open}" data-key="${esc(key)}"><span class="date"><b>${new Date(e.d * DAY).getUTCMonth() + 1}/${new Date(e.d * DAY).getUTCDate()}</b><small>${new Date(e.d * DAY).getUTCFullYear()}</small></span>
-      <span class="nm">${esc(e.n)}<small>${esc(sayDay(e.d))}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(R ? R.score : null)}</button>${tagsHtml(R)}
-      <div class="evd">${M ? `<p class="cd">${countdown(M)}</p>` : ""}<dl>${rows}</dl>${open ? rateHtml(e, R) : ""}${wx ? `<div class="wx">${R ? (M?.what ?? "Weather") + " weather" : "Weather"} for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}${open ? evSky(e, skyDay) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
+    const M = keyMoment(R), wx = R ? liveWx(M) : nightWx(e), n = dd - t, skyDay = R?.night ? dayOf(R.night.start, zone()) : M ? dayOf(M.start, zone()) : e.d;
+    return `<div class="ev${dd < t ? " past" : ""}${open ? " open" : ""}" id="ev-${e.d}"><button aria-expanded="${open}" data-key="${esc(key)}"><span class="date"><b>${new Date(dd * DAY).getUTCMonth() + 1}/${new Date(dd * DAY).getUTCDate()}</b><small>${new Date(dd * DAY).getUTCFullYear()}</small></span>
+      <span class="nm">${esc(e.n)}<small>${esc(sayDay(dd))}${R?.night ? " night" : ""}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(R ? R.score : null)}</button>${tagsHtml(R)}
+      <div class="evd"><dl>${rows}</dl>${open ? rateHtml(e, R) : ""}${wx ? `<div class="wx">${R ? (M?.what ?? "Weather") + " weather" : "Weather"} for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}${open ? evSky(e, skyDay) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
 }
 
 // ---------- map ----------
@@ -1105,7 +1099,7 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.lastLoad && Date.now() - S.lastLoad > 15 * 60000) { S.lastLoad = Date.now(); loadAll(); } });
   setInterval(() => { if (!document.hidden) { S.lastLoad = Date.now(); loadAll(); } }, 30 * 60000);
   setInterval(() => { if (!document.hidden && MAP.map) refreshMap(); }, 10 * 60000);
-  setInterval(() => { if (!document.hidden && !S.loading) { renderNow(); renderTonight(); if (S.open.size) renderEvents(); } }, 60000);
+  setInterval(() => { if (!document.hidden && !S.loading) renderNow(), renderTonight(); }, 60000);
   S.lastLoad = Date.now();
   try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k?.startsWith("sky.fc:")) localStorage.removeItem(k); } } catch {}
   window.SKYDEBUG = { S, MAP, AUR };
