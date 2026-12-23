@@ -1491,3 +1491,13 @@ html.red .ochart .gl { border-top-color: rgba(220, 227, 234, 0.6); }
 .bandwrap .xh { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--ink); pointer-events: none; opacity: 0.8; }
 .bandwrap .xd { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); border: 2px solid #0B1220; pointer-events: none; }
 html.red .bandwrap .gl { border-top-color: rgba(220, 227, 234, 0.6); }
+/* Milky Way button and view */
+svg.mw { width: 26px; height: 18px; display: block; }
+#mwBtn { padding-left: 10px; padding-right: 10px; }
+#mwBtn.on { background: #221c44; border-color: #b07cff; }
+.coreline i { height: 100%; }
+/* Tonight header: let the buttons wrap under the title on narrow screens */
+#tonight .head { flex-wrap: wrap; }
+#tonight .head h2 { flex: 1 1 auto; min-width: 9em; }
+/* 7-day list: small arrow to show all days */
+.morebtn { display: block; margin: 6px auto 0; background: transparent; border: 1px solid var(--track); color: var(--soft); border-radius: 14px; padding: 2px 18px; font-size: 13px; line-height: 1.4; }

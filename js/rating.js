@@ -1,4 +1,4 @@
-import { horizonProfile, horizonAt } from "./terrain.js?v=1798047847";
+import { horizonProfile, horizonAt } from "./terrain.js?v=1798048411";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -818,4 +818,89 @@ export async function ratingEnv(p, lpAt) {
   const env = { wx, aod, clim, sqm: lp?.mpsas ?? null, hz };
   CACHE.set(key, { at: Date.now(), env });
   return env;
+}
+
+// ---------- Milky Way core ----------
+// Galactic center (Sagittarius A*, J2000): RA 266.405°, Dec −29.008°. "Core up" = true dark (sun below −18°),
+// moon below the horizon, and the core at least 2° above the terrain skyline.
+export const CORE = { ra: 266.405, dec: -29.008 };
+export function coreUpAt(ms, p, hz) {
+  const obs = observer(p),
+    c = starAltAz(CORE.ra, CORE.dec, ms, obs);
+  if (c.alt <= (hz ? Math.max(0, horizonAt(hz, c.az)) : 0) + 2) return false;
+  if (altAz("Sun", ms, obs).alt >= -18) return false;
+  return altAz("Moon", ms, obs).alt <= 0;
+}
+// One night's core rating, sunset after `noonMs` to the next sunrise, in the same shape as event results so the
+// skyline view can draw it.
+export function coreNight(p, env, noonMs) {
+  if (!AE()) return null;
+  const obs = observer(p),
+    ss = riseSet("Sun", -1, noonMs, obs, 1) ?? noonMs + 6 * HOUR,
+    sr = riseSet("Sun", +1, ss, obs, 1) ?? ss + 12 * HOUR,
+    siteSB = env.sqm ?? 21.9,
+    S10 = 10 * 60e3;
+  const samples = [];
+  for (let ms = ss; ms <= sr; ms += S10) {
+    const sun = altAz("Sun", ms, obs).alt,
+      moon = altAz("Moon", ms, obs),
+      c = starAltAz(CORE.ra, CORE.dec, ms, obs),
+      hzA = terrainAt(env, c.az);
+    const kx = extinction(aodAt(env, ms)),
+      sb = magOf(fluxOf(siteSB) + fluxOf(moonSky(moon.alt, moonPhaseAngle(ms), kx)) + fluxOf(twilightSky(sun))),
+      lm = limitingMag(sb);
+    samples.push({ ms, sun, moon: moon.alt, c, hzA, lm, up: sun < -18 && moon.alt <= 0 && c.alt > hzA + 2 });
+  }
+  const win = samples.filter(x => x.up),
+    hrs = (win.length * S10) / HOUR,
+    path = starPath(CORE.ra, CORE.dec, ss, sr, 15 * 60e3, obs),
+    hi = samples.reduce((a, b) => (b.c.alt > a.c.alt ? b : a), samples[0]);
+  const base = {
+    kind: "core",
+    rad: { ra: CORE.ra, dec: CORE.dec, con: "Sagittarius" },
+    path,
+    pathName: "Core",
+    peakPt: hi.c.alt > 0 ? { ms: hi.ms, az: hi.c.az, alt: hi.c.alt } : null,
+    night: { start: ss, end: sr },
+    terrain: env.hz ? {} : null,
+    flags: [],
+  };
+  if (!win.length) {
+    const why =
+      hi.c.alt <= 0
+        ? "The core doesn't rise at night here this time of year (out of season)."
+        : "The core isn't up during moon-free true dark this night.";
+    return { ...base, sky: 1, skyPure: 1, score: 1, note: why, win: null, hrs: 0 };
+  }
+  const best = win.reduce((a, b) => (b.c.alt > a.c.alt ? b : a)),
+    fH = Math.min(1, hrs / 3),
+    fA = clamp((best.c.alt - 2) / 18, 0, 1),
+    fD = clamp((best.lm - 4) / 2.3, 0, 1);
+  // Sky score: hours of core window (3 h+ = full), how high it gets (20°+ = full), and how dark the sky is.
+  const sky = r1(clamp(1 + 9 * Math.pow(fH, 0.7) * (0.35 + 0.65 * fA) * (0.25 + 0.75 * fD), 1, 10));
+  const c = clearOver(
+      env,
+      win.map(x => x.ms),
+      "faint",
+    ),
+    score = r1(clamp(withWeather(sky, c.c), 1, 10)),
+    cond = conditions(
+      env,
+      win.filter((_, i) => i % 3 === 0).map(x => x.ms),
+    );
+  return {
+    ...base,
+    sky,
+    skyPure: sky,
+    score,
+    cond2: conditionScore(score, cond),
+    conf: confOf(c.src, win[0].ms),
+    clear: c.c,
+    src: c.src,
+    clearHrs: c.hrs,
+    flags: flagsFrom(cond),
+    win: { start: win[0].ms, end: win[win.length - 1].ms + S10, hrs },
+    best: { ms: best.ms, alt: best.c.alt, az: best.c.az, lm: best.lm },
+    hrs,
+  };
 }

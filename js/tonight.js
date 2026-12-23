@@ -1,8 +1,9 @@
 // Tonight's sky: twilight chart, dark window, moon.
-import { DAY, HOUR, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798047847";
-import { lpAt } from "./data.js?v=1798047847";
-import { $, S, clock, midnightOf, span, today } from "./core.js?v=1798047847";
-import { bars } from "./other.js?v=1798047847";
+import { DAY, HOUR, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798048411";
+import { lpAt } from "./data.js?v=1798048411";
+import { $, S, clock, midnightOf, span, today } from "./core.js?v=1798048411";
+import { coreUpAt } from "./rating.js?v=1798048411";
+import { bars } from "./other.js?v=1798048411";
 
 // ---------- tonight ----------
 export const ZONES = [
@@ -48,13 +49,32 @@ export function sky(day) {
 export const pctOf = (X, n) => ((n / X.total) * 100).toFixed(3) + "%";
 export const posOf = (X, t) => (t == null ? null : Math.max(0, Math.min(100, ((t - X.start) / X.len) * 100)));
 export const axis = '<div class="twaxis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>';
+// Milky Way core bar: when the core is above the skyline in moon-free true dark (10-minute steps).
+function coreSegs(X) {
+  if (!window.Astronomy) return null;
+  const step = 10 * 60000,
+    segs = [];
+  for (let t = X.start; t < X.end; t += step) {
+    const up = coreUpAt(t + step / 2, S.place, S.rateEnv?.hz);
+    const l = segs[segs.length - 1];
+    if (l && l.up === up) l.n++;
+    else segs.push({ up, n: 1 });
+  }
+  return segs.some(x => x.up) ? segs : [];
+}
 export function twOne(X, now) {
   const nowPct = posOf(X, Date.now()),
     showNow = now && Date.now() >= X.start && Date.now() < X.end;
   return `<div class="tw"><div class="twline">${X.segs.map(s => `<i style="width:${pctOf(X, s.n)};background:${ZONES[s.z][1]}" title="${ZONES[s.z][0]}"></i>`).join("")}</div>
     <div class="moonline">${X.moonSegs.map(s => `<i style="width:${pctOf(X, s.n)};background:${s.up ? "var(--accent)" : "transparent"}"></i>`).join("")}</div>
+    ${(() => {
+      const cs = coreSegs(X);
+      if (cs == null) return "";
+      const tot = cs.reduce((a, x) => a + x.n, 0) || 1;
+      return `<div class="moonline coreline">${cs.map(s => `<i style="width:${((s.n / tot) * 100).toFixed(3)}%;background:${s.up ? "#B07CFF" : "transparent"}"></i>`).join("")}</div>`;
+    })()}
     ${showNow ? `<span class="nowmark" style="left:calc(${nowPct.toFixed(2)}% - 1px)"></span>` : ""}${axis}
-    <div class="legend">${ZONES.map(([n, col]) => `<span><i style="background:${col};${n === "True dark" ? "outline:1px solid var(--track)" : ""}"></i>${n}</span>`).join("")}<span><i style="background:var(--accent)"></i>Moon up</span></div></div>
+    <div class="legend">${ZONES.map(([n, col]) => `<span><i style="background:${col};${n === "True dark" ? "outline:1px solid var(--track)" : ""}"></i>${n}</span>`).join("")}<span><i style="background:var(--accent)"></i>Moon up</span><span><i style="background:#B07CFF"></i>Milky Way core up (true dark, no moon)</span></div></div>
     <div class="twrows"><div><h3>Morning</h3>${[
       ["True dark ends", X.a.astro.up],
       ["Nautical dawn", X.a.nautical.up],
@@ -196,6 +216,7 @@ export async function placeLp() {
 }
 export function renderTonight() {
   if (S.aur) return;
+  if (S.mw) return document.dispatchEvent(new Event("mw-render"));
   const z = today() + (S.twOff ?? 0),
     off = S.twOff ?? 0;
   $("twTitle").textContent =

@@ -1,15 +1,44 @@
 // Sky Tonight web app: entry point. Loads data, renders every panel, wires up the controls.
 // Features live in their own files (core, now, tonight, forecast, events, map, aurora, tap, other).
-import { JANE, loadAir, loadAirNow, loadEvents, loadModel, loadNws, loadStation, nameSpot, nwsPoint, placeLabel, searchPlaces } from "./data.js?v=1798047847";
-import { $, F, S, esc, store } from "./core.js?v=1798047847";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798047847";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798047847";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798047847";
-import { EX, GRID, LOOP, MAP, clearMem, initMap, inside, moveMap, playLoop, playRadar, refreshMap, setLoopOpt, showExtra, stopLoop, toggleLayer } from "./map.js?v=1798047847";
-import { renderNow } from "./now.js?v=1798047847";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798047847";
-import { renderTonight } from "./tonight.js?v=1798047847";
-import "./tap.js?v=1798047847"; // tap-for-details listener
+import {
+  JANE,
+  loadAir,
+  loadAirNow,
+  loadEvents,
+  loadModel,
+  loadNws,
+  loadStation,
+  nameSpot,
+  nwsPoint,
+  placeLabel,
+  searchPlaces,
+} from "./data.js?v=1798048411";
+import { $, F, S, esc, store } from "./core.js?v=1798048411";
+import { showMilkyWay } from "./milkyway.js?v=1798048411";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798048411";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798048411";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798048411";
+import {
+  EX,
+  GRID,
+  LOOP,
+  MAP,
+  clearMem,
+  initMap,
+  inside,
+  moveMap,
+  playLoop,
+  playRadar,
+  refreshMap,
+  setLoopOpt,
+  showExtra,
+  stopLoop,
+  toggleLayer,
+} from "./map.js?v=1798048411";
+import { renderNow } from "./now.js?v=1798048411";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798048411";
+import { renderTonight } from "./tonight.js?v=1798048411";
+import "./tap.js?v=1798048411"; // tap-for-details listener
 
 // ---------- loading ----------
 function status(text, err) {
@@ -302,6 +331,12 @@ function render() {
     { rootMargin: "200px" },
   ).observe($("other"));
   $("auroraBtn").addEventListener("click", () => showAurora(!S.aur));
+  $("mwBtn").addEventListener("click", () => showMilkyWay(!S.mw));
+  $("days").addEventListener("click", e => {
+    if (!e.target.closest("#daysMore")) return;
+    S.daysAll = !S.daysAll;
+    renderDaily();
+  });
   $("twPrev").addEventListener("click", () => {
     S.twOff = (S.twOff ?? 0) - 1;
     renderTonight();

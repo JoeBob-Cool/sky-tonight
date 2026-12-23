@@ -1,8 +1,8 @@
 // Hourly, daily and air quality panels.
-import { HOUR, dayOf, moonAt, sunAlt } from "./astro.js?v=1798047847";
-import { aqiCat, hazeOf, uvCat } from "./data.js?v=1798047847";
-import { $, CODES, F, S, arrow, clock, deg, esc, hourOnly, md, skyIcon, today, wkday, zone } from "./core.js?v=1798047847";
-import { miles } from "./now.js?v=1798047847";
+import { HOUR, dayOf, moonAt, sunAlt } from "./astro.js?v=1798048411";
+import { aqiCat, hazeOf, uvCat } from "./data.js?v=1798048411";
+import { $, CODES, F, S, arrow, clock, deg, esc, hourOnly, md, skyIcon, today, wkday, zone } from "./core.js?v=1798048411";
+import { miles } from "./now.js?v=1798048411";
 
 // ---------- hourly ----------
 export function renderHourly() {
@@ -42,30 +42,37 @@ export function renderDaily() {
     return;
   }
   const nwsDay = S.src === "nws" && S.nw?.days?.length ? S.nw.days : null;
-  $("days").innerHTML = w.days
-    .map((d, i) => {
-      const dn = dayOf(d.at, zone()),
-        m = moonAt(d.at + 22 * HOUR, zone());
-      let hi = d.hi,
-        lo = d.lo,
-        tx = CODES[d.code] ?? "",
-        code = d.code;
-      if (nwsDay) {
-        const hit = nwsDay.filter(x => dayOf(x.t, zone()) === dn),
-          dd = hit.find(x => x.day),
-          nn = hit.find(x => !x.day);
-        if (dd) {
-          hi = dd.T;
-          tx = dd.tx;
-          code = dd.code;
+  $("days").innerHTML =
+    w.days
+      .map((d, i) => {
+        const dn = dayOf(d.at, zone()),
+          m = moonAt(d.at + 22 * HOUR, zone());
+        let hi = d.hi,
+          lo = d.lo,
+          tx = CODES[d.code] ?? "",
+          code = d.code;
+        if (nwsDay) {
+          const hit = nwsDay.filter(x => dayOf(x.t, zone()) === dn),
+            dd = hit.find(x => x.day),
+            nn = hit.find(x => !x.day);
+          if (dd) {
+            hi = dd.T;
+            tx = dd.tx;
+            code = dd.code;
+          }
+          if (nn) lo = nn.T;
         }
-        if (nn) lo = nn.T;
-      }
-      return `<div class="dayrow"><div class="dn">${i === 0 ? "Today" : wkday(d.at)}<small>${md(d.at)}</small></div>${skyIcon(code, true, d.cloud)}
+        return `<div class="dayrow"><div class="dn">${i === 0 ? "Today" : wkday(d.at)}<small>${md(d.at)}</small></div>${skyIcon(code, true, d.cloud)}
       <div class="mid">${esc(tx)}<br>${d.cloud != null ? Math.round(d.cloud) + "% clouds · " : ""}${d.pop ? Math.round(d.pop) + "% precip · " : ""}moon ${Math.round(m.lit * 100)}%</div>
       <div class="tx"><span class="hi">${deg(hi)}</span> <span class="lo">${deg(lo)}</span></div></div>`;
-    })
-    .join("");
+      })
+      // First 7 days shown; the rest behind a small arrow (remembered while the app is open).
+      .filter((_, i) => S.daysAll || i < 7)
+      .join("") +
+    (w.days.length > 7
+      ? `<button class="morebtn" id="daysMore" aria-expanded="${!!S.daysAll}" aria-label="${S.daysAll ? "Show 7 days" : "Show all " + w.days.length + " days"}">${S.daysAll ? "▲" : "▼"}</button>`
+      : "");
+  $("dailyTitle").textContent = S.daysAll ? `Next ${w.days.length} days` : "Next 7 days";
 }
 
 // ---------- air ----------

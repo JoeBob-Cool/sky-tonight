@@ -6,13 +6,13 @@
     <title>Sky Tonight</title>
     <meta name="description" content="Weather, sun and moon times, twilight, radar, clouds and astrophotography events for any place." />
     <meta name="theme-color" content="#1B2633" />
-    <link rel="manifest" href="manifest.json?v=1798047847" />
+    <link rel="manifest" href="manifest.json?v=1798048411" />
     <link rel="icon" href="icons/icon-192.png" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-    <link rel="stylesheet" href="css/app.css?v=1798047847" />
+    <link rel="stylesheet" href="css/app.css?v=1798048411" />
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -108,6 +108,20 @@
                 />
                 <path d="M0 17.5h28" stroke="#E9D99A" stroke-width="1.6" /></svg
               ><span>Aurora</span>
+            </button
+            ><button class="chip" id="mwBtn" aria-pressed="false" aria-label="Show Milky Way core">
+              <svg class="mw" viewBox="0 0 28 20" aria-hidden="true">
+                <defs>
+                  <radialGradient id="mwg" cx="0.5" cy="0.5" r="0.5">
+                    <stop offset="0" stop-color="#FFF4C2" />
+                    <stop offset=".45" stop-color="#C9B8FF" stop-opacity=".8" />
+                    <stop offset="1" stop-color="#7F77DD" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+                <ellipse cx="14" cy="10" rx="14" ry="3.2" transform="rotate(-28 14 10)" fill="#7F77DD" opacity=".45" />
+                <ellipse cx="14" cy="10" rx="5" ry="4" transform="rotate(-28 14 10)" fill="url(#mwg)" />
+                <circle cx="5" cy="4" r=".8" fill="#E9D99A" /><circle cx="23" cy="15" r=".7" fill="#E9D99A" /><circle cx="22" cy="4" r=".6" fill="#C3CDD8" /><circle cx="7" cy="16" r=".6" fill="#C3CDD8" />
+              </svg>
             </button>
           </div>
         </div>
@@ -122,6 +136,7 @@
           <div class="twrows" id="twRows"></div>
         </div>
         <div id="auroraView" hidden><p class="note">Loading NOAA space weather…</p></div>
+        <div id="mwView" hidden></div>
       </section>
 
       <section id="hourly" class="card">
@@ -131,7 +146,7 @@
       </section>
 
       <section id="daily" class="card">
-        <h2>Next 16 days</h2>
+        <h2 id="dailyTitle">Next 7 days</h2>
         <div id="days"></div>
       </section>
 
@@ -243,6 +258,6 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="js/vendor/astronomy.min.js"></script>
-    <script type="module" src="js/app.js?v=1798047847"></script>
+    <script type="module" src="js/app.js?v=1798048411"></script>
   </body>
 </html>

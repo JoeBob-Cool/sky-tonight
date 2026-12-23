@@ -1,8 +1,8 @@
 // Aurora view (NOAA SWPC).
-import { HOUR, dayOf } from "./astro.js?v=1798047847";
-import { loadAurora, ovAt } from "./data.js?v=1798047847";
-import { $, S, clock, esc, today, wkday, zone } from "./core.js?v=1798047847";
-import { renderTonight } from "./tonight.js?v=1798047847";
+import { HOUR, dayOf } from "./astro.js?v=1798048411";
+import { loadAurora, ovAt } from "./data.js?v=1798048411";
+import { $, S, clock, esc, today, wkday, zone } from "./core.js?v=1798048411";
+import { renderTonight } from "./tonight.js?v=1798048411";
 
 // ---------- aurora (NOAA SWPC) ----------
 export const AUR = { data: null, at: 0, map: null, overlay: null };
@@ -28,6 +28,13 @@ export const kpNeeded = lat => {
 };
 export async function showAurora(on) {
   S.aur = on;
+  if (on && S.mw) {
+    // Only one special view at a time.
+    S.mw = false;
+    $("mwView").hidden = true;
+    $("mwBtn").classList.remove("on");
+    $("mwBtn").setAttribute("aria-pressed", "false");
+  }
   $("auroraView").hidden = !on;
   $("skyView").hidden = on;
   $("auroraBtn").classList.toggle("on", on);
