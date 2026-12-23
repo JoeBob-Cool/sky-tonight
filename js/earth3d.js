@@ -5,7 +5,7 @@ let LAND = null;
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798058432")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798058698")).json()).rings;
   } catch {
     LAND = [];
   }

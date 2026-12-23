@@ -1,12 +1,12 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798058432";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798058432";
-import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798058432";
-import { pct, skylineSvg } from "./events.js?v=1798058432";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798058432";
-import { loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798058432";
-import { cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798058432";
+import { HOUR } from "./astro.js?v=1798058698";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798058698";
+import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798058698";
+import { pct, skylineSvg } from "./events.js?v=1798058698";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798058698";
+import { loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798058698";
+import { cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798058698";
 
 const TYPE = {
   G: "Galaxy",
@@ -65,7 +65,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798058432");
+    const r = await fetch("data/messier.json?v=1798058698");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -218,8 +218,9 @@ export async function renderDeep() {
       (top.length
         ? top.map(rowHtml).join("")
         : '<p class="note">Nothing is likely to be visible to the naked eye tonight (clouds, moonlight or a bright sky).</p>') +
-      `<h3 class="sub">All Messier objects</h3>` +
-      N.objs.map(rowHtml).join("");
+      `<h3 class="sub">All Messier objects <small>scroll for more</small></h3><div class="dsscroll">` +
+      N.objs.map(rowHtml).join("") +
+      "</div>";
   }
   box.innerHTML = `${head}<div id="dsList">${body}</div>
     <p class="evfoot">Chance to see = naked eye, from a dark-adapted spot at this place: the object's brightness and size against the sky's darkness (light pollution, moon, twilight, haze), then clouds. Counted once the sun is 12° down and the object is 3° above your skyline. It's an estimate fitted to the Bortle scale's naked-eye notes; binoculars show far more. Catalog: OpenNGC (CC BY-SA 4.0).</p>`;
@@ -257,7 +258,55 @@ function bodyPath(N, R) {
   return out;
 }
 let VIEW = null,
-  GLOBE = null;
+  GLOBE = null,
+  STARS = null;
+// Background stars (Yale Bright Star Catalogue, about 9,100 stars to magnitude 6.5), as J2000 unit vectors.
+async function loadStars() {
+  if (STARS) return STARS;
+  try {
+    const d = await (await fetch("data/stars.json?v=1798058698")).json(),
+      A = window.Astronomy,
+      t = A.MakeTime(new Date());
+    STARS = d.stars.map(([ra, dec, m, k], i) => ({
+      v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t),
+      m,
+      k: k * 100,
+      name: d.names[i],
+    }));
+  } catch {
+    STARS = [];
+  }
+  return STARS;
+}
+// Stars you could actually see at time t: one rotation (J2000 → local horizon) for all of them, normal refraction,
+// then only those brighter than the faintest star visible tonight at that hour, after haze dimming near the horizon.
+let starCache = null;
+function starsAt(N, t) {
+  if (!STARS?.length) return [];
+  const key = t + "|" + S.place.lat + "," + S.place.lon + "|" + S.dsKey;
+  if (starCache?.key === key) return starCache.list;
+  const A = window.Astronomy,
+    tm = A.MakeTime(new Date(t)),
+    R = A.Rotation_EQJ_HOR(tm, observer(S.place));
+  const st = N.steps.reduce((a, b) => (Math.abs(b.ms - t) < Math.abs(a.ms - t) ? b : a), N.steps[0]);
+  const lm = st ? st.lm : 6,
+    k = st ? st.k : 0.2,
+    out = [];
+  for (const s0 of STARS) {
+    if (s0.m > lm + 0.2) continue;
+    const h = A.RotateVector(R, s0.v);
+    let alt = (Math.asin(h.z) * 180) / Math.PI;
+    if (alt < -1) continue;
+    alt += A.Refraction("normal", alt);
+    const az = ((Math.atan2(-h.y, h.x) * 180) / Math.PI + 360) % 360,
+      X = 1 / Math.sin((Math.max(alt, 1) + 244 / (165 + 47 * Math.pow(Math.max(alt, 1), 1.1))) * (Math.PI / 180)); // airmass (Pickering)
+    const mm = s0.m + k * (X - 1);
+    if (mm > lm) continue;
+    out.push({ az, alt, m: mm, k: s0.k, name: s0.name });
+  }
+  starCache = { key, list: out, lm };
+  return out;
+}
 // Earth tab: globe with day and night, your spot, and the ISS at the chosen time with its ground track.
 function earthHtml(N, inNight) {
   const t = S.ds3dT,
@@ -343,16 +392,17 @@ function render3dView(N) {
       tab === "earth"
         ? earthHtml(N, inNight)
         : `<div class="cvwrap"><canvas id="cv3d" aria-label="3D sky view: drag to look around, pinch to zoom, tap an object to select it"></canvas>
-      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button></div></div>
+      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
     ${card}
     <div class="chips3">${chips || '<span class="note">Nothing chosen yet. Add objects below or with “+ 3D” in the list.</span>'}</div>
     <input id="s3d" type="search" placeholder="Add an object: M13, comet, Moon…" value="${esc(S.ds3dQ ?? "")}" autocomplete="off" aria-label="Add an object" />
     <div id="s3dres">${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b></span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>
-    <p class="evfoot">Drag to look around, pinch or use + and − to zoom, slide the time, tap an object to select it. Your real skyline is in green. Positions are computed for this place; the ISS shows only during its passes.</p>`
+    <p class="evfoot">Drag to look around, pinch or use + and − to zoom, slide the time, tap an object to select it. Your real skyline is in green. Stars (★ to hide) are the ones you could actually see at that time from here: fainter ones are left out for light pollution, moonlight, twilight and haze. Positions are computed for this place; the ISS shows only during its passes. Stars: Yale Bright Star Catalogue.</p>`
     }</div>`;
   if (tab === "earth") return startGlobe(N);
   if (tab !== "sky") return;
+  if (!STARS && store.get("ds3dStars", true)) loadStars().then(() => VIEW?.draw());
   const cv = $("cv3d"),
     obs = observer(S.place),
     A = window.Astronomy;
@@ -371,7 +421,8 @@ function render3dView(N) {
         path: R.key === S.ds3dHi ? (R.path ?? bodyPath(N, R)) : null,
       }));
     const band = sel3d().has("mw") ? galacticPlane().map(g => starAltAz(g.ra, g.dec, t, obs)) : null;
-    return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt, band };
+    const stars = store.get("ds3dStars", true) ? starsAt(N, t) : null;
+    return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt, band, stars, starLm: starCache?.lm };
   };
   const keep = VIEW ? { az: VIEW.az, alt: VIEW.alt, fov: VIEW.fov } : {};
   VIEW = makeView(cv, { ...keep, state, onPick: k => ((S.ds3dHi = k), renderDeep()) });
@@ -422,6 +473,7 @@ document.addEventListener("click", e => {
     return;
   if (g("[data-tab3]", b => ((S.ds3dTab = b.dataset.tab3), renderDeep()))) return;
   if (g("[data-zoom3]", b => (S.ds3dTab === "earth" ? GLOBE?.zoomBy(+b.dataset.zoom3) : VIEW?.zoom(+b.dataset.zoom3)))) return;
+  if (g("[data-stars3]", () => (store.set("ds3dStars", !store.get("ds3dStars", true)), renderDeep()))) return;
   g("[data-now3]", () => ((S.ds3dT = Date.now()), renderDeep()));
 });
 window.addEventListener("resize", () => (S.ds3dTab === "earth" ? GLOBE?.resize() : VIEW?.resize()));

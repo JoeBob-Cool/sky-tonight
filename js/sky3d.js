@@ -119,6 +119,32 @@ export function makeView(canvas, opts) {
         9,
       );
     }
+    // Stars: size by brightness, tint by temperature.
+    if (S.stars?.length) {
+      const zoomK = Math.min(1.6, Math.max(0.8, 100 / V.fov));
+      for (const st of S.stars) {
+        const p = proj(B, st.az, st.alt);
+        if (!p || p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) continue;
+        const r = Math.max(0.55, (2.9 - 0.42 * st.m) * zoomK),
+          a = Math.min(1, Math.max(0.35, 1.1 - st.m * 0.12));
+        ctx.fillStyle =
+          st.k > 9000
+            ? `rgba(200,215,255,${a})`
+            : st.k > 6500
+              ? `rgba(240,244,255,${a})`
+              : st.k > 5000
+                ? `rgba(255,244,220,${a})`
+                : `rgba(255,214,170,${a})`;
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], r, 0, 2 * Math.PI);
+        ctx.fill();
+        if (st.name && st.m < 1.6 && V.fov < 110) {
+          ctx.font = "11px system-ui, sans-serif";
+          ctx.fillStyle = "rgba(180,195,220,.7)";
+          ctx.fillText(st.name, p[0] + 5, p[1] + 12);
+        }
+      }
+    }
     // Ground: the real skyline, filled down below the horizon.
     const hz = S.hz;
     ctx.fillStyle = ctx.strokeStyle = "#2c4a34";
@@ -210,7 +236,7 @@ export function makeView(canvas, opts) {
     ctx.font = "12px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillStyle = "rgba(233,217,154,.95)";
-    ctx.fillText(`${ph.name} · sun ${Math.round(S.sunAlt)}°`, 10, H - 10);
+    ctx.fillText(`${ph.name} · sun ${Math.round(S.sunAlt)}°${S.stars ? ` · stars to mag ${(S.starLm ?? 0).toFixed(1)}` : ""}`, 10, H - 10);
   }
   // Drag to look around, pinch or wheel to zoom, tap an object to highlight it.
   const pts = new Map();

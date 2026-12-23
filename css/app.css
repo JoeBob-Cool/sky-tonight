@@ -2288,3 +2288,17 @@ html.deep main {
   border-radius: 12px;
   background: #05080f;
 }
+.zoom3 .startog {
+  font-size: 15px;
+  color: var(--dim);
+}
+.zoom3 .startog[aria-pressed="true"] {
+  color: var(--accent);
+}
+.dsscroll {
+  max-height: 640px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+  border-radius: 10px;
+}
