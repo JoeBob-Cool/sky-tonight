@@ -1,13 +1,13 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798065199";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798065199";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798065199";
-import { pct, skylineSvg } from "./events.js?v=1798065199";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798065199";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798065199";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798065199";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798065199";
+import { HOUR } from "./astro.js?v=1798065390";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798065390";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798065390";
+import { pct, skylineSvg } from "./events.js?v=1798065390";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798065390";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798065390";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798065390";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798065390";
 
 const TYPE = {
   G: "Galaxy",
@@ -66,7 +66,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798065199");
+    const r = await fetch("data/messier.json?v=1798065390");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -260,6 +260,26 @@ export async function renderDeep() {
   if (sc) sc.scrollTop = keepScroll;
 }
 // ---------- 3D sky ----------
+// The selected object's card (position at the slider time); updated live while sliding, without a re-render.
+function cardHtml(hi) {
+  if (!hi) return "";
+  const p = posOf(hi, S.ds3dT);
+  const where =
+    p && p.alt > 0
+      ? `${Math.round(p.alt)}° high, ${Math.round(p.az)}° ${compassOf(p.az)} at ${clock(S.ds3dT)}`
+      : `below the horizon at ${clock(S.ds3dT)}`;
+  const right =
+    hi.kind === "deep"
+      ? hi.best
+        ? pct(hi.chance)
+        : "--"
+      : hi.kind === "comet"
+        ? `mag ${hi.mag.toFixed(1)}`
+        : hi.kind === "planet"
+          ? `mag ${window.Astronomy.Illumination(hi.body, window.Astronomy.MakeTime(new Date(S.ds3dT))).mag.toFixed(1)}`
+          : "";
+  return `<div class="card3"><div><b>${esc(longOf(hi))}</b><small>${where}${hi.best ? ` · best ${clock(hi.best.ms)}` : ""}</small></div><span class="dsodds">${right}</span></div>`;
+}
 // Short label for the sky view, and a position function for any item.
 const shortOf = R =>
   R.kind === "radiant"
@@ -314,7 +334,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798065199")).json(),
+    const d = await (await fetch("data/stars.json?v=1798065390")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -358,13 +378,17 @@ function starsAt(N, t) {
   return out;
 }
 // Earth tab: globe with day and night, your spot, and the ISS at the chosen time with its ground track.
-function earthHtml(N, inNight, picker) {
+function earthCard(N) {
   const t = S.ds3dT,
-    tr = issTrack(t, t, 60e3)[0];
-  const next = N.iss.find(R => R.end >= Date.now());
-  const card = tr
+    tr = issTrack(t, t, 60e3)[0],
+    next = N.iss.find(R => R.end >= Date.now());
+  return tr
     ? `<div class="card3"><div><b>ISS at ${clock(t)}</b><small>over ${Math.abs(tr.lat).toFixed(0)}°${tr.lat >= 0 ? "N" : "S"} ${Math.abs(tr.lon).toFixed(0)}°${tr.lon >= 0 ? "E" : "W"}, ${Math.round(tr.km)} km up${next ? ` · next visible pass ${dayClock(next.start)}` : ""}</small></div></div>`
     : `<p class="note">ISS orbit data hasn't downloaded yet.</p>`;
+}
+function earthHtml(N, inNight, picker) {
+  const t = S.ds3dT,
+    card = `<div id="card3e">${earthCard(N)}</div>`;
   return `<div class="cvwrap"><canvas id="cv3e" aria-label="3D Earth: drag to spin, pinch to zoom"></canvas>
       <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${t}" aria-label="Time" /><span id="t3dl">${clock(t)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
@@ -525,25 +549,7 @@ function render3dView(N) {
         .slice(0, 8)
     : [];
   const hi = N.byKey.get(S.ds3dHi);
-  let card = "";
-  if (hi) {
-    const p = posOf(hi, S.ds3dT);
-    const where =
-      p && p.alt > 0
-        ? `${Math.round(p.alt)}° high, ${Math.round(p.az)}° ${compassOf(p.az)} at ${clock(S.ds3dT)}`
-        : `below the horizon at ${clock(S.ds3dT)}`;
-    const right =
-      hi.kind === "deep"
-        ? hi.best
-          ? pct(hi.chance)
-          : "--"
-        : hi.kind === "comet"
-          ? `mag ${hi.mag.toFixed(1)}`
-          : hi.kind === "planet"
-            ? `mag ${window.Astronomy.Illumination(hi.body, window.Astronomy.MakeTime(new Date(S.ds3dT))).mag.toFixed(1)}`
-            : "";
-    card = `<div class="card3"><div><b>${esc(longOf(hi))}</b><small>${where}${hi.best ? ` · best ${clock(hi.best.ms)}` : ""}</small></div><span class="dsodds">${right}</span></div>`;
-  }
+  const card = `<div id="card3w">${cardHtml(hi)}</div>`;
   // Shared by both tabs: chosen objects (tap to select, × to remove) and a search box to add more.
   const picker = `<div class="chips3">${chips || '<span class="note">Nothing chosen yet. Add objects below or with “+ 3D” in the list.</span>'}</div>
     <input id="s3d" type="search" placeholder="Add: planet, M13, comet, meteor shower, Moon…" value="${esc(S.ds3dQ ?? "")}" autocomplete="off" aria-label="Add an object" />
@@ -606,6 +612,14 @@ function render3dView(N) {
     return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt, band, stars, starLm: starCache?.lm, detail, peaks, peakStatus };
   };
   const keep = VIEW ? { az: VIEW.az, alt: VIEW.alt, fov: VIEW.fov } : {};
+  window.SKYDEBUG3 = {
+    get VIEW() {
+      return VIEW;
+    },
+    get GLOBE() {
+      return GLOBE;
+    },
+  };
   VIEW = makeView(cv, { ...keep, state, onZoom: zoomUi, onPick: k => ((S.ds3dHi = k), renderDeep()) });
   if ((S.ds3dJump || keep.az == null) && hi) {
     S.ds3dJump = false;
@@ -620,6 +634,10 @@ document.addEventListener("input", e => {
     $("t3dl").textContent = clock(S.ds3dT);
     VIEW?.draw();
     if (S.ds3dTab === "earth") GLOBE?.draw();
+    const cw = $("card3w"),
+      ce = $("card3e");
+    if (cw) cw.innerHTML = cardHtml(S.dsNight?.byKey.get(S.ds3dHi));
+    if (ce && S.dsNight) ce.innerHTML = earthCard(S.dsNight);
   }
   if (e.target.id === "s3d") {
     S.ds3dQ = e.target.value;
@@ -634,7 +652,7 @@ document.addEventListener("input", e => {
   }
 });
 document.addEventListener("change", e => {
-  if (e.target.id === "t3d") renderDeep(); // refresh the card after sliding
+  // (The card already follows the slider live; no full redraw on release, so the page doesn't jump.)
 });
 document.addEventListener("click", e => {
   const g = (sel, fn) => {
