@@ -1,8 +1,8 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798009565";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798009565";
-import { drawMoon } from "./moon3d.js?v=1798009565";
-import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798009565";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798009682";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798009682";
+import { drawMoon } from "./moon3d.js?v=1798009682";
+import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798009682";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -79,6 +79,36 @@ const awayFromHome = () => { const p = S.place, dLat = (p.lat - HOME.lat) * 111,
 function clearTxt(R) {
   if (R.clear == null) return "No cloud data yet";
   return R.src === "forecast" ? `${pct(R.clear)} clear (forecast)` : `${pct(R.clear)} clear on a typical year (10-year history)`;
+}
+// The event's key time span, from the computed result (not the sheet's date).
+function keyMoment(R) {
+  if (!R) return null;
+  if (R.kind === "meteor" && R.night) return { start: R.win?.start ?? R.night.start, end: R.win?.end ?? R.night.end, what: "Good window" };
+  if ((R.kind === "lunar" || R.kind === "solar") && R.contacts?.length) { const seen = R.contacts.filter(c => c.alt > 0), c = seen.length ? seen : R.contacts; return { start: c[0].ms, end: c[c.length - 1].ms, what: "Eclipse" }; }
+  if (R.kind === "moon" && R.pick) return { start: R.pick.ms - 30 * 60e3, end: R.pick.ms + 30 * 60e3, what: R.pick.what };
+  if (R.kind === "season" && R.sun?.length) { const b = R.sun.filter(x => x.c != null).sort((a, b) => b.c - a.c)[0] ?? R.sun[0]; return { start: b.ms - 30 * 60e3, end: b.ms + 30 * 60e3, what: b.what }; }
+  return null;
+}
+const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); return d >= 2 ? d + " days" : d === 1 ? "1 day " + h + " h" : h ? h + " h " + (m % 60) + " m" : (m % 60) + " m"; };
+function countdown(m) {
+  if (!m) return "";
+  const now = Date.now();
+  if (now < m.start) return `${m.what} starts in <b>${dur(m.start - now)}</b> (${dtShort(m.start)})`;
+  if (now <= m.end) return `<b>Happening now</b> · ${m.what.toLowerCase()} ends in ${dur(m.end - now)}`;
+  return `${m.what} ended ${now - m.end < 2 * DAY ? dur(now - m.end) + " ago" : md2y(m.end)}`;
+}
+// Weather over the key time span, from the 16-day hourly forecast used by the ratings.
+function liveWx(m) {
+  const w = S.rateEnv?.wx; if (!m) return null;
+  const a = m.start - HOUR, b = m.end + HOUR;
+  if (!w || !w.t.length) return null;
+  const last = w.t[w.t.length - 1];
+  if (a > last) return `Forecast reaches this on ${md(a - 16 * DAY)} (16 days ahead).`;
+  const ix = w.t.map((t, i) => (t >= a && t <= b ? i : -1)).filter(i => i >= 0);
+  if (!ix.length) return m.end < Date.now() ? null : "No forecast for this time.";
+  const avg = k => Math.round(ix.reduce((s, i) => s + (w[k][i] ?? 0), 0) / ix.length), mx = k => Math.max(...ix.map(i => w[k][i] ?? 0)), mn = k => Math.min(...ix.map(i => w[k][i] ?? 1e9));
+  const spread = Math.min(...ix.map(i => w.temp[i] - w.td[i]));
+  return `Clouds <b>${avg("ccl")}% low · ${avg("ccm")}% mid · ${avg("cch")}% high</b> · ${deg(mn("temp")) === deg(mx("temp")) ? deg(mn("temp")) : deg(mn("temp")) + " to " + deg(mx("temp"))} · dew-point gap ${F() ? Math.round(spread * 1.8) : spread.toFixed(1)}° · gusts to ${spd(mx("gust") * 3.6)} · visibility ${Math.round(mn("vis") / 1000)} km`;
 }
 // Bookmark-style tags along the bottom of an event row: the event's current flags.
 const tagsHtml = R => (R?.flags?.length ? `<div class="tags">${R.flags.map(f => `<span class="tag tg-${f.k}">${esc(f.t)}</span>`).join("")}</div>` : "");
@@ -319,8 +349,8 @@ function nightWx(e) {
   const hrs = S.w.hr.filter(h => h.t >= start + 20 * HOUR && h.t < start + 29 * HOUR), cl = hrs.length ? Math.round(hrs.reduce((s, h) => s + h.cl, 0) / hrs.length) : null;
   return `<b>${deg(d.hi)} / ${deg(d.lo)}</b> · ${esc(CODES[d.code] ?? "")} · ${d.cloud != null ? Math.round(d.cloud) + "% clouds (day avg)" : ""}${cl != null ? " · " + cl + "% clouds 8 PM–5 AM" : ""}${d.pop ? " · " + Math.round(d.pop) + "% precip" : ""} · wind to ${spd(d.w)} ${dirName(d.dir)}`;
 }
-function evSky(e) {
-  const X = sky(e.d), a = X.a, dl = a.sun.up != null && a.sun.down != null ? span(a.sun.down - a.sun.up) : "--";
+function evSky(e, day = e.d) {
+  const X = sky(day), a = X.a, dl = a.sun.up != null && a.sun.down != null ? span(a.sun.down - a.sun.up) : "--";
   const facts = [["Sunrise", clock(a.sun.up)], ["Sunset", clock(a.sun.down)], ["Solar noon", clock(a.noon)], ["Daylight", dl], ["Moonrise", clock(X.m.rise)], ["Moonset", clock(X.m.set)]];
   return `<h3 class="sub">Sun and moon on ${md(X.start + 12 * HOUR)}</h3><div class="facts mini">${facts.map(([k, v]) => `<div class="fact"><span>${k}</span><b>${v}</b></div>`).join("")}</div>
     <div class="dark">${darkHtml(e.d)}</div>${twHtml(X, false)}`;
@@ -341,10 +371,10 @@ function renderEvents() {
     const rows = [["Type", esc(e.type)], ["Peak", isNaN(pk) ? esc(e.x.peak) : dtShort(pk)], ["Active window", esc(e.x.win)],
       ["Notes", e.x.notes ? esc(e.x.notes) + (awayFromHome() ? ' <span class="flag">written for East TN</span>' : "") : ""]]
       .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
-    const wx = nightWx(e), n = e.d - t;
+    const M = keyMoment(R), wx = R ? liveWx(M) : nightWx(e), n = e.d - t, skyDay = R?.night ? dayOf(R.night.start, zone()) : M ? dayOf(M.start, zone()) : e.d;
     return `<div class="ev${e.d < t ? " past" : ""}${open ? " open" : ""}" id="ev-${e.d}"><button aria-expanded="${open}" data-key="${esc(key)}"><span class="date"><b>${new Date(e.d * DAY).getUTCMonth() + 1}/${new Date(e.d * DAY).getUTCDate()}</b><small>${new Date(e.d * DAY).getUTCFullYear()}</small></span>
       <span class="nm">${esc(e.n)}<small>${esc(sayDay(e.d))}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(R ? R.score : null)}</button>${tagsHtml(R)}
-      <div class="evd"><dl>${rows}</dl>${open ? rateHtml(e, R) : ""}${wx ? `<div class="wx">Weather for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}${open ? evSky(e) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
+      <div class="evd">${M ? `<p class="cd">${countdown(M)}</p>` : ""}<dl>${rows}</dl>${open ? rateHtml(e, R) : ""}${wx ? `<div class="wx">${R ? (M?.what ?? "Weather") + " weather" : "Weather"} for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}${open ? evSky(e, skyDay) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
 }
 
 // ---------- map ----------
@@ -1075,7 +1105,7 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.lastLoad && Date.now() - S.lastLoad > 15 * 60000) { S.lastLoad = Date.now(); loadAll(); } });
   setInterval(() => { if (!document.hidden) { S.lastLoad = Date.now(); loadAll(); } }, 30 * 60000);
   setInterval(() => { if (!document.hidden && MAP.map) refreshMap(); }, 10 * 60000);
-  setInterval(() => { if (!document.hidden && !S.loading) renderNow(), renderTonight(); }, 60000);
+  setInterval(() => { if (!document.hidden && !S.loading) { renderNow(); renderTonight(); if (S.open.size) renderEvents(); } }, 60000);
   S.lastLoad = Date.now();
   try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k?.startsWith("sky.fc:")) localStorage.removeItem(k); } } catch {}
   window.SKYDEBUG = { S, MAP, AUR };
