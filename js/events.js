@@ -1,6 +1,6 @@
 // Astro events list and the location-based ratings shown with each event (math in rating.js).
-import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798051588";
-import { HOME, lpAt } from "./data.js?v=1798051588";
+import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798053172";
+import { HOME, lpAt } from "./data.js?v=1798053172";
 import {
   $,
   CODES,
@@ -19,11 +19,11 @@ import {
   spd,
   today,
   zone,
-} from "./core.js?v=1798051588";
-import { drawMoonCopy } from "./moon3d.js?v=1798051588";
-import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798051588";
-import { horizonAt } from "./terrain.js?v=1798051588";
-import { darkHtml, sky, twHtml } from "./tonight.js?v=1798051588";
+} from "./core.js?v=1798053172";
+import { drawMoonCopy } from "./moon3d.js?v=1798053172";
+import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798053172";
+import { horizonAt } from "./terrain.js?v=1798053172";
+import { darkHtml, sky, twHtml } from "./tonight.js?v=1798053172";
 
 // ---------- location-based ratings (js/rating.js) ----------
 export const evKey = e => e.d + e.n;
@@ -284,6 +284,26 @@ function liveNow(R) {
   if (now < path[0].ms || now > path[path.length - 1].ms) return null;
   return posAt(R, now);
 }
+// Small arrowheads along the path, about every 2 hours, pointing the way the object moves. xy maps a path point to
+// screen coordinates (null when it isn't drawn); size is the arrow length in viewBox units.
+function dirArrows(path, xy, size) {
+  if (path.length < 3) return "";
+  const step = Math.max(1, Math.round((2 * HOUR) / Math.max(60e3, path[1].ms - path[0].ms)));
+  let out = "";
+  for (let i = Math.floor(step / 2); i < path.length - 1; i += step) {
+    const a = xy(path[i]),
+      b = xy(path[i + 1]);
+    if (!a || !b) continue;
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      len = Math.hypot(dx, dy);
+    if (len < 0.2 || len > 40) continue;
+    const ang = (Math.atan2(dy, dx) * 180) / Math.PI,
+      h = size / 2;
+    out += `<path class="dir" d="M${h},0 L${-h},${(h * 0.85).toFixed(2)} L${-h},${(-h * 0.85).toFixed(2)} Z" transform="translate(${a[0].toFixed(1)},${a[1].toFixed(1)}) rotate(${ang.toFixed(1)})"/>`;
+  }
+  return out;
+}
 function stripSvg(R, hz) {
   const W = 360,
     H = STRIP_H,
@@ -320,7 +340,7 @@ function stripSvg(R, hz) {
   const nw = liveNow(R);
   const nowDot = `<circle class="now" r="4.5" cx="${nw ? nw.az.toFixed(1) : 0}" cy="${nw ? y(nw.alt).toFixed(1) : 0}"${nw && nw.alt > -1 ? "" : ' style="display:none"'}/>`;
   return `<svg viewBox="0 0 ${W} ${H}" data-sk="strip" data-top="${top}" role="img" aria-label="Terrain skyline strip with the ${esc(R.pathName || "object")} path">${grid}
-    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="hz0"/><path d="${land}" class="land"/>${d ? `<path d="${d}" class="obj"/>` : ""}${key ? `<circle cx="${key.az.toFixed(1)}" cy="${y(key.alt).toFixed(1)}" r="4" class="key"/>` : ""}${R.peakPt && R.peakPt.alt > -1 ? `<circle cx="${R.peakPt.az.toFixed(1)}" cy="${y(R.peakPt.alt).toFixed(1)}" r="6.5" class="peak"/>` : ""}${nowDot}${ticks}</svg>`;
+    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="hz0"/><path d="${land}" class="land"/>${d ? `<path d="${d}" class="obj"/>` + dirArrows(path, q => (q.alt < -1 ? null : [q.az, y(q.alt)]), 7) : ""}${key ? `<circle cx="${key.az.toFixed(1)}" cy="${y(key.alt).toFixed(1)}" r="4" class="key"/>` : ""}${R.peakPt && R.peakPt.alt > -1 ? `<circle cx="${R.peakPt.az.toFixed(1)}" cy="${y(R.peakPt.alt).toFixed(1)}" r="6.5" class="peak"/>` : ""}${nowDot}${ticks}</svg>`;
 }
 function roundSvg(R, hz) {
   const C = RC,
@@ -359,7 +379,7 @@ function roundSvg(R, hz) {
   return `<svg viewBox="0 0 220 222" class="round" data-sk="round" role="img" aria-label="Round sky compass: center is straight overhead, edge is the horizon; ${esc(R.pathName || "object")} path in gold">
     <circle cx="${C}" cy="${C}" r="${RAD0}" class="disc"/>${rings}<path d="${land}" class="land nostroke" fill-rule="evenodd"/><path d="M${contour} Z" class="ridge"/><text x="2" y="218" class="wip">WIP</text>
     <line x1="${C}" y1="${C - RAD0}" x2="${C}" y2="${C + RAD0}" class="grid"/><line x1="${C - RAD0}" y1="${C}" x2="${C + RAD0}" y2="${C}" class="grid"/>
-    ${d ? `<path d="${d}" class="obj"/>` : ""}${key && key.alt >= 0 ? `<circle cx="${pt(key.az, key.alt)[0].toFixed(1)}" cy="${pt(key.az, key.alt)[1].toFixed(1)}" r="4.5" class="key"/>` : ""}${R.peakPt && R.peakPt.alt >= 0 ? `<circle cx="${pt(R.peakPt.az, R.peakPt.alt)[0].toFixed(1)}" cy="${pt(R.peakPt.az, R.peakPt.alt)[1].toFixed(1)}" r="7.5" class="peak"/>` : ""}${nowDot}${lab}</svg>`;
+    ${d ? `<path d="${d}" class="obj"/>` + dirArrows(path, q => (q.alt < 0 ? null : pt(q.az, q.alt)), 6) : ""}${key && key.alt >= 0 ? `<circle cx="${pt(key.az, key.alt)[0].toFixed(1)}" cy="${pt(key.az, key.alt)[1].toFixed(1)}" r="4.5" class="key"/>` : ""}${R.peakPt && R.peakPt.alt >= 0 ? `<circle cx="${pt(R.peakPt.az, R.peakPt.alt)[0].toFixed(1)}" cy="${pt(R.peakPt.az, R.peakPt.alt)[1].toFixed(1)}" r="7.5" class="peak"/>` : ""}${nowDot}${lab}</svg>`;
 }
 function liveTxt(R) {
   const nw = liveNow(R);
@@ -373,7 +393,7 @@ export function skylineSvg(R, hz) {
   const how = view === "round" ? "Center is straight overhead (90°), the edge is the horizon (0°); north up, east right. " : "";
   return `<figure class="skyline" data-evkey="${esc(R._key || "")}"><div class="skytog" role="group" aria-label="Skyline view">${btn("strip", "Strip")}${btn("round", "Round <small>WIP</small>")}</div>
     ${view === "round" ? roundSvg(R, hz) : stripSvg(R, hz)}
-    <figcaption>${how}${esc(R.pathName || "Path")}'s whole path in gold${R.kind === "meteor" || R.kind === "core" ? ", dashed gold ring at the best time" : ""}${R.peakPt ? (R.peakPt.alt >= 0 ? `, coral ring at the ${R.kind === "core" ? "highest point" : "peak"} (${clock(R.peakPt.ms)})` : ` · peak at ${clock(R.peakPt.ms)} is below the horizon`) : ""}; solid dot = where it is now (updates each minute while the event is under way). <span class="nowtxt">${liveTxt(R)}</span> Land in green. Highest land ${hz.alt[hi].toFixed(1)}° at ${hi}° ${compassOf(hi)}, ${hz.dist[hi]} km away. From elevation data; trees and buildings aren't included.</figcaption></figure>`;
+    <figcaption>${how}${esc(R.pathName || "Path")}'s whole path in gold (arrows show which way it moves)${R.kind === "meteor" || R.kind === "core" ? ", dashed gold ring at the best time" : ""}${R.peakPt ? (R.peakPt.alt >= 0 ? `, coral ring at the ${R.kind === "core" ? "highest point" : "peak"} (${clock(R.peakPt.ms)})` : ` · peak at ${clock(R.peakPt.ms)} is below the horizon`) : ""}; solid dot = where it is now (updates each minute while the event is under way). <span class="nowtxt">${liveTxt(R)}</span> Land in green. Highest land ${hz.alt[hi].toFixed(1)}° at ${hi}° ${compassOf(hi)}, ${hz.dist[hi]} km away. From elevation data; trees and buildings aren't included.</figcaption></figure>`;
 }
 // Each minute, move the live dot on any open skyline (no redraw, so nothing flickers).
 setInterval(() => {
