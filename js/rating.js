@@ -228,17 +228,79 @@ function rateSeason(e, p, env) {
   return { kind: "season", sky: null, score, score2: conditionScore(score, cond), clear: pick?.c ?? null, src: pick?.src ?? "none", flags: flagsFrom(cond), sun: cs, peak };
 }
 
+// ---------- rarity: last and next time it happens (not counted in the score) ----------
+const my = ms => { const d = new Date(ms); return (d.getUTCMonth() + 1) + "/" + d.getUTCFullYear(); };
+function lunarSeenHere(ecl, obs) {
+  const A = AE(), pk = ecl.peak.date.getTime(), half = (ecl.sd_total || ecl.sd_partial || ecl.sd_penum) * 60e3;
+  for (let ms = pk - half; ms <= pk + half; ms += 10 * 60e3) if (altAz("Moon", ms, obs).alt > 0 && altAz("Sun", ms, obs).alt < -6) return true;
+  return false;
+}
+function lunarRarity(peak, kind, obs) {
+  const A = AE(); let last = null, next = null;
+  let ecl = A.SearchLunarEclipse(A.MakeTime(new Date(peak - 25 * 365.25 * DAY)));
+  for (let i = 0; i < 200; i++) {
+    const t = ecl.peak.date.getTime();
+    if (t > peak + 20 * 365.25 * DAY) break;
+    if (ecl.kind === kind && Math.abs(t - peak) > 2 * DAY && lunarSeenHere(ecl, obs)) { if (t < peak) last = t; else { next = t; break; } }
+    ecl = A.NextLunarEclipse(ecl.peak);
+  }
+  return { last, next, what: kind + " lunar eclipse" };
+}
+function solarRarity(peak, obs) {
+  const A = AE(); let last = null, next = null;
+  let ecl = A.SearchLocalSolarEclipse(A.MakeTime(new Date(peak - 40 * 365.25 * DAY)), obs);
+  for (let i = 0; i < 100; i++) {
+    const t = ecl.peak.time.date.getTime();
+    if (t > peak + 40 * 365.25 * DAY) break;
+    if (Math.abs(t - peak) > 2 * DAY) { if (t < peak) last = t; else { next = t; break; } }
+    ecl = A.NextLocalSolarEclipse(ecl.peak.time, obs);
+  }
+  return { last, next, what: "solar eclipse" };
+}
+// Full moons near a time, as ms. Month/season boundaries use the place's rough local time (longitude / 15 h).
+function fullMoons(fromMs, toMs) {
+  const A = AE(), out = []; let t = A.MakeTime(new Date(fromMs));
+  while (true) { const f = A.SearchMoonPhase(180, t, 40); if (!f || f.date.getTime() > toMs) break; out.push(f.date.getTime()); t = f.AddDays(1); }
+  return out;
+}
+function blueRarity(peak, seasonal, lon) {
+  const off = lon / 15 * HOUR, span = 12 * 365.25 * DAY, fm = fullMoons(peak - span, peak + span), blues = [];
+  if (!seasonal) {
+    for (let i = 1; i < fm.length; i++) { const a = new Date(fm[i - 1] + off), b = new Date(fm[i] + off); if (a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth()) blues.push(fm[i]); }
+  } else {
+    const A = AE(), y0 = new Date(peak - span).getUTCFullYear(), y1 = new Date(peak + span).getUTCFullYear(), marks = [];
+    for (let y = y0 - 1; y <= y1 + 1; y++) { const q = A.Seasons(y); marks.push(q.mar_equinox, q.jun_solstice, q.sep_equinox, q.dec_solstice); }
+    const ms = marks.map(m => m.date.getTime()).sort((a, b) => a - b);
+    for (let i = 1; i < ms.length; i++) { const inS = fm.filter(f => f >= ms[i - 1] && f < ms[i]); if (inS.length === 4) blues.push(inS[2]); }
+  }
+  const last = blues.filter(b => b < peak - 2 * DAY).pop() ?? null, next = blues.find(b => b > peak + 2 * DAY) ?? null;
+  return { last, next, what: seasonal ? "seasonal blue moon" : "blue moon" };
+}
+function rarityOf(e, k, p) {
+  const peak = peakOf(e); if (peak == null) return null;
+  const obs = observer(p), n = (e.n || "").toLowerCase();
+  try {
+    if (k.kind === "lunar") { const ecl = AE().SearchLunarEclipse(AE().MakeTime(new Date(peak - 2 * DAY))); return lunarSeenHere(ecl, obs) ? lunarRarity(ecl.peak.date.getTime(), ecl.kind, obs) : null; }
+    if (k.kind === "solar") return solarRarity(peak, obs);
+    if (k.kind === "moon" && /blue/.test(n)) return blueRarity(peak, /seasonal/.test(n), p.lon);
+  } catch (err) { console.warn("rarity failed for", e.n, err); }
+  return null;
+}
+const rareTag = r => r && (r.last || r.next) ? { k: "rare", t: "Rare · " + [r.last && "last " + my(r.last), r.next && "next " + my(r.next)].filter(Boolean).join(" · ") } : null;
+
 export function rateEvent(e, place, env) {
   if (!AE()) return null;
   const k = eventKind(e);
+  let R = null;
   try {
-    if (k.kind === "meteor") return rateMeteor(e, k, place, env);
-    if (k.kind === "lunar") return rateLunar(e, place, env);
-    if (k.kind === "solar") return rateSolar(e, place, env);
-    if (k.kind === "moon") return rateMoon(e, place, env);
-    if (k.kind === "season") return rateSeason(e, place, env);
+    if (k.kind === "meteor") R = rateMeteor(e, k, place, env);
+    else if (k.kind === "lunar") R = rateLunar(e, place, env);
+    else if (k.kind === "solar") R = rateSolar(e, place, env);
+    else if (k.kind === "moon") R = rateMoon(e, place, env);
+    else if (k.kind === "season") R = rateSeason(e, place, env);
   } catch (err) { console.warn("rating failed for", e.n, err); }
-  return null;
+  if (R && !R.note) { const rr = rarityOf(e, k, place), tag = rareTag(rr); if (tag) { R.rarity = rr; R.flags = [tag, ...(R.flags || [])]; } }
+  return R;
 }
 
 // ---------- data for the ratings (fetched once per place, cached) ----------

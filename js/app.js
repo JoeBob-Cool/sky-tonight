@@ -1,8 +1,8 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798009342";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798009342";
-import { drawMoon } from "./moon3d.js?v=1798009342";
-import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798009342";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798009565";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798009565";
+import { drawMoon } from "./moon3d.js?v=1798009565";
+import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798009565";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -73,6 +73,7 @@ async function computeRatings() {
 }
 const dtShort = ms => fmt(ms, { weekday: "short", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
 const pct = v => Math.round(v * 100) + "%";
+const md2y = ms => fmt(ms, { month: "numeric", day: "numeric", year: "numeric" });
 const posTxt = (alt, az) => `${Math.round(az)}° ${compassOf(az)}, ${Math.round(alt)}° high`;
 const awayFromHome = () => { const p = S.place, dLat = (p.lat - HOME.lat) * 111, dLon = (p.lon - HOME.lon) * 111 * Math.cos(HOME.lat * RAD); return Math.hypot(dLat, dLon) > 150; };
 function clearTxt(R) {
@@ -106,6 +107,7 @@ function rateHtml(e, R) {
   if (R.kind === "moon" && R.pick) add("Best moment", `${R.pick.what} ${dtShort(R.pick.ms)} at ${Math.round(R.pick.az)}° ${compassOf(R.pick.az)}, ${Math.abs(Math.round(R.pick.gap))} min from ${R.pick.what === "Moonrise" ? "sunset" : "sunrise"}`);
   if (R.kind === "season" && R.sun) R.sun.forEach(x => add(x.what, `${dtShort(x.ms)} at ${Math.round(x.az)}° ${compassOf(x.az)}` + (x.c != null ? ` · ${pct(x.c)} clear (${x.src === "forecast" ? "forecast" : "typical"})` : "")));
   if (!R.note) add("Clouds", clearTxt(R));
+  if (R.rarity) add("Rarity", `${esc(R.rarity.what)} seen from here: last ${R.rarity.last ? md2y(R.rarity.last) : "none in 25+ years"}, next ${R.rarity.next ? md2y(R.rarity.next) : "none in 20+ years"} <small>(not counted in the rating)</small>`);
   if (R.flags?.length) add("Flags", R.flags.map(f => `<span class="flag fl-${f.k}">${esc(f.t)}</span>`).join(" "));
   return `<h3 class="sub">Rating breakdown for ${esc(placeLabel(S.place))}</h3><dl class="rb">${rows.join("")}</dl>`;
 }
