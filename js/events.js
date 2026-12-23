@@ -1,10 +1,11 @@
 // Astro events list and the location-based ratings shown with each event (math in rating.js).
-import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798013196";
-import { HOME, lpAt } from "./data.js?v=1798013196";
-import { $, CODES, F, S, clock, deg, dirName, esc, fmt, md, midnightOf, rateBox, span, spd, today, zone } from "./core.js?v=1798013196";
-import { drawMoonCopy } from "./moon3d.js?v=1798013196";
-import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798013196";
-import { darkHtml, sky, twHtml } from "./tonight.js?v=1798013196";
+import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798013710";
+import { HOME, lpAt } from "./data.js?v=1798013710";
+import { $, CODES, F, S, clock, deg, dirName, esc, fmt, md, midnightOf, rateBox, span, spd, today, zone } from "./core.js?v=1798013710";
+import { drawMoonCopy } from "./moon3d.js?v=1798013710";
+import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798013710";
+import { horizonAt } from "./terrain.js?v=1798013710";
+import { darkHtml, sky, twHtml } from "./tonight.js?v=1798013710";
 
 // ---------- location-based ratings (js/rating.js) ----------
 export const evKey = e => e.d + e.n;
@@ -179,7 +180,10 @@ export function skyRows(R) {
       "Phases",
       '<ul class="contacts">' +
         R.contacts
-          .map(c => `<li><b>${esc(c.label)}</b> ${dtShort(c.ms)} · ${c.alt > 0 ? posTxt(c.alt, c.az) : "below the horizon"}</li>`)
+          .map(
+            c =>
+              `<li><b>${esc(c.label)}</b> ${dtShort(c.ms)} · ${c.alt > 0 ? posTxt(c.alt, c.az) + (c.hz != null && c.alt <= c.hz ? " · behind terrain" : "") : "below the horizon"}</li>`,
+          )
           .join("") +
         "</ul>",
     );
@@ -187,12 +191,68 @@ export function skyRows(R) {
     R.sun.forEach(
       x => x.c != null && add(x.what + " sky", `${pct(x.c)} clear <small>(${x.src === "forecast" ? "forecast" : "typical year"})</small>`),
     );
+  const T = R.terrain,
+    hz = S.rateEnv?.hz;
+  if (T && hz) {
+    if (R.kind === "meteor")
+      add(
+        "Terrain",
+        T.blockedAll
+          ? "the radiant stays behind the terrain all night"
+          : `radiant clears the skyline at ${clock(T.clears)} <small>(skyline ${T.hzAtBest.toFixed(1)}° in its direction at best)</small>`,
+      );
+    if (R.kind === "moon" && R.pick)
+      add(
+        "Terrain",
+        R.pick.clear
+          ? `${R.pick.what === "Moonrise" ? "clears the skyline" : "last above the skyline"} at ${clock(R.pick.clear)} <small>(${R.pick.what.toLowerCase()} ${clock(R.pick.ms)})</small>`
+          : "stays behind the terrain",
+      );
+    if (R.kind === "season" && R.sun)
+      R.sun.forEach(
+        x => x.clear && add(x.what + " over terrain", `${clock(x.clear)} <small>(${x.what.toLowerCase()} ${clock(x.ms)})</small>`),
+      );
+  }
   if (R.rarity)
     add(
       "Rarity",
       `${esc(R.rarity.what)} seen from here: last ${R.rarity.last ? md2y(R.rarity.last) : "none in 25+ years"}, next ${R.rarity.next ? md2y(R.rarity.next) : "none in 20+ years"} <small>(not in the rating)</small>`,
     );
-  return rows.length ? `<h3 class="sub">Sky</h3><dl>${rows.join("")}</dl>` : "";
+  return rows.length ? `<h3 class="sub">Sky</h3>${skylineSvg(R, hz)}<dl>${rows.join("")}</dl>` : "";
+}
+// A 360° strip of the terrain skyline with the event's object path drawn across it.
+function skylineSvg(R, hz) {
+  if (!hz) return "";
+  const W = 360,
+    H = 84,
+    path = (R.path || []).filter(Boolean),
+    top = Math.max(12, Math.ceil(Math.max(...hz.alt) + 4), Math.min(45, Math.ceil(Math.max(0, ...path.map(q => q.alt)) + 3)));
+  const y = a => H - 14 - (Math.max(-2, Math.min(top, a)) / top) * (H - 22);
+  const land =
+    "M0," +
+    (H - 14) +
+    " " +
+    hz.alt.map((a, i) => `L${i},${y(Math.max(0, a)).toFixed(1)}`).join(" ") +
+    ` L${W},${y(Math.max(0, hz.alt[0])).toFixed(1)} L${W},${H - 14} Z`;
+  let d = "",
+    prev = null;
+  for (const q of R.path || []) {
+    if (!q) {
+      prev = null;
+      continue;
+    }
+    d += (prev == null || Math.abs(q.az - prev) > 180 ? "M" : "L") + q.az.toFixed(1) + "," + y(q.alt).toFixed(1) + " ";
+    prev = q.az;
+  }
+  const keyMs = R.best?.ms ?? R.pick?.clear ?? R.pick?.ms ?? R.contacts?.find(c => /Maximum/.test(c.label))?.ms;
+  const key = keyMs != null ? path.reduce((a, b) => (Math.abs(b.ms - keyMs) < Math.abs(a.ms - keyMs) ? b : a), path[0]) : null;
+  const ticks = ["N", "E", "S", "W", "N"]
+    .map((t, i) => `<text x="${Math.min(W - 4, Math.max(4, i * 90))}" y="${H - 2}">${t}</text>`)
+    .join("");
+  const hi = hz.alt.reduce((a, v, i) => (v > hz.alt[a] ? i : a), 0);
+  return `<figure class="skyline"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Terrain skyline with the ${esc(R.pathName || "object")} path">
+    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="hz0"/><path d="${land}" class="land"/>${d ? `<path d="${d}" class="obj"/>` : ""}${key ? `<circle cx="${key.az.toFixed(1)}" cy="${y(key.alt).toFixed(1)}" r="3.5" class="key"/>` : ""}${ticks}</svg>
+    <figcaption>${esc(R.pathName || "Path")} (gold) over the terrain skyline. Highest land ${hz.alt[hi].toFixed(1)}° at ${hi}° ${compassOf(hi)}, ${hz.dist[hi]} km away. From elevation data; trees and buildings aren't included.</figcaption></figure>`;
 }
 // The realistic moon as it looks at the event's key moment (not for solar eclipses or equinox/solstice).
 function moonMoment(R) {
@@ -201,7 +261,22 @@ function moonMoment(R) {
   if (R.kind === "lunar") return R.peak;
   return null;
 }
-const PHASE_NAME = a => (a < 10 || a > 350 ? "New moon" : a < 80 ? "Waxing crescent" : a < 100 ? "First quarter" : a < 170 ? "Waxing gibbous" : a < 190 ? "Full moon" : a < 260 ? "Waning gibbous" : a < 280 ? "Last quarter" : "Waning crescent");
+const PHASE_NAME = a =>
+  a < 10 || a > 350
+    ? "New moon"
+    : a < 80
+      ? "Waxing crescent"
+      : a < 100
+        ? "First quarter"
+        : a < 170
+          ? "Waxing gibbous"
+          : a < 190
+            ? "Full moon"
+            : a < 260
+              ? "Waning gibbous"
+              : a < 280
+                ? "Last quarter"
+                : "Waning crescent";
 function moonHtml(R) {
   const ms = moonMoment(R);
   if (ms == null || !window.Astronomy) return "";
@@ -211,7 +286,11 @@ function moonHtml(R) {
 }
 // Draw the moons of opened events after the list is on the page.
 function drawEventMoons() {
-  document.querySelectorAll(".evmoon canvas[data-ms]").forEach(c => drawMoonCopy(c, +c.dataset.ms).then(ok => { if (!ok) c.closest(".evmoon")?.classList.add("nomoon"); }));
+  document.querySelectorAll(".evmoon canvas[data-ms]").forEach(c =>
+    drawMoonCopy(c, +c.dataset.ms).then(ok => {
+      if (!ok) c.closest(".evmoon")?.classList.add("nomoon");
+    }),
+  );
 }
 export function evDetail(e, R, M, wx, skyDay) {
   const pk = Date.parse(e.peakU || "");

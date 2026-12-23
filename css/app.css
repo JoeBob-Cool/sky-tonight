@@ -1436,3 +1436,12 @@ html.red body {
 .evmoon canvas { width: 84px; height: 84px; flex: none; border-radius: 50%; background: #0B1220; }
 .evmoon b { color: var(--ink); font-weight: 600; }
 .evmoon.nomoon canvas { display: none; }
+/* terrain skyline in an opened event */
+.skyline { margin: 4px 0 10px; }
+.skyline svg { width: 100%; height: auto; display: block; background: #0B1220; border-radius: 10px; }
+.skyline .land { fill: #2F4A3A; stroke: #5D8C6E; stroke-width: 1; }
+.skyline .hz0 { stroke: #3C4F66; stroke-dasharray: 3 3; }
+.skyline .obj { fill: none; stroke: var(--accent); stroke-width: 2; }
+.skyline .key { fill: var(--accent); stroke: #0B1220; stroke-width: 1.5; }
+.skyline text { fill: #8FA0B3; font-size: 9px; text-anchor: middle; }
+.skyline figcaption { font-size: 12px; color: var(--dim); margin-top: 4px; }

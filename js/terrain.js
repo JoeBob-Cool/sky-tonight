@@ -1,0 +1,142 @@
+// Terrain horizon: how high the land rises in every direction from a place, from free elevation tiles
+// (AWS Terrain Tiles, "terrarium" PNGs: height in meters = R*256 + G + B/256 - 32768).
+// Near terrain (5 km) uses finer tiles (~60 m pixels at mid latitudes), farther terrain (to 30 km) coarser ones (~120 m).
+// Earth's curvature and normal refraction are included. Trees and buildings are not in the data.
+const R_EARTH = 6371000,
+  K_REFRACT = 0.13,
+  R_EFF = R_EARTH / (1 - K_REFRACT);
+const NEAR_Z = 11,
+  FAR_Z = 10,
+  NEAR_KM = 5,
+  FAR_KM = 30,
+  EYE_M = 2;
+const tileUrl = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+const TILES = new Map();
+
+async function tileHeights(z, x, y) {
+  const key = z + "/" + x + "/" + y;
+  if (!TILES.has(key))
+    TILES.set(
+      key,
+      (async () => {
+        const r = await fetch(tileUrl(z, x, y));
+        if (!r.ok) throw new Error("elevation tile " + r.status);
+        const bmp = await createImageBitmap(await r.blob());
+        const c = document.createElement("canvas");
+        c.width = c.height = 256;
+        const g = c.getContext("2d", { willReadFrequently: true });
+        g.drawImage(bmp, 0, 0);
+        const px = g.getImageData(0, 0, 256, 256).data,
+          h = new Float32Array(256 * 256);
+        for (let i = 0; i < h.length; i++) h[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
+        return h;
+      })().catch(e => {
+        TILES.delete(key);
+        throw e;
+      }),
+    );
+  return TILES.get(key);
+}
+// Web Mercator tile coordinates (fractional) for a point.
+function tileXY(lat, lon, z) {
+  const n = 2 ** z,
+    la = (lat * Math.PI) / 180;
+  return [((lon + 180) / 360) * n, ((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2) * n];
+}
+// Loads every tile a radius needs, then answers heights synchronously (bilinear between pixels).
+async function sampler(lat, lon, z, km) {
+  const dLat = km / 111.32,
+    dLon = km / (111.32 * Math.cos((lat * Math.PI) / 180));
+  const [x0, y0] = tileXY(lat + dLat, lon - dLon, z),
+    [x1, y1] = tileXY(lat - dLat, lon + dLon, z);
+  const want = [];
+  for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let y = Math.floor(y0); y <= Math.floor(y1); y++) want.push([x, y]);
+  const got = new Map();
+  await Promise.all(want.map(async ([x, y]) => got.set(x + "," + y, await tileHeights(z, x, y))));
+  const px = (tx, ty, ix, iy) => {
+    // ix/iy may step off the tile edge: move to the neighbour tile
+    if (ix > 255) {
+      tx++;
+      ix -= 256;
+    }
+    if (iy > 255) {
+      ty++;
+      iy -= 256;
+    }
+    const t = got.get(tx + "," + ty);
+    return t ? t[iy * 256 + ix] : NaN;
+  };
+  return (la, lo) => {
+    const [fx, fy] = tileXY(la, lo, z),
+      tx = Math.floor(fx),
+      ty = Math.floor(fy);
+    const u = (fx - tx) * 256 - 0.5,
+      v = (fy - ty) * 256 - 0.5,
+      ix = Math.max(0, Math.floor(u)),
+      iy = Math.max(0, Math.floor(v));
+    const a = u - ix,
+      b = v - iy;
+    const h00 = px(tx, ty, ix, iy),
+      h10 = px(tx, ty, ix + 1, iy),
+      h01 = px(tx, ty, ix, iy + 1),
+      h11 = px(tx, ty, ix + 1, iy + 1);
+    return (h00 * (1 - a) + h10 * a) * (1 - b) + (h01 * (1 - a) + h11 * a) * b;
+  };
+}
+// Point at distance d (m) and azimuth az (deg) from lat/lon (spherical, fine at these distances).
+function dest(lat, lon, az, d) {
+  const la = (lat * Math.PI) / 180,
+    lo = (lon * Math.PI) / 180,
+    br = (az * Math.PI) / 180,
+    dr = d / R_EARTH;
+  const la2 = Math.asin(Math.sin(la) * Math.cos(dr) + Math.cos(la) * Math.sin(dr) * Math.cos(br));
+  const lo2 = lo + Math.atan2(Math.sin(br) * Math.sin(dr) * Math.cos(la), Math.cos(dr) - Math.sin(la) * Math.sin(la2));
+  return [(la2 * 180) / Math.PI, (lo2 * 180) / Math.PI];
+}
+// The skyline: for each whole degree of azimuth, the highest angle (deg) of the land above the eye's horizontal.
+export async function horizonProfile(p) {
+  const key = "sky.hz.v1." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
+  try {
+    const hit = JSON.parse(localStorage.getItem(key) || "null");
+    if (hit) return hit;
+  } catch {}
+  const [near, far] = await Promise.all([sampler(p.lat, p.lon, NEAR_Z, NEAR_KM), sampler(p.lat, p.lon, FAR_Z, FAR_KM)]);
+  const prof = profileFrom(p, near, far);
+  try {
+    localStorage.setItem(key, JSON.stringify(prof));
+  } catch {}
+  return prof;
+}
+// The ray march itself, given height lookups (kept separate so it can be checked without network).
+export function profileFrom(p, near, far) {
+  const ground = near(p.lat, p.lon);
+  // A summit can sit higher than the averaged pixel; trust a known elevation when the place has one.
+  const h0 = Math.max(isNaN(ground) ? -1e9 : ground, p.elev ?? -1e9) + EYE_M;
+  const alt = new Array(360),
+    dist = new Array(360);
+  for (let az = 0; az < 360; az++) {
+    let best = -90,
+      bestD = 0;
+    for (let d = 150; d <= FAR_KM * 1000; d += d < NEAR_KM * 1000 ? 60 : Math.max(120, d * 0.012)) {
+      const [la, lo] = dest(p.lat, p.lon, az, d),
+        h = d < NEAR_KM * 1000 ? near(la, lo) : far(la, lo);
+      if (isNaN(h)) continue;
+      const a = (Math.atan2(h - h0 - (d * d) / (2 * R_EFF), d) * 180) / Math.PI;
+      if (a > best) {
+        best = a;
+        bestD = d;
+      }
+    }
+    alt[az] = Math.round(best * 100) / 100;
+    dist[az] = Math.round(bestD / 100) / 10; // km to the highest point
+  }
+  return { alt, dist, h0: Math.round(h0), at: Date.now() };
+}
+// Height of the skyline at any azimuth (linear between whole degrees).
+export function horizonAt(prof, az) {
+  if (!prof) return 0;
+  const a = ((az % 360) + 360) % 360,
+    i = Math.floor(a),
+    f = a - i;
+  return prof.alt[i] * (1 - f) + prof.alt[(i + 1) % 360] * f;
+}

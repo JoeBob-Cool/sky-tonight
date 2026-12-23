@@ -1,3 +1,4 @@
+import { horizonProfile, horizonAt } from "./terrain.js?v=1798013710";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -69,6 +70,27 @@ function riseSet(body, dir, fromMs, obs, days = 1.5) {
 }
 const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
 export const compassOf = az => COMPASS[Math.round((((az % 360) + 360) % 360) / 22.5) % 16];
+
+// ---------- terrain ----------
+// Height of the land (deg) in a direction; negative skylines (from summits) count as level, to stay conservative.
+const terrainAt = (env, az) => (env.hz ? Math.max(0, horizonAt(env.hz, az)) : 0);
+// First time from t0 (stepping forward, or backward with step < 0) that a body is above the terrain, within limit ms.
+function clearsTerrain(body, t0, step, limit, obs, env) {
+  for (let t = t0; Math.abs(t - t0) <= limit; t += step) {
+    const a = altAz(body, t, obs);
+    // Visible once the top edge (about a quarter degree above the center) is over the skyline, as with sunrise/moonrise times.
+    if (a.alt + 0.27 > terrainAt(env, a.az)) return t;
+  }
+  return null;
+}
+function pathOf(body, from, to, step, obs) {
+  const out = [];
+  for (let t = from; t <= to; t += step) {
+    const a = altAz(body, t, obs);
+    out.push({ ms: t, az: a.az, alt: a.alt });
+  }
+  return out;
+}
 
 // ---------- weather lookups ----------
 // env.wx: hourly forecast { t:[ms], cc, ccl, ccm, cch, temp, td, rh, wind, gust, vis }; env.aod: { t:[ms], v:[] };
@@ -171,19 +193,19 @@ function rateMeteor(e, k, p, env) {
     const sb = magOf(fluxOf(siteSB) + fluxOf(moonSky(moon.alt, moonPhaseAngle(ms), kx)) + fluxOf(twilightSky(sun.alt)));
     const lm = Math.min(6.5, limitingMag(sb));
     const act = zhr * Math.pow(10, (-0.301 * Math.abs(ms - peak)) / (hw * HOUR));
-    const dim = rad.alt > 0 ? Math.pow(r, -kx * (airmass(90 - rad.alt) - 1)) : 0;
-    const vr = rad.alt > 0 ? act * Math.sin(rad.alt * D2R) * Math.pow(r, lm - 6.5) * dim : 0;
+    // Terrain: a radiant behind a ridge counts as lower by the ridge's height in that direction.
+    const hzA = terrainAt(env, rad.az),
+      eff = rad.alt - hzA;
+    const dim = eff > 0 ? Math.pow(r, -kx * (airmass(90 - rad.alt) - 1)) : 0;
+    const vr = eff > 0 ? act * Math.sin(eff * D2R) * Math.pow(r, lm - 6.5) * dim : 0;
     // The same with typical haze, for the weather-free sky score.
     const k0 = extinction(null),
       sb0 = magOf(fluxOf(siteSB) + fluxOf(moonSky(moon.alt, moonPhaseAngle(ms), k0)) + fluxOf(twilightSky(sun.alt)));
     const vr0 =
-      rad.alt > 0
-        ? act *
-          Math.sin(rad.alt * D2R) *
-          Math.pow(r, Math.min(6.5, limitingMag(sb0)) - 6.5) *
-          Math.pow(r, -k0 * (airmass(90 - rad.alt) - 1))
+      eff > 0
+        ? act * Math.sin(eff * D2R) * Math.pow(r, Math.min(6.5, limitingMag(sb0)) - 6.5) * Math.pow(r, -k0 * (airmass(90 - rad.alt) - 1))
         : 0;
-    (cur ??= { s: [] }).s.push({ ms, vr, vr0, rad, moon, sun: sun.alt, sb, lm, act, aod });
+    (cur ??= { s: [] }).s.push({ ms, vr, vr0, rad, hzA, moon, sun: sun.alt, sb, lm, act, aod });
   }
   if (cur) nights.push(cur);
   if (!nights.length)
@@ -224,6 +246,11 @@ function rateMeteor(e, k, p, env) {
     downAll = night.s.every(x => x.moon.alt <= 0);
   return {
     kind: "meteor",
+    terrain: env.hz
+      ? { hzAtBest: best.hzA, clears: night.s.find(x => x.rad.alt > x.hzA)?.ms ?? null, blockedAll: night.s.every(x => x.rad.alt <= x.hzA) }
+      : null,
+    path: night.s.filter((_, i) => i % 2 === 0).map(x => ({ ms: x.ms, az: x.rad.az, alt: x.rad.alt })),
+    pathName: "Radiant",
     sky,
     skyPure,
     score,
@@ -257,7 +284,8 @@ function rateLunar(e, p, env) {
     n = 0;
   for (let ms = pk - half; ms <= pk + half; ms += 5 * 60e3) {
     n++;
-    if (altAz("Moon", ms, obs).alt > 0 && altAz("Sun", ms, obs).alt < -6) vis++;
+    const mo = altAz("Moon", ms, obs);
+    if (mo.alt > terrainAt(env, mo.az) && altAz("Sun", ms, obs).alt < -6) vis++;
   }
   const visFrac = n ? vis / n : 0;
   const depth = ecl.kind === "total" ? 10 : ecl.kind === "partial" ? 4 + 4 * (ecl.obscuration ?? 0.5) : 3;
@@ -265,7 +293,10 @@ function rateLunar(e, p, env) {
   const c = clearAt(env, pk),
     score = r1(clamp(withWeather(sky, c.c), 1, 10)),
     cond = conditions(env, [pk - HOUR, pk, pk + HOUR]);
-  const at = (label, ms) => ({ label, ms, ...altAz("Moon", ms, obs) });
+  const at = (label, ms) => {
+    const a = altAz("Moon", ms, obs);
+    return { label, ms, ...a, hz: env.hz ? terrainAt(env, a.az) : null };
+  };
   const contacts = [at("Penumbra begins", pk - ecl.sd_penum * 60e3)];
   if (ecl.sd_partial) contacts.push(at("Partial begins", pk - ecl.sd_partial * 60e3));
   if (ecl.sd_total) contacts.push(at("Total begins", pk - ecl.sd_total * 60e3));
@@ -275,6 +306,9 @@ function rateLunar(e, p, env) {
   contacts.push(at("Penumbra ends", pk + ecl.sd_penum * 60e3));
   return {
     kind: "lunar",
+    path: pathOf("Moon", contacts[0].ms, contacts[contacts.length - 1].ms, 15 * 60e3, obs),
+    pathName: "Moon",
+    terrain: env.hz ? {} : null,
     sky,
     skyPure: sky,
     score,
@@ -305,12 +339,18 @@ function rateSolar(e, p, env) {
   if (!ecl || Math.abs(ecl.peak.time.date.getTime() - peak) > DAY)
     return { kind: "solar", sky: 1, score: 1, cond2: null, note: "This eclipse can't be seen from here.", flags: [], contacts: [] };
   const pk = ecl.peak.time.date.getTime(),
-    sunUp = ecl.peak.altitude > 0;
+    sunPk = altAz("Sun", pk, obs),
+    sunUp = ecl.peak.altitude > 0 && sunPk.alt > terrainAt(env, sunPk.az);
   const sky = r1(sunUp ? clamp(1 + 9 * Math.pow(ecl.obscuration, 0.7), 1, 10) : 1);
   const c = clearAt(env, pk),
     score = r1(clamp(withWeather(sky, c.c), 1, 10)),
     cond = conditions(env, [pk]);
-  const at = (label, ev) => ev && { label, ms: ev.time.date.getTime(), ...altAz("Sun", ev.time.date.getTime(), obs) };
+  const at = (label, ev) => {
+    if (!ev) return null;
+    const t = ev.time.date.getTime(),
+      a = altAz("Sun", t, obs);
+    return { label, ms: t, ...a, hz: env.hz ? terrainAt(env, a.az) : null };
+  };
   const contacts = [
     at("Partial begins", ecl.partial_begin),
     at("Total begins", ecl.total_begin),
@@ -320,6 +360,9 @@ function rateSolar(e, p, env) {
   ].filter(Boolean);
   return {
     kind: "solar",
+    path: pathOf("Sun", contacts[0].ms, contacts[contacts.length - 1].ms, 10 * 60e3, obs),
+    pathName: "Sun",
+    terrain: env.hz ? {} : null,
     sky,
     skyPure: sky,
     score,
@@ -361,14 +404,22 @@ function rateMoon(e, p, env) {
     return { kind: "moon", sky: 1, score: 1, cond2: null, note: "The moon doesn't rise or set near the peak here.", flags: [] };
   // Closest to twilight, with a small nudge toward the moment nearest the peak (2 min per hour away).
   const cost = o => Math.abs(o.gap) + (2 * Math.abs(o.ms - peak)) / HOUR;
-  const pick = opts.reduce((a, b) => (cost(b) < cost(a) ? b : a)),
+  const pick0 = opts.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+  // Terrain: when the moon actually clears the ridge (after moonrise) or last shows above it (before moonset).
+  const clear = env.hz ? clearsTerrain("Moon", pick0.ms, pick0.what === "Moonrise" ? 2 * 60e3 : -2 * 60e3, 4 * HOUR, obs, env) : null;
+  const pick = { ...pick0, clear, gap: clear ? pick0.gap + (clear - pick0.ms) / 60e3 : pick0.gap },
     g = Math.abs(pick.gap);
   const sky = g <= 30 ? 9 : g <= 60 ? 8 : g <= 120 ? 6 : 4;
-  const c = clearAt(env, pick.ms),
+  const seenAt = pick.clear ?? pick.ms,
+    c = clearAt(env, seenAt),
     score = r1(clamp(withWeather(sky, c.c), 1, 10)),
-    cond = conditions(env, [pick.ms]);
+    cond = conditions(env, [seenAt]);
+  const rise = pick.what === "Moonrise";
   return {
     kind: "moon",
+    path: pathOf("Moon", rise ? pick.ms - 30 * 60e3 : pick.ms - 3 * HOUR, rise ? pick.ms + 3 * HOUR : pick.ms + 30 * 60e3, 10 * 60e3, obs),
+    pathName: "Moon",
+    terrain: env.hz ? {} : null,
     sky,
     skyPure: sky,
     score,
@@ -391,9 +442,13 @@ function rateSeason(e, p, env) {
     day0 = peak - 12 * HOUR;
   const sr = riseSet("Sun", +1, day0, obs, 1),
     ss = riseSet("Sun", -1, day0, obs, 1);
+  // Terrain: when the sun actually clears the ridge after sunrise, and last shows above it before sunset.
+  const seen = (t, dir) => (env.hz && t ? clearsTerrain("Sun", t, dir * 2 * 60e3, 4 * HOUR, obs, env) : null);
+  const srC = seen(sr, 1),
+    ssC = seen(ss, -1);
   const cs = [
-    sr && { what: "Sunrise", ms: sr, ...clearAt(env, sr), az: altAz("Sun", sr, obs).az },
-    ss && { what: "Sunset", ms: ss, ...clearAt(env, ss), az: altAz("Sun", ss, obs).az },
+    sr && { what: "Sunrise", ms: sr, clear: srC, ...clearAt(env, srC ?? sr), az: altAz("Sun", sr, obs).az },
+    ss && { what: "Sunset", ms: ss, clear: ssC, ...clearAt(env, ssC ?? ss), az: altAz("Sun", ss, obs).az },
   ].filter(Boolean);
   const known = cs.filter(x => x.c != null),
     pick = known.length ? known.reduce((a, b) => (b.c > a.c ? b : a)) : cs[0];
@@ -411,6 +466,10 @@ function rateSeason(e, p, env) {
     flags: flagsFrom(cond),
     sun: cs,
     peak,
+    terrain: env.hz ? {} : null,
+    // Sunset and sunrise can fall on different days: two short pieces, split by null.
+    path: [...(ss ? pathOf("Sun", ss - 3 * HOUR, ss + 30 * 60e3, 10 * 60e3, obs) : []), null, ...(sr ? pathOf("Sun", sr - 30 * 60e3, sr + 3 * HOUR, 10 * 60e3, obs) : [])],
+    pathName: "Sun",
   };
 }
 
@@ -532,7 +591,9 @@ const rareTag = r =>
 
 // Moon facts for one moment at a place: lit fraction, phase angle and position.
 export function moonInfo(ms, p) {
-  const obs = observer(p), il = AE().Illumination("Moon", AE().MakeTime(new Date(ms))), pos = altAz("Moon", ms, obs);
+  const obs = observer(p),
+    il = AE().Illumination("Moon", AE().MakeTime(new Date(ms))),
+    pos = altAz("Moon", ms, obs);
   const el = AE().MoonPhase(AE().MakeTime(new Date(ms))); // 0 new, 90 first quarter, 180 full, 270 last quarter
   return { lit: il.phase_fraction, phase: el, alt: pos.alt, az: pos.az };
 }
@@ -652,13 +713,14 @@ export async function ratingEnv(p, lpAt) {
   const key = keyOf(p),
     hit = CACHE.get(key);
   if (hit && Date.now() - hit.at < HOUR) return hit.env;
-  const [wx, aod, clim, lp] = await Promise.all([
+  const [wx, aod, clim, lp, hz] = await Promise.all([
     loadWx(p).catch(() => null),
     loadAod(p).catch(() => null),
     loadClim(p).catch(() => null),
     lpAt(p.lat, p.lon).catch(() => null),
+    horizonProfile(p).catch(e => (console.warn("terrain unavailable:", e.message), null)),
   ]);
-  const env = { wx, aod, clim, sqm: lp?.mpsas ?? null };
+  const env = { wx, aod, clim, sqm: lp?.mpsas ?? null, hz };
   CACHE.set(key, { at: Date.now(), env });
   return env;
 }
