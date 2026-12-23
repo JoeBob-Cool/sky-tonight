@@ -1,6 +1,6 @@
 // Astro events list and the location-based ratings shown with each event (math in rating.js).
-import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798045138";
-import { HOME, lpAt } from "./data.js?v=1798045138";
+import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798045584";
+import { HOME, lpAt } from "./data.js?v=1798045584";
 import {
   $,
   CODES,
@@ -19,11 +19,11 @@ import {
   spd,
   today,
   zone,
-} from "./core.js?v=1798045138";
-import { drawMoonCopy } from "./moon3d.js?v=1798045138";
-import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798045138";
-import { horizonAt } from "./terrain.js?v=1798045138";
-import { darkHtml, sky, twHtml } from "./tonight.js?v=1798045138";
+} from "./core.js?v=1798045584";
+import { drawMoonCopy } from "./moon3d.js?v=1798045584";
+import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798045584";
+import { horizonAt } from "./terrain.js?v=1798045584";
+import { darkHtml, sky, twHtml } from "./tonight.js?v=1798045584";
 
 // ---------- location-based ratings (js/rating.js) ----------
 export const evKey = e => e.d + e.n;
@@ -51,7 +51,7 @@ export async function computeRatings() {
   for (let i = 0; i < S.ev.length; i++) {
     if (S.rateTag !== tag) return; // place changed meanwhile
     const r = rateEvent(S.ev[i], p, env);
-    if (r) out.set(evKey(S.ev[i]), r);
+    if (r) out.set((r._key = evKey(S.ev[i])), r);
     if (i % 4 === 3) await new Promise(res => setTimeout(res, 0)); // keep the page responsive
   }
   S.rate = out;
@@ -250,16 +250,49 @@ function keyPoint(R, path) {
   const keyMs = R.kind === "meteor" ? R.best?.ms : null;
   return keyMs != null && path.length ? path.reduce((a, b) => (Math.abs(b.ms - keyMs) < Math.abs(a.ms - keyMs) ? b : a), path[0]) : null;
 }
+// Shared mappings so the live dot can be moved later without redrawing.
+const STRIP_H = 150,
+  stripY = (a, top) => STRIP_H - 14 - (Math.max(-2, Math.min(top, a)) / top) * (STRIP_H - 22);
+const RC = 110,
+  RR = 100,
+  roundXY = (az, alt) => {
+    const r = (RR * (90 - Math.max(0, Math.min(90, alt)))) / 90,
+      a = (az * Math.PI) / 180;
+    return [RC + r * Math.sin(a), RC - r * Math.cos(a)];
+  };
+// Where the event's object is at time ms (radiant for meteor showers, else the moon or sun), from the selected place.
+function posAt(R, ms) {
+  const A = window.Astronomy;
+  if (!A) return null;
+  const t = A.MakeTime(new Date(ms)),
+    obs = new A.Observer(S.place.lat, S.place.lon, S.place.elev ?? 0);
+  if (R.kind === "meteor" && R.rad) {
+    const h = A.Horizon(t, obs, R.rad.ra / 15, R.rad.dec, "normal");
+    return { az: h.azimuth, alt: h.altitude };
+  }
+  const body = R.pathName === "Sun" ? "Sun" : "Moon",
+    eq = A.Equator(body, t, obs, true, true),
+    h = A.Horizon(t, obs, eq.ra, eq.dec, "normal");
+  return { az: h.azimuth, alt: h.altitude };
+}
+// The live dot shows only while "now" falls inside the event's path (its night or day), so it is never a different night.
+function liveNow(R) {
+  const path = (R.path || []).filter(Boolean);
+  if (!path.length) return null;
+  const now = Date.now();
+  if (now < path[0].ms || now > path[path.length - 1].ms) return null;
+  return posAt(R, now);
+}
 function stripSvg(R, hz) {
   const W = 360,
-    H = 150,
+    H = STRIP_H,
     path = (R.path || []).filter(Boolean),
     top = Math.max(
       20,
       Math.ceil((Math.max(...hz.alt) + 6) / 10) * 10,
       Math.min(90, Math.ceil((Math.max(0, ...path.map(q => q.alt)) + 5) / 10) * 10),
     );
-  const y = a => H - 14 - (Math.max(-2, Math.min(top, a)) / top) * (H - 22);
+  const y = a => stripY(a, top);
   const land =
     "M0," +
     (H - 14) +
@@ -283,18 +316,16 @@ function stripSvg(R, hz) {
   const ticks = ["N", "E", "S", "W", "N"]
     .map((t, i) => `<text x="${Math.min(W - 4, Math.max(4, i * 90))}" y="${H - 2}">${t}</text>`)
     .join("");
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Terrain skyline strip with the ${esc(R.pathName || "object")} path">${grid}
-    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="hz0"/><path d="${land}" class="land"/>${d ? `<path d="${d}" class="obj"/>` : ""}${key ? `<circle cx="${key.az.toFixed(1)}" cy="${y(key.alt).toFixed(1)}" r="4" class="key"/>` : ""}${R.peakPt && R.peakPt.alt > -1 ? `<circle cx="${R.peakPt.az.toFixed(1)}" cy="${y(R.peakPt.alt).toFixed(1)}" r="4.5" class="peak"/>` : ""}${ticks}</svg>`;
+  const nw = liveNow(R);
+  const nowDot = `<circle class="now" r="4.5" cx="${nw ? nw.az.toFixed(1) : 0}" cy="${nw ? y(nw.alt).toFixed(1) : 0}"${nw && nw.alt > -1 ? "" : ' style="display:none"'}/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" data-sk="strip" data-top="${top}" role="img" aria-label="Terrain skyline strip with the ${esc(R.pathName || "object")} path">${grid}
+    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="hz0"/><path d="${land}" class="land"/>${d ? `<path d="${d}" class="obj"/>` : ""}${key ? `<circle cx="${key.az.toFixed(1)}" cy="${y(key.alt).toFixed(1)}" r="4" class="key"/>` : ""}${R.peakPt && R.peakPt.alt > -1 ? `<circle cx="${R.peakPt.az.toFixed(1)}" cy="${y(R.peakPt.alt).toFixed(1)}" r="6.5" class="peak"/>` : ""}${nowDot}${ticks}</svg>`;
 }
 function roundSvg(R, hz) {
-  const C = 110,
-    RAD0 = 100,
+  const C = RC,
+    RAD0 = RR,
     path = (R.path || []).filter(Boolean);
-  const pt = (az, alt) => {
-    const r = (RAD0 * (90 - Math.max(0, Math.min(90, alt)))) / 90,
-      a = (az * Math.PI) / 180;
-    return [C + r * Math.sin(a), C - r * Math.cos(a)];
-  };
+  const pt = roundXY;
   const f = ([x, y]) => x.toFixed(1) + "," + y.toFixed(1);
   // Land: the ring between the horizon circle and the skyline contour.
   const contour = hz.alt.map((a, i) => f(pt(i, Math.max(0, a)))).join(" L");
@@ -321,10 +352,17 @@ function roundSvg(R, hz) {
   ]
     .map(([t, x, y]) => `<text x="${x}" y="${y}" class="nesw">${t}</text>`)
     .join("");
-  return `<svg viewBox="0 0 220 222" class="round" role="img" aria-label="Round sky compass: center is straight overhead, edge is the horizon; ${esc(R.pathName || "object")} path in gold">
+  const nw = liveNow(R),
+    np = nw ? pt(nw.az, nw.alt) : [0, 0];
+  const nowDot = `<circle class="now" r="5" cx="${np[0].toFixed(1)}" cy="${np[1].toFixed(1)}"${nw && nw.alt >= 0 ? "" : ' style="display:none"'}/>`;
+  return `<svg viewBox="0 0 220 222" class="round" data-sk="round" role="img" aria-label="Round sky compass: center is straight overhead, edge is the horizon; ${esc(R.pathName || "object")} path in gold">
     <circle cx="${C}" cy="${C}" r="${RAD0}" class="disc"/>${rings}<path d="${land}" class="land nostroke" fill-rule="evenodd"/><path d="M${contour} Z" class="ridge"/><text x="2" y="218" class="wip">WIP</text>
     <line x1="${C}" y1="${C - RAD0}" x2="${C}" y2="${C + RAD0}" class="grid"/><line x1="${C - RAD0}" y1="${C}" x2="${C + RAD0}" y2="${C}" class="grid"/>
-    ${d ? `<path d="${d}" class="obj"/>` : ""}${key && key.alt >= 0 ? `<circle cx="${pt(key.az, key.alt)[0].toFixed(1)}" cy="${pt(key.az, key.alt)[1].toFixed(1)}" r="4.5" class="key"/>` : ""}${R.peakPt && R.peakPt.alt >= 0 ? `<circle cx="${pt(R.peakPt.az, R.peakPt.alt)[0].toFixed(1)}" cy="${pt(R.peakPt.az, R.peakPt.alt)[1].toFixed(1)}" r="5" class="peak"/>` : ""}${lab}</svg>`;
+    ${d ? `<path d="${d}" class="obj"/>` : ""}${key && key.alt >= 0 ? `<circle cx="${pt(key.az, key.alt)[0].toFixed(1)}" cy="${pt(key.az, key.alt)[1].toFixed(1)}" r="4.5" class="key"/>` : ""}${R.peakPt && R.peakPt.alt >= 0 ? `<circle cx="${pt(R.peakPt.az, R.peakPt.alt)[0].toFixed(1)}" cy="${pt(R.peakPt.az, R.peakPt.alt)[1].toFixed(1)}" r="7.5" class="peak"/>` : ""}${nowDot}${lab}</svg>`;
+}
+function liveTxt(R) {
+  const nw = liveNow(R);
+  return nw ? `Now: ${nw.alt > 0 ? posTxt(nw.alt, nw.az) : "below the horizon"}.` : "";
 }
 function skylineSvg(R, hz) {
   if (!hz) return "";
@@ -332,10 +370,30 @@ function skylineSvg(R, hz) {
   const hi = hz.alt.reduce((a, v, i) => (v > hz.alt[a] ? i : a), 0);
   const btn = (v, t) => `<button type="button" data-skyview="${v}" aria-pressed="${view === v}">${t}</button>`;
   const how = view === "round" ? "Center is straight overhead (90°), the edge is the horizon (0°); north up, east right. " : "";
-  return `<figure class="skyline"><div class="skytog" role="group" aria-label="Skyline view">${btn("strip", "Strip")}${btn("round", "Round <small>WIP</small>")}</div>
+  return `<figure class="skyline" data-evkey="${esc(R._key || "")}"><div class="skytog" role="group" aria-label="Skyline view">${btn("strip", "Strip")}${btn("round", "Round <small>WIP</small>")}</div>
     ${view === "round" ? roundSvg(R, hz) : stripSvg(R, hz)}
-    <figcaption>${how}${esc(R.pathName || "Path")}'s whole path in gold${R.kind === "meteor" ? ", gold dot at the best time" : ""}${R.peakPt ? (R.peakPt.alt >= 0 ? `, coral dot at the peak (${clock(R.peakPt.ms)})` : ` · peak at ${clock(R.peakPt.ms)} is below the horizon`) : ""}; land in green. Highest land ${hz.alt[hi].toFixed(1)}° at ${hi}° ${compassOf(hi)}, ${hz.dist[hi]} km away. From elevation data; trees and buildings aren't included.</figcaption></figure>`;
+    <figcaption>${how}${esc(R.pathName || "Path")}'s whole path in gold${R.kind === "meteor" ? ", dashed gold ring at the best time" : ""}${R.peakPt ? (R.peakPt.alt >= 0 ? `, coral ring at the peak (${clock(R.peakPt.ms)})` : ` · peak at ${clock(R.peakPt.ms)} is below the horizon`) : ""}; solid dot = where it is now (updates each minute while the event is under way). <span class="nowtxt">${liveTxt(R)}</span> Land in green. Highest land ${hz.alt[hi].toFixed(1)}° at ${hi}° ${compassOf(hi)}, ${hz.dist[hi]} km away. From elevation data; trees and buildings aren't included.</figcaption></figure>`;
 }
+// Each minute, move the live dot on any open skyline (no redraw, so nothing flickers).
+setInterval(() => {
+  if (document.hidden) return;
+  document.querySelectorAll("figure.skyline[data-evkey]").forEach(fig => {
+    const R = S.rate?.get(fig.dataset.evkey),
+      svg = fig.querySelector("svg[data-sk]"),
+      dot = svg?.querySelector("circle.now");
+    if (!R || !dot) return;
+    const nw = liveNow(R);
+    const show = nw && (svg.dataset.sk === "round" ? nw.alt >= 0 : nw.alt > -1);
+    dot.style.display = show ? "" : "none";
+    if (show) {
+      const [x, y] = svg.dataset.sk === "round" ? roundXY(nw.az, nw.alt) : [nw.az, stripY(nw.alt, +svg.dataset.top)];
+      dot.setAttribute("cx", x.toFixed(1));
+      dot.setAttribute("cy", y.toFixed(1));
+    }
+    const t = fig.querySelector(".nowtxt");
+    if (t) t.textContent = liveTxt(R);
+  });
+}, 60000);
 // The switch between the strip and the round view (remembered on this phone).
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-skyview]");
