@@ -13,7 +13,58 @@ function eleOf(v) {
   const n = parseFloat(t);
   return ft ? n * 0.3048 : n;
 }
+// USGS summit names (public domain), refreshed monthly by a GitHub job. Loaded once, then filtered by distance.
+let SUMMITS = null;
+async function usgsNear(p, km) {
+  // Plus a short hand-checked list for summits the USGS names file lacks (e.g. Buffalo Mountain's Tip Top).
+  SUMMITS ??= Promise.all(
+    ["data/summits.json?v=1798068107", "data/peaks-local.json?v=1798068107"].map(u =>
+      fetch(u)
+        .then(r => (r.ok ? r.json() : []))
+        .catch(() => []),
+    ),
+  ).then(([a, b]) => [...b, ...a]);
+  const all = await SUMMITS,
+    dLat = km / 111.32,
+    dLon = km / (111.32 * Math.cos(p.lat * D2R));
+  return all
+    .filter(a => Math.abs(a[1] - p.lat) < dLat && Math.abs(a[2] - p.lon) < dLon)
+    .map(a => ({ name: a[0], lat: a[1], lon: a[2], ele: a[3] ?? NaN, src: a[4] ?? "USGS" }));
+}
+const near = (a, b) => Math.abs(a.lat - b.lat) < 0.004 && Math.abs(a.lon - b.lon) < 0.005; // ~450 m
+const same = (a, b) =>
+  near(a, b) &&
+  (a.name
+    .toLowerCase()
+    .replace(/\b(mountain|mtn|mt)\b/g, "")
+    .trim() ===
+    b.name
+      .toLowerCase()
+      .replace(/\b(mountain|mtn|mt)\b/g, "")
+      .trim() ||
+    Math.abs(a.lat - b.lat) < 0.0015);
+// Both lists together: a USGS summit already in OpenStreetMap is kept once (OSM position, the higher listed height).
+function merge(osm, usgs) {
+  const out = [...osm];
+  for (const u of usgs) {
+    const m = out.find(o => same(o, u));
+    if (m) {
+      if (!isFinite(m.ele) || (isFinite(u.ele) && u.ele > m.ele)) m.ele = u.ele;
+      m.src = "OSM + USGS";
+    } else out.push(u);
+  }
+  return out;
+}
 export async function loadPeaks(p, radiusKm = 30) {
+  const osm = await loadOsm(p, radiusKm),
+    usgs = await usgsNear(p, radiusKm);
+  if (osm == null && !usgs.length) return null;
+  return merge(
+    (osm ?? []).map(o => ({ ...o, src: o.src ?? "OSM" })),
+    usgs,
+  );
+}
+async function loadOsm(p, radiusKm) {
   const key = "sky.peaks.v2." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
   if (MEM.has(key)) return MEM.get(key);
   try {

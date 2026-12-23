@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798067270";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798067270";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798067270";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798067270";
-import { sightPeaks } from "./terrain.js?v=1798067270";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798067270";
-import { declination } from "./vendor/geomag.min.js?v=1798067270";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798067270";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798067270";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798067270";
+import { HOUR } from "./astro.js?v=1798068107";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798068107";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798068107";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798068107";
+import { sightPeaks } from "./terrain.js?v=1798068107";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798068107";
+import { declination } from "./vendor/geomag.min.js?v=1798068107";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798068107";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798068107";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798068107";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798067270");
+    const r = await fetch("data/messier.json?v=1798068107");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -299,7 +299,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798067270")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798068107")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -315,7 +315,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798067270")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798068107")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -483,7 +483,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798067270")).json(),
+    const d = await (await fetch("data/stars.json?v=1798068107")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -657,6 +657,42 @@ async function startGlobe(N) {
   });
   GLOBE.resize();
 }
+// Every named peak found around the place, with why it is or isn't labelled, so the labels can be checked.
+function peakListHtml() {
+  const k = placeKey(),
+    list = PEAKS.get(k);
+  const ft = F(),
+    h = m => (ft ? Math.round(m / 0.3048).toLocaleString() + " ft" : Math.round(m).toLocaleString() + " m"),
+    dst = km => (ft ? (km / 1.609).toFixed(1) + " mi" : km.toFixed(1) + " km");
+  const cmp = a =>
+    ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][Math.round(a / 22.5) % 16];
+  let body;
+  if (PEAKLOAD.has(k)) body = '<p class="note">Finding peaks and checking each line of sight…</p>';
+  else if (list == null) body = '<p class="note">Couldn\'t load peak names. Tap ↻ at the top to try again.</p>';
+  else {
+    const shown = new Map((peaksInView(S.place, list, envNow()?.hz) ?? []).map(p => [p.name + p.lat, p]));
+    const rows = [...list].filter(p => p.az != null).sort((a, b) => shown.has(b.name + b.lat) - shown.has(a.name + a.lat) || a.km - b.km);
+    const nShown = rows.filter(p => shown.has(p.name + p.lat)).length;
+    body =
+      `<p class="note">${rows.length} named peaks within ${ft ? "19 mi" : "30 km"} · ${nShown} labelled. Sources: OpenStreetMap and USGS. Tap “map” to check a spot.</p>` +
+      '<div class="pkscroll">' +
+      rows
+        .map(p => {
+          const on = shown.has(p.name + p.lat);
+          const why = on
+            ? shown.get(p.name + p.lat).blocking
+              ? "Labelled · forms the skyline"
+              : "Labelled · in view"
+            : p.vis === false
+              ? `Hidden · ground ${dst(p.blockKm)} away rises ${p.blockBy.toFixed(1)}° above it`
+              : "Not labelled · well below a farther ridge";
+          return `<div class="pkrow${on ? " on" : ""}"><div><b>${esc(p.name)}</b><span>${h(p.ele)}${p.eleFromMap ? " (from terrain)" : ""} · ${dst(p.km)} ${cmp(p.az)} (${Math.round(p.az)}°) · ${p.alt.toFixed(1)}° up</span><span class="why">${why} · ${esc(p.src ?? "")}</span></div><a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=15/${p.lat}/${p.lon}" target="_blank" rel="noopener">map</a></div>`;
+        })
+        .join("") +
+      "</div>";
+  }
+  return `<details class="pklist"${S.pklOpen ? " open" : ""}><summary>Peaks around here — check the labels</summary>${body}</details>`;
+}
 function render3dView(N) {
   const sel = sel3d();
   if (!store.get("ds3dInit", false)) {
@@ -718,6 +754,7 @@ function render3dView(N) {
       <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button><button class="startog" data-detail3 aria-pressed="${store.get("ds3dDetail", false)}" aria-label="Detailed mode: peak names and bearings">⛰</button><button class="startog" data-compass3 aria-pressed="${COMPASS.on}" aria-label="Compass: point your phone at the sky">🧭</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
     ${card}
+    ${store.get("ds3dDetail", false) ? `<div id="pklw">${peakListHtml()}</div>` : ""}
     ${S.hzLoading ? '<p class="note"><b>Loading the precise skyline…</b> (about 8–12 MB the first time at this place, then saved)</p>' : ""}
     ${picker}
     <p class="evfoot">Precise skyline: about 15 m terrain detail to 5 km, 30 m to 30 km and distant ranges to 80 km, checked three times per degree; Standard: about 60–120 m to 30 km. The choice applies everywhere a skyline is used. Drag to look around, pinch or use + and − to zoom, slide the time, tap an object to select it. <span id="peaknote"></span> Your real skyline is in green; the faint dashed line is the true level horizon (0°). ⛰ turns on detailed mode: named peaks (from OpenStreetMap, placed by their real elevation and distance), bearings every 10° and altitude labels. Stars (★ to hide) are the ones you could actually see at that time from here: fainter ones are left out for light pollution, moonlight, twilight and haze. Positions are computed for this place; the ISS shows only during its passes. Stars: Yale Bright Star Catalogue.</p>`
@@ -743,6 +780,8 @@ function render3dView(N) {
       .then(list => {
         PEAKLOAD.delete(k);
         PEAKS.set(k, list);
+        const w = $("pklw");
+        if (w) w.innerHTML = peakListHtml();
         VIEW?.draw();
         if (list == null) setTimeout(() => PEAKS.get(k) === null && (PEAKS.delete(k), S.deep && S.ds3dView && renderDeep()), 30000); // one quiet retry
       });
@@ -886,6 +925,13 @@ document.addEventListener("click", e => {
   if (g("[data-detail3]", () => (store.set("ds3dDetail", !store.get("ds3dDetail", false)), renderDeep()))) return;
   g("[data-now3]", () => ((S.ds3dT = Date.now()), renderDeep()));
 });
+document.addEventListener(
+  "toggle",
+  e => {
+    if (e.target.classList?.contains("pklist")) S.pklOpen = e.target.open;
+  },
+  true,
+);
 // The app's refresh button also retries peak names that failed to load.
 document.addEventListener("click", e => {
   if (!e.target.closest("#refreshBtn")) return;

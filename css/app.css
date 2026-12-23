@@ -2422,3 +2422,56 @@ html.deep main {
 .hzsel {
   max-width: none;
 }
+.pklist {
+  margin: 10px 0;
+  border: 1px solid var(--line, #33415a);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+.pklist summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.pkrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  opacity: 0.6;
+}
+.pkrow.on {
+  opacity: 1;
+}
+.pkrow b {
+  display: block;
+}
+.pkrow span {
+  display: block;
+  font-size: 0.85em;
+  color: var(--muted, #9fb0c8);
+}
+.pkrow .why {
+  font-size: 0.8em;
+}
+.pkrow.on .why {
+  color: #e9d48f;
+}
+.pkrow a {
+  color: #8fc1ff;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.pkscroll {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.pkrow > div {
+  min-width: 0;
+  flex: 1;
+}
+.pkrow a {
+  flex-shrink: 0;
+  padding: 6px 4px;
+}

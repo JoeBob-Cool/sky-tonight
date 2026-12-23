@@ -133,13 +133,28 @@ export async function sightPeaks(p, h0, list) {
     if (!(ele > -1e8)) continue;
     const altOf = (h, dd) => Math.atan2(h - h0 - (dd * dd) / (2 * R_EFF), dd) / D2R_T;
     const alt = altOf(ele, d);
-    let block = -90;
+    let block = -90,
+      blockD = 0;
     for (let dd = 120; dd < d - 120; dd += dd < 3000 ? 30 : Math.max(60, dd * 0.006)) {
       const [la, lo] = dest(p.lat, p.lon, az, dd),
         h = H(la, lo, dd);
-      if (!isNaN(h)) block = Math.max(block, altOf(h, dd));
+      if (!isNaN(h)) {
+        const b = altOf(h, dd);
+        if (b > block) ((block = b), (blockD = dd));
+      }
     }
-    out.push({ ...k, ele: Math.round(ele), az, alt, km: d / 1000, vis: alt >= block - 0.15 });
+    const vis = alt >= block - 0.15;
+    out.push({
+      ...k,
+      ele: Math.round(ele),
+      eleFromMap: !isFinite(k.ele),
+      az,
+      alt,
+      km: d / 1000,
+      vis,
+      blockKm: vis ? 0 : blockD / 1000,
+      blockBy: vis ? 0 : block - alt,
+    });
   }
   return out;
 }
