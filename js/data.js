@@ -1,8 +1,8 @@
 // Data loaders. Weather comes back in Celsius and km/h; the screens convert.
-import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1798000522";
+import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1798006485";
 
-export const SHEET = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/gviz/tq?tqx=out:csv&headers=1";
-export const SHEET_VIEW = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/edit";
+export const SHEET = "https://docs.google.com/spreadsheets/d/1JIB8_D0bfzETF40m1bwZYjDbKVsWinMlfiZvPdXuIfk/gviz/tq?tqx=out:csv&headers=1&sheet=Sheet1";
+export const SHEET_VIEW = "https://docs.google.com/spreadsheets/d/1JIB8_D0bfzETF40m1bwZYjDbKVsWinMlfiZvPdXuIfk/edit";
 export const HOME = { id: "home", name: "Johnson City", admin: "Tennessee", cc: "US", lat: 36.3134, lon: -82.3535 };
 export const JANE = { id: "jane", name: "Jane Bald", admin: "Roan Highlands", cc: "US", lat: 36.1093, lon: -82.0917, elev: 1770 };
 export const STATES = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming", DC: "District of Columbia" };
@@ -90,7 +90,12 @@ export async function nameSpot(lat, lon) {
 }
 
 // The ASTRO sheet, read live.
-export async function loadEvents() { const r = await fetch(SHEET); if (!r.ok) throw new Error("Sheet answered " + r.status); return readSheet(await r.text()); }
+const OLD_SHEET = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/gviz/tq?tqx=out:csv&headers=1";
+// Reads the Claude-linked sheet; falls back to the original sheet if it can't be read.
+export async function loadEvents() {
+  for (const url of [SHEET, OLD_SHEET]) { try { const r = await fetch(url); if (!r.ok) continue; const ev = readSheet(await r.text()); if (ev.length) return ev; } catch {} }
+  throw new Error("Couldn't read the events sheet");
+}
 
 // Radar frames from RainViewer (past 2 hours, 10-minute steps, zoom 7 at most).
 export async function radarFrames() { const j = await getJSON("https://api.rainviewer.com/public/weather-maps.json"); return { host: j.host, frames: j.radar?.past ?? [] }; }

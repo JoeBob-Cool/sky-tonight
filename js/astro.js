@@ -81,7 +81,7 @@ const readSheet = text => { const rows = parseCSV(text), h = rows.findIndex(r =>
   const get = (r, test) => { const i = col(test), v = i < 0 ? "" : String(r[i] ?? "").replace(/\s+/g, " ").trim(); return /^(n\/?a|[—–-])$/i.test(v) ? "" : v; };
   return rows.slice(h + 1).map(r => ({ d: dayFrom(r[cDate] ?? ""), s: shortOf((r[cName] ?? "").trim()), n: (r[cName] ?? "").replace(/\s+/g, " ").trim(), type: get(r, c => /^\s*type\s*$/i.test(c)), lens: get(r, c => /lens/i.test(c)), r: Math.round(parseFloat(r[cRate] ?? "")),
     x: { peak: get(r, c => /peak/i.test(c)), win: get(r, c => /window/i.test(c)), phase: get(r, c => /phase/i.test(c)), lit: get(r, c => /lit/i.test(c)),
-      zhr: get(r, c => /zhr|intensity/i.test(c)), notes: get(r, c => /^\s*notes\s*$/i.test(c)), why: get(r, c => /rationale/i.test(c)) } })).filter(x => x.s && !isNaN(x.d)).map(x => ({ ...x, r: x.r >= 1 && x.r <= 10 ? x.r : null })).sort((a, b) => a.d - b.d); };
+      zhr: get(r, c => /zhr|intensity/i.test(c)), notes: get(r, c => /^\s*notes\s*$/i.test(c)), why: get(r, c => /rationale/i.test(c)) }, target: get(r, c => /compass/i.test(c)) })).filter(x => x.s && !isNaN(x.d)).map(x => ({ ...x, r: x.r >= 1 && x.r <= 10 ? x.r : null })).sort((a, b) => a.d - b.d); };
 
 
 export { HOUR, DAY, dayAt, formatOf, dayOf, sayDay, daysUntil, moonPhase, MOON_NAMES, nextMoonPhases, moonAt, RAD, moonSky, moonUp, moonTimes, sunSky, sunAlt, crossings, sunDay, parseCSV, dayFrom, shortOf, readSheet };
