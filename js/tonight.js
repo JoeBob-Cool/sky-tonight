@@ -1,9 +1,9 @@
 // Tonight's sky: twilight chart, dark window, moon.
-import { DAY, HOUR, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798051104";
-import { lpAt } from "./data.js?v=1798051104";
-import { $, S, clock, midnightOf, span, today } from "./core.js?v=1798051104";
-import { coreStateAt } from "./rating.js?v=1798051104";
-import { bars } from "./other.js?v=1798051104";
+import { DAY, HOUR, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798051588";
+import { lpAt } from "./data.js?v=1798051588";
+import { $, S, clock, midnightOf, span, today } from "./core.js?v=1798051588";
+import { coreStateAt } from "./rating.js?v=1798051588";
+import { bars } from "./other.js?v=1798051588";
 
 // ---------- tonight ----------
 export const ZONES = [
@@ -212,10 +212,41 @@ export async function placeLp() {
       S.lp = false;
     }
   }
+  renderLp();
+}
+function renderLp() {
   const el = $("lpLine");
   if (!el) return;
-  el.innerHTML = S.lp ? `Sky here: <b>${S.lp.mpsas.toFixed(2)} mag/arcsec²</b> · zone ${S.lp.zone} (light pollution atlas)` : "";
+  el.innerHTML = S.lp
+    ? `Sky here: <b>${S.lp.mpsas.toFixed(2)} mag/arcsec²</b><button class="lpi${S.lpInfo ? " on" : ""}" aria-label="What sky brightness means" aria-expanded="${!!S.lpInfo}">i</button> · zone ${S.lp.zone} (light pollution atlas)${S.lpInfo ? lpInfoHtml(S.lp.mpsas) : ""}`
+    : "";
 }
+// Bortle classes with their approximate sky-meter (SQM) ranges and Milky Way notes, from Bortle's 2001 Sky & Telescope
+// scale as summarized on Wikipedia's "Bortle scale" page.
+const BORTLE = [
+  [1, 21.76, "Excellent dark site: Milky Way casts shadows"],
+  [2, 21.6, "Truly dark: summer Milky Way highly structured"],
+  [3, 21.3, "Rural: summer Milky Way still complex"],
+  [4, 20.8, "Brighter rural: impressive overhead, little detail"],
+  [4.5, 20.3, "Transition: vague below 10–15°, rift clear overhead"],
+  [5, 19.25, "Suburban: washed out overhead, gone near horizon"],
+  [6, 18.5, "Bright suburban: visible only near straight up"],
+  [7, 18.0, "Suburban/urban: nearly or totally invisible"],
+  [8, 0, "City or inner-city sky"],
+];
+function lpInfoHtml(v) {
+  const here = BORTLE.findIndex(b => v >= b[1]);
+  const rows = BORTLE.map(
+    (b, i) =>
+      `<span class="${i === here ? "here" : ""}">${b[1] ? b[1].toFixed(2) + "+" : "< 18.00"}</span><span class="${i === here ? "here" : ""}">${i === here ? "Here · " : ""}Class ${b[0]}${b[0] === 8 ? "–9" : ""} · ${b[2]}</span>`,
+  );
+  return `<div class="lpinfo"><p>How brightly the night sky glows from light pollution alone, straight up, with no moon. Higher numbers mean a darker sky; each step of 1 is about 2.5× brighter.</p><div class="lpscale">${rows.join("")}</div><p class="dim">Rough match to the Bortle dark-sky scale. This value comes from a light pollution model, not a meter reading on site.</p></div>`;
+}
+document.addEventListener("click", e => {
+  if (!e.target.closest(".lpi")) return;
+  S.lpInfo = !S.lpInfo;
+  renderLp();
+});
 export function renderTonight() {
   if (S.aur) return;
   if (S.mw) return document.dispatchEvent(new Event("mw-render"));

@@ -1516,3 +1516,12 @@ html:not(.desk) #tonight .head h2 { font-size: 19px; white-space: nowrap; min-wi
 html:not(.desk) #tonight .head .tools { gap: 4px; flex: none; }
 html:not(.desk) #auroraBtn, html:not(.desk) #mwBtn, html:not(.desk) #twMode { padding-left: 8px; padding-right: 8px; }
 .hilo .uvchip { vertical-align: 2px; }
+/* Sky brightness (i) button and its explanation */
+.lpi { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; margin-left: 6px; border-radius: 50%; border: 1px solid var(--dim); background: none; color: var(--ink); font: italic 11px Georgia, serif; vertical-align: 1px; cursor: pointer; }
+.lpi.on { background: var(--box2); }
+.lpinfo { margin-top: 10px; background: var(--box2); border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.5; }
+.lpinfo p { margin: 0 0 8px; }
+.lpinfo p.dim { margin: 0; color: var(--dim); }
+.lpscale { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin-bottom: 8px; }
+.lpscale span:nth-child(odd) { color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lpscale span.here { color: var(--accent); font-weight: 600; }
