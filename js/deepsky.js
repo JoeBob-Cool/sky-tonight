@@ -1,10 +1,11 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798057206";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798057206";
-import { compassOf, deepNight } from "./rating.js?v=1798057206";
-import { pct, skylineSvg } from "./events.js?v=1798057206";
-import { cometNeeds, cometsTonight, issAge, issPasses, loadOrbits } from "./orbits.js?v=1798057206";
+import { HOUR } from "./astro.js?v=1798057922";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798057922";
+import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798057922";
+import { pct, skylineSvg } from "./events.js?v=1798057922";
+import { makeView } from "./sky3d.js?v=1798057922";
+import { cometNeeds, cometsTonight, issAge, issPasses, loadOrbits } from "./orbits.js?v=1798057922";
 
 const TYPE = {
   G: "Galaxy",
@@ -63,7 +64,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798057206");
+    const r = await fetch("data/messier.json?v=1798057922");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -80,12 +81,14 @@ function night() {
   if (S.dsNight && S.dsKey === key) return S.dsNight;
   const N = deepNight(S.place, envNow() ?? {}, midnightOf(today()) + 12 * HOUR, CAT);
   if (!N) return null;
-  N.objs.forEach(R => (R._key = "ds:" + R.o.m));
+  N.objs.forEach(R => ((R.key = "m" + R.o.m), (R._key = "ds:" + R.key)));
   const env = envNow() ?? {};
   N.iss = issPasses(S.place, env, 3);
   N.comets = cometsTonight(S.place, env, N, 10);
   [...N.iss, ...N.comets].forEach(R => (R._key = "ds:" + R.key));
+  N.moon = moonItem(N);
   S.dsLive = new Map([...N.objs, ...N.iss, ...N.comets].map(R => [R._key, R]));
+  N.byKey = new Map([...N.objs, ...N.iss, ...N.comets, N.moon].map(R => [R.key, R]));
   S.dsNight = N;
   S.dsKey = key;
   return N;
@@ -110,13 +113,46 @@ function upTxt(R) {
   if (R.last === R.night.end || R.last >= n.end - 10 * 60e3) return `Rises ${clock(R.first)}`;
   return `${clock(R.first)}–${clock(R.last)}`;
 }
+// The moon as a 3D-sky item (not rated; shown for orientation).
+function moonItem(N) {
+  const A = window.Astronomy;
+  return {
+    key: "moon",
+    kind: "moon",
+    pathName: "Moon",
+    night: { start: N.start, end: N.end },
+    posAt: ms => {
+      const t = A.MakeTime(new Date(ms)),
+        obs = new A.Observer(S.place.lat, S.place.lon, S.place.elev ?? 0),
+        eq = A.Equator("Moon", t, obs, true, true),
+        h = A.Horizon(t, obs, eq.ra, eq.dec, "normal");
+      return { az: h.azimuth, alt: h.altitude };
+    },
+  };
+}
+// Objects shown in the 3D sky (remembered on this phone).
+export const sel3d = () => (S.ds3d ??= new Set(store.get("ds3d", null) ?? []));
+const save3d = () => store.set("ds3d", [...sel3d()]);
+export function toggle3d(key, on) {
+  const s = sel3d();
+  if (on ?? !s.has(key)) s.add(key);
+  else s.delete(key);
+  save3d();
+}
+// One list row: tap the row to add it to (or take it off) the 3D sky; tap ▾ for all its details.
+function itemHtml(R, title, sub, odds) {
+  const inS = sel3d().has(R.key),
+    open = S.dsOpen === R.key;
+  return `<div class="dsitem${open ? " open" : ""}"><button class="dsrow" data-tog="${R.key}" aria-pressed="${inS}"><span><b>${title}</b><small>${sub}</small></span><span class="dsodds">${odds}</span><span class="in3d${inS ? " on" : ""}" title="${inS ? "In the 3D sky" : "Add to the 3D sky"}">${inS ? "✓ 3D" : "+ 3D"}</span></button><button class="dsmore" data-more="${R.key}" aria-expanded="${open}" aria-label="Details">▾</button></div>${open ? `<div class="dsdetail">${detailHtml(R)}</div>` : ""}`;
+}
 function rowHtml(R) {
   const o = R.o,
     sub = R.best
       ? `${TYPE[o.t] ?? o.t} · best ${clock(R.best.ms)}`
       : `${TYPE[o.t] ?? o.t} · ${R.first ? "too low or too bright out" : "not up tonight"}`;
-  return `<button class="dsrow" data-ds="${o.m}"><span><b>${esc(label(o))}</b><small>${esc(sub)}</small></span><span class="dsodds">${R.best ? pct(R.chance) : "--"}</span></button>`;
+  return itemHtml(R, esc(label(o)), esc(sub), R.best ? pct(R.chance) : "--");
 }
+const detailHtml = R => (R.kind === "deep" ? objectBody(R) : orbitBody(R));
 export async function renderDeep() {
   if (!S.deep) return;
   const box = $("deepView");
@@ -131,9 +167,9 @@ export async function renderDeep() {
     return;
   }
   const N = night();
-  if (S.dsSel) return typeof S.dsSel === "string" ? renderOrbit(N, S.dsSel) : renderObject(N, S.dsSel);
+  if (S.ds3dView) return render3dView(N);
   const q = (S.dsQ ?? "").trim().toLowerCase();
-  const head = `<div class="head"><h2>Deep sky · tonight <small class="wiptag">WIP</small></h2></div>
+  const head = `<div class="head"><h2>Deep sky · tonight <small class="wiptag">WIP</small></h2><div class="tools"><button class="chip" data-open3d aria-label="Open the 3D sky">3D${sel3d().size ? ` · ${sel3d().size}` : ""}</button></div></div>
     <input id="dsSearch" type="search" placeholder="Search: M42, Orion, galaxy…" value="${esc(S.dsQ ?? "")}" autocomplete="off" aria-label="Search objects" />`;
   let body;
   if (q) {
@@ -159,6 +195,156 @@ export async function renderDeep() {
   box.innerHTML = `${head}<div id="dsList">${body}</div>
     <p class="evfoot">Chance to see = naked eye, from a dark-adapted spot at this place: the object's brightness and size against the sky's darkness (light pollution, moon, twilight, haze), then clouds. Counted once the sun is 12° down and the object is 3° above your skyline. It's an estimate fitted to the Bortle scale's naked-eye notes; binoculars show far more. Catalog: OpenNGC (CC BY-SA 4.0).</p>`;
 }
+// ---------- 3D sky ----------
+// Short label for the sky view, and a position function for any item.
+const shortOf = R => (R.kind === "deep" ? "M" + R.o.m : R.kind === "comet" ? R.pathName : R.kind === "iss" ? "ISS" : "Moon");
+const longOf = R =>
+  R.kind === "deep" ? label(R.o) : R.kind === "comet" ? R.c.name : R.kind === "iss" ? `ISS ${dayClock(R.start)}` : "Moon";
+function posOf(R, ms) {
+  if (R.kind === "iss") return ms >= R.start && ms <= R.end ? R.posAt(ms) : null; // only during its pass
+  if (R.posAt) return R.posAt(ms);
+  return starAltAz(R.rad.ra, R.rad.dec, ms, observer(S.place));
+}
+function moonPath(N) {
+  const out = [];
+  for (let ms = N.start; ms <= N.end; ms += 15 * 60e3) out.push({ ms, ...N.moon.posAt(ms) });
+  return out;
+}
+let VIEW = null;
+function render3dView(N) {
+  const sel = sel3d();
+  if (!sel.size) {
+    // First visit: start with tonight's three best objects.
+    N.objs
+      .filter(R => R.best)
+      .sort((a, b) => b.chance - a.chance)
+      .slice(0, 3)
+      .forEach(R => sel.add(R.key));
+    save3d();
+  }
+  const items = [...sel].map(k => N.byKey.get(k)).filter(Boolean);
+  if (!items.find(R => R.key === S.ds3dHi)) S.ds3dHi = items[0]?.key ?? null;
+  const inNight = Date.now() >= N.start && Date.now() <= N.end;
+  if (S.ds3dT == null || S.ds3dT < N.start || S.ds3dT > N.end) S.ds3dT = inNight ? Date.now() : N.start + (N.end - N.start) / 2;
+  const tab = S.ds3dTab ?? "sky";
+  const chips = items
+    .map(
+      R =>
+        `<span class="chip3 ${R.key === S.ds3dHi ? "sel" : ""}"><button data-hi3="${R.key}">${esc(longOf(R))}</button><button class="x" data-rm3="${R.key}" aria-label="Remove ${esc(longOf(R))}">×</button></span>`,
+    )
+    .join("");
+  const q = (S.ds3dQ ?? "").trim().toLowerCase();
+  const pool = [N.moon, ...N.iss.filter(R => R.start <= N.end && R.end >= N.start), ...N.comets, ...N.objs];
+  const hits = q
+    ? pool
+        .filter(R => {
+          const hay = (
+            R.kind === "deep" ? [`m${R.o.m}`, `m ${R.o.m}`, R.o.id, ...(R.o.names || []), TYPE[R.o.t], CON[R.o.con]] : [longOf(R), R.kind]
+          )
+            .join("|")
+            .toLowerCase();
+          return hay.includes(q);
+        })
+        .slice(0, 8)
+    : [];
+  const hi = N.byKey.get(S.ds3dHi);
+  let card = "";
+  if (hi) {
+    const p = posOf(hi, S.ds3dT);
+    const where =
+      p && p.alt > 0
+        ? `${Math.round(p.alt)}° high, ${Math.round(p.az)}° ${compassOf(p.az)} at ${clock(S.ds3dT)}`
+        : `below the horizon at ${clock(S.ds3dT)}`;
+    const right = hi.kind === "deep" ? (hi.best ? pct(hi.chance) : "--") : hi.kind === "comet" ? `mag ${hi.mag.toFixed(1)}` : "";
+    card = `<div class="card3"><div><b>${esc(longOf(hi))}</b><small>${where}${hi.best ? ` · best ${clock(hi.best.ms)}` : ""}</small></div><span class="dsodds">${right}</span></div>`;
+  }
+  $("deepView").innerHTML =
+    `<div id="sky3d"><div class="head"><button class="chip icon" data-close3d>‹ Back</button><h2>3D · tonight <small class="wiptag">WIP</small></h2>
+      <div class="tools seg"><button data-tab3="sky" aria-pressed="${tab === "sky"}">Sky</button><button data-tab3="earth" aria-pressed="${tab === "earth"}">Earth</button></div></div>
+    ${
+      tab === "earth"
+        ? '<p class="note">The 3D Earth (globe with the ISS orbit, your spot and day and night) is next on the list.</p>'
+        : `<div class="cvwrap"><canvas id="cv3d" aria-label="3D sky view: drag to look around, pinch to zoom, tap an object to select it"></canvas>
+      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button></div></div>
+    <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
+    ${card}
+    <div class="chips3">${chips || '<span class="note">Nothing chosen yet. Add objects below or with “+ 3D” in the list.</span>'}</div>
+    <input id="s3d" type="search" placeholder="Add an object: M13, comet, Moon…" value="${esc(S.ds3dQ ?? "")}" autocomplete="off" aria-label="Add an object" />
+    <div id="s3dres">${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b></span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>
+    <p class="evfoot">Drag to look around, pinch or use + and − to zoom, slide the time, tap an object to select it. Your real skyline is in green. Positions are computed for this place; the ISS shows only during its passes.</p>`
+    }</div>`;
+  if (tab !== "sky") return;
+  const cv = $("cv3d"),
+    obs = observer(S.place),
+    A = window.Astronomy;
+  const state = () => {
+    const t = S.ds3dT,
+      eq = A.Equator("Sun", A.MakeTime(new Date(t)), obs, true, true),
+      sunAlt = A.Horizon(A.MakeTime(new Date(t)), obs, eq.ra, eq.dec, "normal").altitude;
+    const its = [...sel3d()]
+      .map(k => N.byKey.get(k))
+      .filter(Boolean)
+      .map(R => ({
+        key: R.key,
+        kind: R.kind,
+        short: shortOf(R),
+        pos: posOf(R, t),
+        path: R.key === S.ds3dHi ? (R.kind === "moon" ? moonPath(N) : R.path) : null,
+      }));
+    return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt };
+  };
+  const keep = VIEW ? { az: VIEW.az, alt: VIEW.alt, fov: VIEW.fov } : {};
+  VIEW = makeView(cv, { ...keep, state, onPick: k => ((S.ds3dHi = k), renderDeep()) });
+  if ((S.ds3dJump || keep.az == null) && hi) {
+    S.ds3dJump = false;
+    const p = posOf(hi, S.ds3dT) ?? hi.best ?? hi.peakPt;
+    if (p) VIEW.lookAt(p.az, p.alt);
+  }
+  VIEW.resize();
+}
+document.addEventListener("input", e => {
+  if (e.target.id === "t3d") {
+    S.ds3dT = +e.target.value;
+    $("t3dl").textContent = clock(S.ds3dT);
+    VIEW?.draw();
+  }
+  if (e.target.id === "s3d") {
+    S.ds3dQ = e.target.value;
+    const pos = e.target.selectionStart;
+    renderDeep().then(() => {
+      const el = $("s3d");
+      if (el) {
+        el.focus();
+        el.setSelectionRange(pos, pos);
+      }
+    });
+  }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "t3d") renderDeep(); // refresh the card after sliding
+});
+document.addEventListener("click", e => {
+  const g = (sel, fn) => {
+    const b = e.target.closest(sel);
+    if (b) fn(b);
+    return !!b;
+  };
+  if (g("[data-hi3]", b => ((S.ds3dHi = b.dataset.hi3), (S.ds3dJump = true), renderDeep()))) return;
+  if (g("[data-rm3]", b => (toggle3d(b.dataset.rm3, false), renderDeep()))) return;
+  if (
+    g("[data-add3]", b => {
+      toggle3d(b.dataset.add3);
+      if (sel3d().has(b.dataset.add3)) ((S.ds3dHi = b.dataset.add3), (S.ds3dJump = true));
+      renderDeep();
+    })
+  )
+    return;
+  if (g("[data-tab3]", b => ((S.ds3dTab = b.dataset.tab3), renderDeep()))) return;
+  if (g("[data-zoom3]", b => VIEW?.zoom(+b.dataset.zoom3))) return;
+  g("[data-now3]", () => ((S.ds3dT = Date.now()), renderDeep()));
+});
+window.addEventListener("resize", () => VIEW?.resize());
+
 // ---------- ISS and comets ----------
 // "Tonight 6:42 PM" / "Tomorrow …" / "Fri …", in the place's time zone.
 const dayClock = ms => {
@@ -175,9 +361,13 @@ function issHtml(N) {
   const stale =
     age > 4 ? `<p class="note">The ISS orbit data is ${Math.round(age)} days old, so times may be off by a few minutes.</p>` : "";
   const rows = N.iss
-    .map(
-      R =>
-        `<button class="dsrow" data-ds="${R.key}"><span><b>${dayClock(R.start)}</b><small>${compassOf(R.startPt.az)} → ${compassOf(R.endPt.az)} · ${Math.max(1, Math.round((R.end - R.start) / 60e3))} min · max ${Math.round(R.peakPt.alt)}°</small></span><span class="dsodds">${passKind(R)}</span></button>`,
+    .map(R =>
+      itemHtml(
+        R,
+        dayClock(R.start),
+        `${compassOf(R.startPt.az)} → ${compassOf(R.endPt.az)} · ${Math.max(1, Math.round((R.end - R.start) / 60e3))} min · max ${Math.round(R.peakPt.alt)}°`,
+        passKind(R),
+      ),
     )
     .join("");
   return `<h3 class="sub">ISS passes <small>next 3 days</small></h3>${stale}${rows || '<p class="note">No visible ISS passes here in the next 3 days (it has to be sunlit while your sky is dark).</p>'}`;
@@ -185,19 +375,18 @@ function issHtml(N) {
 function cometsHtml(N) {
   if (!S.dsOrb?.comets) return `<h3 class="sub">Comets</h3><p class="note">Comet data hasn't downloaded yet; it updates once a day.</p>`;
   const rows = N.comets
-    .map(
-      R =>
-        `<button class="dsrow" data-ds="${R.key}"><span><b>${esc(R.c.name)}</b><small>in ${esc(R.con)} · ${R.best ? `best ${clock(R.best.ms)}, ${Math.round(R.best.alt)}° ${compassOf(R.best.az)}` : "not up in a dark sky tonight"}</small></span><span class="dsodds">mag ${R.mag.toFixed(1)}<span class="unc">uncertain</span></span></button>`,
+    .map(R =>
+      itemHtml(
+        R,
+        esc(R.c.name),
+        `in ${esc(R.con)} · ${R.best ? `best ${clock(R.best.ms)}, ${Math.round(R.best.alt)}° ${compassOf(R.best.az)}` : "not up in a dark sky tonight"}`,
+        `mag ${R.mag.toFixed(1)}<small class="unc">uncertain</small>`,
+      ),
     )
     .join("");
   return `<h3 class="sub">Comets <small>brighter than mag 10</small></h3>${rows || '<p class="note">No comets are predicted brighter than magnitude 10 tonight.</p>'}`;
 }
-function renderOrbit(N, key) {
-  const R = [...(N.iss ?? []), ...(N.comets ?? [])].find(x => x.key === key);
-  if (!R) {
-    S.dsSel = null;
-    return renderDeep();
-  }
+function orbitBody(R) {
   const T = [],
     tile = (k, v, sub) => T.push(`<div class="fact"><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`);
   let title, sub, about, foot;
@@ -253,19 +442,13 @@ function renderOrbit(N, key) {
   const sky = envNow()?.hz
     ? skylineSvg(R, envNow().hz)
     : '<p class="note">The skyline appears once the terrain for this place has loaded.</p>';
-  $("deepView").innerHTML = `<div class="head"><button class="chip icon" data-dsback>‹ Back</button></div>
-    <h2 class="dstitle">${esc(title)}</h2><p class="note">${esc(sub)}</p>
+  return `<p class="note">${esc(sub)}</p>
     <div class="facts mini evtiles">${T.join("")}</div>
     <h3 class="sub">Path</h3>${sky}
     <h3 class="sub">About</h3><div class="dssteps">${about.map(([k, v]) => `<div class="dsstep"><span>${k}</span><b>${v}</b></div>`).join("")}</div>
     <p class="evfoot">${foot}</p>`;
 }
-function renderObject(N, m) {
-  const R = N.objs.find(x => x.o.m === m);
-  if (!R) {
-    S.dsSel = null;
-    return renderDeep();
-  }
+function objectBody(R) {
   const o = R.o,
     b = R.best;
   const T = [],
@@ -304,8 +487,7 @@ function renderObject(N, m) {
   const sky = envNow()?.hz
     ? skylineSvg(R, envNow().hz)
     : '<p class="note">The skyline appears once the terrain for this place has loaded.</p>';
-  $("deepView").innerHTML = `<div class="head"><button class="chip icon" data-dsback>‹ Back</button></div>
-    <h2 class="dstitle">${esc(label(o))}</h2><p class="note">${esc(TYPE[o.t] ?? o.t)} in ${esc(CON[o.con] ?? o.con)}${o.names?.[1] ? ` · also "${esc(o.names[1])}"` : ""}</p>
+  return `<p class="note">${esc(TYPE[o.t] ?? o.t)} in ${esc(CON[o.con] ?? o.con)}${o.names?.[1] ? ` · also "${esc(o.names[1])}"` : ""}</p>
     <div class="facts mini evtiles">${T.join("")}</div>
     <h3 class="sub">Path tonight</h3>${sky}
     <h3 class="sub">About</h3><div class="facts mini evtiles">${A.join("")}</div>${o.note ? `<p class="note">${esc(o.note)}</p>` : ""}
@@ -327,15 +509,26 @@ document.addEventListener("input", e => {
 document.addEventListener("click", e => {
   const m = e.target.closest("[data-mode]");
   if (m && m.closest("#modebar")) return showDeep(m.dataset.mode === "deep");
-  const r = e.target.closest("[data-ds]");
-  if (r) {
-    S.dsSel = /^\d+$/.test(r.dataset.ds) ? +r.dataset.ds : r.dataset.ds;
+  const t = e.target.closest("[data-tog]");
+  if (t && !t.closest("#sky3d")) {
+    toggle3d(t.dataset.tog);
+    renderDeep();
+    return;
+  }
+  const mo = e.target.closest("[data-more]");
+  if (mo) {
+    S.dsOpen = S.dsOpen === mo.dataset.more ? null : mo.dataset.more;
+    renderDeep();
+    return;
+  }
+  if (e.target.closest("[data-open3d]")) {
+    S.ds3dView = true;
     renderDeep();
     window.scrollTo(0, 0);
     return;
   }
-  if (e.target.closest("[data-dsback]")) {
-    S.dsSel = null;
+  if (e.target.closest("[data-close3d]")) {
+    S.ds3dView = false;
     renderDeep();
   }
 });

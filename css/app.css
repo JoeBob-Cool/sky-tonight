@@ -1861,7 +1861,7 @@ html:not(.desk) #twMode {
   color: var(--accent);
   font-weight: 600;
 }
-/* Bottom bar: Weather / Deep sky */
+/* Bottom bar: Weather / Deep sky (slim) */
 #modebar {
   position: fixed;
   left: 0;
@@ -1870,37 +1870,83 @@ html:not(.desk) #twMode {
   z-index: 900;
   display: flex;
   justify-content: center;
-  gap: 8px;
-  background: var(--ground);
+  gap: 6px;
+  background: rgba(27, 38, 51, 0.94);
+  backdrop-filter: blur(6px);
   border-top: 1px solid var(--track);
-  padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+  padding: 3px 12px calc(3px + env(safe-area-inset-bottom));
 }
 #modebar button {
-  flex: 0 1 200px;
+  flex: 0 1 170px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  gap: 7px;
   background: none;
   border: 0;
+  border-radius: 999px;
   color: var(--dim);
   font: inherit;
-  font-size: 12px;
-  padding: 4px 0;
+  font-size: 13px;
+  padding: 5px 0;
   cursor: pointer;
 }
 #modebar svg {
-  width: 22px;
+  width: 26px;
   height: 22px;
+}
+#modebar .sun {
+  fill: #8fa0b3;
+}
+#modebar .rays path {
+  stroke: #8fa0b3;
+  stroke-width: 1.6;
+  stroke-linecap: round;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
+}
+#modebar .cloud {
+  fill: #3c4f66;
+  stroke: #8fa0b3;
+  stroke-width: 1.3;
+}
+#modebar .planet {
+  fill: #8fa0b3;
+}
+#modebar .ring {
+  fill: none;
+  stroke: #8fa0b3;
+  stroke-width: 1.5;
+}
+#modebar .star {
+  fill: #8fa0b3;
 }
 #modebar button[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--ink);
+  background: var(--box);
+}
+#modebar button[aria-pressed="true"] .sun,
+#modebar button[aria-pressed="true"] .rays path {
+  fill: #ffc857;
+  stroke: #ffc857;
+}
+#modebar button[aria-pressed="true"] .rays path {
+  fill: none;
+}
+#modebar button[aria-pressed="true"] .cloud {
+  fill: #dfe7f1;
+  stroke: #dfe7f1;
+}
+#modebar button[aria-pressed="true"] .planet {
+  fill: #c9a0ff;
+}
+#modebar button[aria-pressed="true"] .ring {
+  stroke: #e9d99a;
+}
+#modebar button[aria-pressed="true"] .star {
+  fill: #e9d99a;
 }
 body {
-  padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  padding-bottom: calc(48px + env(safe-area-inset-bottom));
 }
 #deepView {
   display: none;
@@ -2023,4 +2069,215 @@ html.deep main {
   border-radius: 8px;
   padding: 1px 6px;
   vertical-align: 4px;
+}
+/* Deep Sky list rows: add to 3D + dropdown */
+.dsitem {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+  margin-bottom: 6px;
+}
+.dsitem .dsrow {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.dsmore {
+  flex: 0 0 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--box2);
+  color: var(--soft);
+  font-size: 16px;
+  cursor: pointer;
+}
+.dsitem.open .dsmore {
+  transform: none;
+  background: var(--track);
+  color: var(--ink);
+}
+.in3d {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dim);
+  border: 1px solid var(--track);
+  border-radius: 8px;
+  padding: 2px 6px;
+  margin-left: 4px;
+}
+.in3d.on {
+  color: #1b2633;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.dsdetail {
+  background: var(--box);
+  border: 1px solid var(--track);
+  border-radius: 12px;
+  padding: 4px 12px 10px;
+  margin: -2px 0 10px;
+}
+/* 3D sky view */
+#sky3d .head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#sky3d .head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+}
+#sky3d .seg {
+  display: flex;
+  border: 1px solid var(--track);
+  border-radius: 999px;
+  overflow: hidden;
+}
+#sky3d .seg button {
+  background: none;
+  border: 0;
+  color: var(--soft);
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+#sky3d .seg button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #1b2633;
+}
+.cvwrap {
+  position: relative;
+  margin: 10px 0 8px;
+}
+#cv3d {
+  display: block;
+  width: 100%;
+  height: min(58vh, 460px);
+  border-radius: 12px;
+  background: #070d1a;
+}
+.zoom3 {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.zoom3 button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--track);
+  background: rgba(27, 38, 51, 0.85);
+  color: var(--ink);
+  font-size: 18px;
+  cursor: pointer;
+}
+.time3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.time3 input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.time3 span {
+  min-width: 64px;
+  text-align: right;
+  color: var(--ink);
+  font-weight: 600;
+}
+.card3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: var(--box2);
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin: 8px 0;
+}
+.card3 b {
+  display: block;
+  color: var(--ink);
+}
+.card3 small {
+  color: var(--dim);
+  font-size: 13px;
+}
+.chips3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.chip3 {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--track);
+  border-radius: 999px;
+  background: var(--box2);
+  overflow: hidden;
+}
+.chip3 button {
+  background: none;
+  border: 0;
+  color: var(--soft);
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 4px 5px 11px;
+  cursor: pointer;
+}
+.chip3 button.x {
+  padding: 5px 10px 5px 6px;
+  color: var(--dim);
+}
+.chip3.sel {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.chip3.sel button {
+  color: #1b2633;
+}
+#s3d {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0 6px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--track);
+  background: var(--box2);
+  color: var(--ink);
+  font: inherit;
+}
+#s3dres .dsrow {
+  margin-bottom: 5px;
+}
+.dsitem .dsodds {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 16px;
+}
+.dsitem .dsodds .unc {
+  margin: 2px 0 0;
+}
+.dsitem .dsrow {
+  padding: 8px 10px;
+  gap: 8px;
+}
+.dsmore {
+  flex: 0 0 34px;
+  font-size: 13px;
+}
+.in3d {
+  font-size: 10px;
+  padding: 1px 5px;
+  margin-left: 0;
+  white-space: nowrap;
 }
