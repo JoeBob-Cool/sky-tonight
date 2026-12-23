@@ -9,7 +9,7 @@ export async function loadPeaks(p, radiusKm = 35) {
   if (MEM.has(key)) return MEM.get(key);
   try {
     const hit = JSON.parse(localStorage.getItem(key) || "null");
-    if (hit && Date.now() - hit.at < 30 * 86400e3) return MEM.set(key, hit.list).get(key);
+    if (hit && Date.now() - hit.at < 10 * 86400e3) return MEM.set(key, hit.list).get(key);
   } catch {}
   const q = `[out:json][timeout:20];node["natural"="peak"]["name"](around:${radiusKm * 1000},${p.lat},${p.lon});out body;`;
   // Two public Overpass servers; whichever answers first wins.

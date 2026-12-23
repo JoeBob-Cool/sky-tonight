@@ -1,4 +1,4 @@
-import { horizonProfile, horizonAt } from "./terrain.js?v=1798065390";
+import { horizonProfile, horizonProfilePrecise, horizonAt } from "./terrain.js?v=1798065919";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -819,7 +819,8 @@ async function loadClim(p) {
 }
 // Light pollution comes in from the app (its Lorenz reader) as mag/arcsec².
 export async function ratingEnv(p, lpAt) {
-  const key = keyOf(p),
+  const precise = localStorage.getItem("sky.hzPrecise") === "true",
+    key = keyOf(p) + (precise ? "|p" : ""),
     hit = CACHE.get(key);
   if (hit && Date.now() - hit.at < HOUR) return hit.env;
   const [wx, aod, clim, lp, hz] = await Promise.all([
@@ -827,7 +828,7 @@ export async function ratingEnv(p, lpAt) {
     loadAod(p).catch(() => null),
     loadClim(p).catch(() => null),
     lpAt(p.lat, p.lon).catch(() => null),
-    horizonProfile(p).catch(e => (console.warn("terrain unavailable:", e.message), null)),
+    (precise ? horizonProfilePrecise(p) : horizonProfile(p)).catch(e => (console.warn("terrain unavailable:", e.message), null)),
   ]);
   const env = { wx, aod, clim, sqm: lp?.mpsas ?? null, hz };
   CACHE.set(key, { at: Date.now(), env });

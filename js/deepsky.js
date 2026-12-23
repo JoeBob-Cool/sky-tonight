@@ -1,13 +1,13 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798065390";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798065390";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798065390";
-import { pct, skylineSvg } from "./events.js?v=1798065390";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798065390";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798065390";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798065390";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798065390";
+import { HOUR } from "./astro.js?v=1798065919";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798065919";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798065919";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798065919";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798065919";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798065919";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798065919";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798065919";
 
 const TYPE = {
   G: "Galaxy",
@@ -66,7 +66,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798065390");
+    const r = await fetch("data/messier.json?v=1798065919");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -334,7 +334,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798065390")).json(),
+    const d = await (await fetch("data/stars.json?v=1798065919")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -555,7 +555,7 @@ function render3dView(N) {
     <input id="s3d" type="search" placeholder="Add: planet, M13, comet, meteor shower, Moon…" value="${esc(S.ds3dQ ?? "")}" autocomplete="off" aria-label="Add an object" />
     <div id="s3dres">${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b></span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>`;
   $("deepView").innerHTML =
-    `<div id="sky3d"><div class="head"><button class="chip icon" data-close3d>‹ Back</button><h2>3D · tonight <small class="wiptag">WIP</small></h2>
+    `<div id="sky3d"><div class="head"><button class="chip icon" data-close3d>‹ Back</button><h2>3D · tonight <small class="wiptag">WIP</small></h2><select id="hzmode" class="hzsel" aria-label="Skyline detail"><option value="std"${store.get("hzPrecise", false) ? "" : " selected"}>Standard skyline</option><option value="precise"${store.get("hzPrecise", false) ? " selected" : ""}>Precise skyline</option></select>
       <div class="tools seg"><button data-tab3="sky" aria-pressed="${tab === "sky"}">Sky</button><button data-tab3="earth" aria-pressed="${tab === "earth"}">Earth</button></div></div>
     ${
       tab === "earth"
@@ -564,8 +564,9 @@ function render3dView(N) {
       <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button><button class="startog" data-detail3 aria-pressed="${store.get("ds3dDetail", false)}" aria-label="Detailed mode: peak names and bearings">⛰</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
     ${card}
+    ${S.hzLoading ? '<p class="note"><b>Loading the precise skyline…</b> (about 8–12 MB the first time at this place, then saved)</p>' : ""}
     ${picker}
-    <p class="evfoot">Drag to look around, pinch or use + and − to zoom, slide the time, tap an object to select it. <span id="peaknote"></span> Your real skyline is in green; the faint dashed line is the true level horizon (0°). ⛰ turns on detailed mode: named peaks (from OpenStreetMap, placed by their real elevation and distance), bearings every 10° and altitude labels. Stars (★ to hide) are the ones you could actually see at that time from here: fainter ones are left out for light pollution, moonlight, twilight and haze. Positions are computed for this place; the ISS shows only during its passes. Stars: Yale Bright Star Catalogue.</p>`
+    <p class="evfoot">Precise skyline: about 15 m terrain detail to 5 km, 30 m to 30 km and distant ranges to 80 km, checked three times per degree; Standard: about 60–120 m to 30 km. The choice applies everywhere a skyline is used. Drag to look around, pinch or use + and − to zoom, slide the time, tap an object to select it. <span id="peaknote"></span> Your real skyline is in green; the faint dashed line is the true level horizon (0°). ⛰ turns on detailed mode: named peaks (from OpenStreetMap, placed by their real elevation and distance), bearings every 10° and altitude labels. Stars (★ to hide) are the ones you could actually see at that time from here: fainter ones are left out for light pollution, moonlight, twilight and haze. Positions are computed for this place; the ISS shows only during its passes. Stars: Yale Bright Star Catalogue.</p>`
     }</div>`;
   if (tab === "earth") return startGlobe(N);
   if (tab !== "sky") return;
@@ -652,6 +653,13 @@ document.addEventListener("input", e => {
   }
 });
 document.addEventListener("change", e => {
+  if (e.target.id === "hzmode") {
+    store.set("hzPrecise", e.target.value === "precise");
+    S.hzLoading = true;
+    renderDeep();
+    computeRatings(); // rebuilds the terrain (and every rating that uses it); "ratings-ready" redraws
+    return;
+  }
   // (The card already follows the slider live; no full redraw on release, so the page doesn't jump.)
 });
 document.addEventListener("click", e => {
@@ -893,5 +901,6 @@ document.addEventListener("click", e => {
 document.addEventListener("ds-render", renderDeep);
 document.addEventListener("ratings-ready", () => {
   S.rateEnvStamp = (S.rateEnvStamp ?? 0) + 1;
+  S.hzLoading = false;
   if (S.deep) renderDeep();
 });

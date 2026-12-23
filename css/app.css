@@ -2311,3 +2311,16 @@ html.deep main {
   background: var(--accent);
   border-color: var(--accent);
 }
+.hzsel {
+  background: var(--box2);
+  color: var(--soft);
+  border: 1px solid var(--track);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+  max-width: 132px;
+}
+#sky3d .head {
+  flex-wrap: wrap;
+}

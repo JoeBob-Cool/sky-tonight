@@ -132,6 +132,46 @@ export function profileFrom(p, near, far) {
   }
   return { alt, dist, h0: Math.round(h0), at: Date.now() };
 }
+// Precise skyline (optional mode): finer tiles and a longer reach. About 15 m pixels to 5 km (zoom 13), about 30 m to
+// 30 km (zoom 12) and about 120 m out to 80 km (zoom 10) for distant ranges; each whole degree takes the highest of
+// three rays (−⅓°, 0, +⅓°) so narrow summits between degrees aren't missed. Roughly 8–12 MB of tiles the first time
+// per place (then cached as 360 numbers, like the standard skyline) and a second or two of work on the phone.
+export async function horizonProfilePrecise(p) {
+  const key = "sky.hz.p1." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
+  try {
+    const hit = JSON.parse(localStorage.getItem(key) || "null");
+    if (hit) return hit;
+  } catch {}
+  const [s13, s12, s10] = await Promise.all([sampler(p.lat, p.lon, 13, 5), sampler(p.lat, p.lon, 12, 30), sampler(p.lat, p.lon, 10, 80)]);
+  const ground = s13(p.lat, p.lon),
+    h0 = Math.max(isNaN(ground) ? -1e9 : ground, p.elev ?? -1e9) + EYE_M,
+    alt = new Array(360),
+    dist = new Array(360);
+  for (let az = 0; az < 360; az++) {
+    let best = -90,
+      bestD = 0;
+    for (const sub of [-1 / 3, 0, 1 / 3]) {
+      for (let d = 60; d <= 80000; d += d < 5000 ? 15 : d < 30000 ? Math.max(30, d * 0.004) : d * 0.01) {
+        const [la, lo] = dest(p.lat, p.lon, az + sub, d),
+          h = d < 5000 ? s13(la, lo) : d < 30000 ? s12(la, lo) : s10(la, lo);
+        if (isNaN(h)) continue;
+        const a = (Math.atan2(h - h0 - (d * d) / (2 * R_EFF), d) * 180) / Math.PI;
+        if (a > best) {
+          best = a;
+          bestD = d;
+        }
+      }
+    }
+    alt[az] = Math.round(best * 100) / 100;
+    dist[az] = Math.round(bestD / 100) / 10;
+    if (az % 30 === 29) await new Promise(r => setTimeout(r, 0)); // stay responsive
+  }
+  const prof = { alt, dist, h0: Math.round(h0), at: Date.now(), precise: true };
+  try {
+    localStorage.setItem(key, JSON.stringify(prof));
+  } catch {}
+  return prof;
+}
 // Height of the skyline at any azimuth (linear between whole degrees).
 export function horizonAt(prof, az) {
   if (!prof) return 0;
