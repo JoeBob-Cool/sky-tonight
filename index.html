@@ -6,13 +6,13 @@
     <title>Sky Tonight</title>
     <meta name="description" content="Weather, sun and moon times, twilight, radar, clouds and astrophotography events for any place." />
     <meta name="theme-color" content="#1B2633" />
-    <link rel="manifest" href="manifest.json?v=1798048476" />
+    <link rel="manifest" href="manifest.json?v=1798048612" />
     <link rel="icon" href="icons/icon-192.png" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-    <link rel="stylesheet" href="css/app.css?v=1798048476" />
+    <link rel="stylesheet" href="css/app.css?v=1798048612" />
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -88,7 +88,7 @@
         <div class="head">
           <h2 id="twTitle">Tonight's sky</h2>
           <div class="tools">
-            <button class="chip" id="twMode">Split by zone</button
+            <button class="chip" id="twMode" aria-label="Split by zone"><span class="lg">Split by zone</span><span class="sm">Split</span></button
             ><button class="chip" id="auroraBtn" aria-pressed="false" aria-label="Show aurora forecast">
               <svg class="aur" viewBox="0 0 28 20" aria-hidden="true">
                 <defs>
@@ -258,6 +258,6 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="js/vendor/astronomy.min.js"></script>
-    <script type="module" src="js/app.js?v=1798048476"></script>
+    <script type="module" src="js/app.js?v=1798048612"></script>
   </body>
 </html>

@@ -1507,3 +1507,11 @@ html:not(.desk) #mwBtn span { display: none; }
 html:not(.desk) #auroraBtn,
 html:not(.desk) #mwBtn { padding-left: 10px; padding-right: 10px; }
 html.desk #mwBtn { display: inline-flex; align-items: center; gap: 6px; }
+/* Phone header for Tonight's sky: one line (short mode label, smaller title, snug icon buttons) */
+#twMode .sm { display: none; }
+html:not(.desk) #twMode .lg { display: none; }
+html:not(.desk) #twMode .sm { display: inline; }
+html:not(.desk) #tonight .head { flex-wrap: nowrap; gap: 6px; }
+html:not(.desk) #tonight .head h2 { font-size: 19px; white-space: nowrap; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+html:not(.desk) #tonight .head .tools { gap: 4px; flex: none; }
+html:not(.desk) #auroraBtn, html:not(.desk) #mwBtn, html:not(.desk) #twMode { padding-left: 8px; padding-right: 8px; }
