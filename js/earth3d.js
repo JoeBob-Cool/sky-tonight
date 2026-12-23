@@ -2,13 +2,32 @@
 // day and night shading from the Sun's true position, your location, and the ISS with its ground track.
 const D2R = Math.PI / 180;
 let LAND = null;
+let MASK = null; // land/water lookup on a 1024×512 longitude–latitude grid
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798058932")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798062028")).json()).rings;
   } catch {
     LAND = [];
   }
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 512;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff";
+  for (const ring of LAND) {
+    g.beginPath();
+    ring.forEach(([lo, la], i) => {
+      const x = ((lo + 180) / 360) * 1024,
+        y = ((90 - la) / 180) * 512;
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    });
+    g.closePath();
+    g.fill();
+  }
+  const d = g.getImageData(0, 0, 1024, 512).data;
+  MASK = new Uint8Array(1024 * 512);
+  for (let i = 0; i < MASK.length; i++) MASK[i] = d[i * 4] > 127 ? 1 : 0;
   return LAND;
 }
 // Where the Sun is straight overhead (subsolar point) at time ms.
@@ -20,6 +39,16 @@ export function subsolar(ms) {
   let lon = (eq.ra - gst) * 15;
   lon = ((((lon + 180) % 360) + 360) % 360) - 180;
   return { lat: eq.dec, lon };
+}
+// A J2000 direction (Astronomy Vector) turned into Earth-fixed coordinates at time ms
+// (precession and nutation to the date, then Earth's rotation by Greenwich apparent sidereal time).
+export function eqjToEcef(vec, ms) {
+  const A = globalThis.Astronomy,
+    t = A.MakeTime(new Date(ms)),
+    v = A.RotateVector(A.Rotation_EQJ_EQD(t), new A.Vector(vec.x, vec.y, vec.z, t)),
+    th = A.SiderealTime(t) * 15 * D2R,
+    n = Math.hypot(v.x, v.y, v.z);
+  return [(v.x * Math.cos(th) + v.y * Math.sin(th)) / n, (-v.x * Math.sin(th) + v.y * Math.cos(th)) / n, v.z / n];
 }
 export function makeGlobe(canvas, opts) {
   const V = { lon: opts.lon ?? -82, lat: opts.lat ?? 30, zoom: opts.zoom ?? 1, ...opts };
@@ -60,21 +89,88 @@ export function makeGlobe(canvas, opts) {
     ctx.fillStyle = "#05080f";
     ctx.fillRect(0, 0, W, H);
     const R = (Math.min(W, H) / 2 - 14) * V.zoom;
-    // Ocean.
+    // Background sky: true directions of the stars, Sun, Moon and chosen objects as seen from a camera
+    // 2.6 Earth radii out, looking at the globe (so Earth covers about 46° of the view). Drawn first;
+    // the globe hides whatever is behind it.
+    if (S.sky) {
+      const l0 = V.lon * D2R,
+        p0 = V.lat * D2R,
+        f = [-Math.cos(p0) * Math.cos(l0), -Math.cos(p0) * Math.sin(l0), -Math.sin(p0)],
+        e = [-Math.sin(l0), Math.cos(l0), 0],
+        n = [-Math.sin(p0) * Math.cos(l0), -Math.sin(p0) * Math.sin(l0), Math.cos(p0)],
+        K = R / Math.tan(Math.asin(1 / 2.58));
+      ctx.textAlign = "left";
+      for (const o of S.sky) {
+        const d = o.d,
+          z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+        if (z <= 0.05) continue;
+        const x = W / 2 + ((d[0] * e[0] + d[1] * e[1] + d[2] * e[2]) / z) * K,
+          y = H / 2 - ((d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / z) * K;
+        if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
+        ctx.beginPath();
+        ctx.arc(x, y, o.r, 0, 2 * Math.PI);
+        ctx.fillStyle = o.col;
+        ctx.fill();
+        if (o.label) {
+          ctx.font = `${o.big ? "600 " : ""}11px system-ui, sans-serif`;
+          ctx.fillStyle = o.big ? o.col : "rgba(180,195,220,.75)";
+          ctx.fillText(o.label, x + o.r + 3, y - 3);
+        }
+      }
+    }
+    // Globe surface, pixel by pixel: land or water from the mask, darkened on the night side
+    // (soft edge across twilight, sun 0° to 18° down). Doing it per pixel avoids polygons that wrap the
+    // far side of the globe filling the whole disc.
+    const N = Math.max(64, Math.min(420, Math.round(2 * R))),
+      sun = S.sun;
+    shade.width = shade.height = N;
+    const sx = shade.getContext("2d"),
+      img = sx.createImageData(N, N),
+      s0 = [Math.cos(sun.lat * D2R) * Math.cos(sun.lon * D2R), Math.cos(sun.lat * D2R) * Math.sin(sun.lon * D2R), Math.sin(sun.lat * D2R)];
+    const l0 = V.lon * D2R,
+      p0 = V.lat * D2R,
+      sp0 = Math.sin(p0),
+      cp0 = Math.cos(p0);
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < N; i++) {
+        const x = ((i + 0.5) / N) * 2 - 1,
+          y = 1 - ((j + 0.5) / N) * 2,
+          rho = Math.hypot(x, y);
+        if (rho > 1) continue;
+        const c = Math.asin(rho),
+          sc = Math.sin(c),
+          cc = Math.cos(c),
+          lat = Math.asin(cc * sp0 + (rho ? (y * sc * cp0) / rho : 0)),
+          lon = l0 + Math.atan2(x * sc, rho * cp0 * cc - y * sp0 * sc);
+        let lonD = ((((lon / D2R + 180) % 360) + 360) % 360) - 180;
+        const mx = Math.min(1023, Math.floor(((lonD + 180) / 360) * 1024)),
+          my = Math.min(511, Math.max(0, Math.floor(((90 - lat / D2R) / 180) * 512))),
+          land = MASK ? MASK[my * 1024 + mx] : 0;
+        const d = Math.cos(lat) * Math.cos(lon) * s0[0] + Math.cos(lat) * Math.sin(lon) * s0[1] + Math.sin(lat) * s0[2];
+        const night = d >= 0 ? 0 : Math.min(1, -d / 0.31),
+          f = 1 - 0.78 * night,
+          limb = 0.75 + 0.25 * cc; // slightly darker toward the edge, for depth
+        const k = (j * N + i) * 4;
+        img.data[k] = (land ? 62 : 22) * f * limb;
+        img.data[k + 1] = (land ? 107 : 54) * f * limb;
+        img.data[k + 2] = (land ? 69 : 92) * f * limb;
+        img.data[k + 3] = 255;
+      }
+    sx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(shade, W / 2 - R, H / 2 - R, 2 * R, 2 * R);
+    ctx.save();
     ctx.beginPath();
     ctx.arc(W / 2, H / 2, R, 0, 2 * Math.PI);
-    ctx.fillStyle = "#16365c";
-    ctx.fill();
-    ctx.save();
     ctx.clip();
-    // Graticule every 30°.
+    // Graticule every 30°, and coastlines as lines (only the near side is drawn).
     ctx.strokeStyle = "rgba(160,190,230,.18)";
     ctx.lineWidth = 1;
     const gl = pts => {
       ctx.beginPath();
       let pen = false;
       for (const [lo, la] of pts) {
-        const q = proj(lo, la, R, false);
+        const q = isNaN(la) ? null : proj(lo, la, R, false);
         if (!q) {
           pen = false;
           continue;
@@ -86,50 +182,8 @@ export function makeGlobe(canvas, opts) {
     };
     for (let la = -60; la <= 60; la += 30) gl(Array.from({ length: 73 }, (_, i) => [-180 + i * 5, la]));
     for (let lo = -180; lo < 180; lo += 30) gl(Array.from({ length: 37 }, (_, i) => [lo, -90 + i * 5]));
-    // Land.
-    ctx.fillStyle = "#3e6b45";
-    ctx.strokeStyle = "#6fa577";
-    for (const ring of LAND || []) {
-      if (!ring.some(([lo, la]) => proj(lo, la, R, false))) continue;
-      ctx.beginPath();
-      ring.forEach(([lo, la], i) => {
-        const q = proj(lo, la, R, true);
-        i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]);
-      });
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    // Night side: each pixel of a small shading image, darker where the Sun is below the horizon.
-    const N = 140,
-      sun = S.sun;
-    shade.width = shade.height = N;
-    const sx = shade.getContext("2d"),
-      img = sx.createImageData(N, N),
-      s0 = [Math.cos(sun.lat * D2R) * Math.cos(sun.lon * D2R), Math.cos(sun.lat * D2R) * Math.sin(sun.lon * D2R), Math.sin(sun.lat * D2R)];
-    const l0 = V.lon * D2R,
-      p0 = V.lat * D2R;
-    for (let j = 0; j < N; j++)
-      for (let i = 0; i < N; i++) {
-        const x = ((i + 0.5) / N) * 2 - 1,
-          y = 1 - ((j + 0.5) / N) * 2,
-          rho = Math.hypot(x, y);
-        if (rho > 1) continue;
-        const c = Math.asin(rho),
-          lat = Math.asin(Math.cos(c) * Math.sin(p0) + (rho ? (y * Math.sin(c) * Math.cos(p0)) / rho : 0)),
-          lon = l0 + Math.atan2(x * Math.sin(c), rho * Math.cos(p0) * Math.cos(c) - y * Math.sin(p0) * Math.sin(c));
-        const d = Math.cos(lat) * Math.cos(lon) * s0[0] + Math.cos(lat) * Math.sin(lon) * s0[1] + Math.sin(lat) * s0[2];
-        // d < 0 = night; soft edge across twilight (sun 0° to 18° down ≈ d 0 to −0.31).
-        const a = d >= 0 ? 0 : Math.min(1, -d / 0.31) * 0.75;
-        const k = (j * N + i) * 4;
-        img.data[k] = 2;
-        img.data[k + 1] = 4;
-        img.data[k + 2] = 12;
-        img.data[k + 3] = Math.round(a * 255);
-      }
-    sx.putImageData(img, 0, 0);
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(shade, W / 2 - R, H / 2 - R, 2 * R, 2 * R);
+    ctx.strokeStyle = "rgba(140,200,150,.55)";
+    for (const ring of LAND || []) gl(ring.map(([lo, la]) => (Math.abs(lo) >= 179.9 || la <= -89.9 ? [lo, NaN] : [lo, la]))); // break at the map's seam edges
     // ISS ground track (next orbit and a half) and its position at the chosen time.
     if (S.track?.length) {
       ctx.strokeStyle = "#c9a0ff";

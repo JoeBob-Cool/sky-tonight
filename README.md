@@ -17,6 +17,7 @@ Weather, sun and moon times, twilight, radar, infrared clouds, air quality and a
 - `js/milkyway.js` — Milky Way view in Tonight's sky; `js/terrain.js` — terrain skyline from elevation tiles.
 - `js/deepsky.js` — Deep Sky tab (Messier list, search, object pages, ISS and comet sections).
 - `js/orbits.js` — ISS pass prediction (SGP4), ISS ground track, comet positions/brightness.
+- `js/peaks.js` — named peaks from OpenStreetMap (Overpass API, © OpenStreetMap contributors, ODbL) for the 3D sky's detailed mode.
 - `js/sky3d.js` — 3D sky view (draggable dome); `js/earth3d.js` — 3D Earth globe; `data/land.json` — Natural Earth 1:110m land (public domain); `data/stars.json` — Yale Bright Star Catalogue, 5th ed. (J2000, 9,096 stars to mag 6.5).
 - `js/astro.js` — sun/moon math; `js/data.js` — data loaders; `js/moon3d.js` — realistic moon.
 - `js/vendor/astronomy.min.js` — Astronomy Engine (MIT); `js/vendor/satellite.min.js` — satellite.js SGP4 (MIT).

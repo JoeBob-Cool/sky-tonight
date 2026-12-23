@@ -1,9 +1,9 @@
 // Tonight's sky: twilight chart, dark window, moon.
-import { DAY, HOUR, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798058932";
-import { lpAt } from "./data.js?v=1798058932";
-import { $, S, clock, midnightOf, span, today } from "./core.js?v=1798058932";
-import { coreStateAt } from "./rating.js?v=1798058932";
-import { bars } from "./other.js?v=1798058932";
+import { DAY, HOUR, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798062028";
+import { lpAt } from "./data.js?v=1798062028";
+import { $, S, clock, midnightOf, span, today } from "./core.js?v=1798062028";
+import { coreStateAt } from "./rating.js?v=1798062028";
+import { bars } from "./other.js?v=1798062028";
 
 // ---------- tonight ----------
 export const ZONES = [
@@ -243,7 +243,7 @@ function lpInfoHtml(v) {
   return `<div class="lpinfo"><p>How brightly the night sky glows from light pollution alone, straight up, with no moon. Higher numbers mean a darker sky; each step of 1 is about 2.5× brighter.</p><div class="lpscale">${rows.join("")}</div><p class="dim">Rough match to the Bortle dark-sky scale. This value comes from a light pollution model, not a meter reading on site.</p></div>`;
 }
 document.addEventListener("click", e => {
-  if (!e.target.closest(".lpi")) return;
+  if (!e.target.closest(".lpi:not([data-maginfo])")) return;
   S.lpInfo = !S.lpInfo;
   renderLp();
 });

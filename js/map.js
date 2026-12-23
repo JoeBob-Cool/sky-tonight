@@ -1,10 +1,10 @@
 // Main map: radar, satellite, cloud loop and the More maps layers.
-import { DAY, HOUR, dayOf } from "./astro.js?v=1798058932";
-import { LP_YEAR, lpZones, radarFrames } from "./data.js?v=1798058932";
-import { $, S, clock, esc, md, store, today, wkday, zone } from "./core.js?v=1798058932";
-import { pct } from "./events.js?v=1798058932";
-import { OM } from "./other.js?v=1798058932";
-import { tapPoint } from "./tap.js?v=1798058932";
+import { DAY, HOUR, dayOf } from "./astro.js?v=1798062028";
+import { LP_YEAR, lpZones, radarFrames } from "./data.js?v=1798062028";
+import { $, S, clock, esc, md, store, today, wkday, zone } from "./core.js?v=1798062028";
+import { pct } from "./events.js?v=1798062028";
+import { OM } from "./other.js?v=1798062028";
+import { tapPoint } from "./tap.js?v=1798062028";
 
 // ---------- map ----------
 export const MAP = { map: null, radar: [], frame: 0, timer: null, sat: store.get("sat", "geo"), on: { radar: true } };
@@ -247,6 +247,8 @@ export function moveMap() {
   const p = S.place;
   MAP.map.setView([p.lat, p.lon], MAP.map.getZoom());
   MAP.pin.setLatLng([p.lat, p.lon]);
+  // Layers drawn for the old view (temperature/wind/smoke grids, fires, haze) reload for the new place.
+  if (EX.kind) showExtra();
 }
 
 // ---------- more maps: light pollution, smoke, wildfires, temperature, wind ----------

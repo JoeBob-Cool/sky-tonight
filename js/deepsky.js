@@ -1,12 +1,13 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798058932";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798058932";
-import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798058932";
-import { pct, skylineSvg } from "./events.js?v=1798058932";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798058932";
-import { loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798058932";
-import { cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798058932";
+import { HOUR } from "./astro.js?v=1798062028";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798062028";
+import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798062028";
+import { pct, skylineSvg } from "./events.js?v=1798062028";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798062028";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798062028";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798062028";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798062028";
 
 const TYPE = {
   G: "Galaxy",
@@ -65,7 +66,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798058932");
+    const r = await fetch("data/messier.json?v=1798062028");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -264,6 +265,8 @@ function zoomUi(fov) {
   zin?.classList.toggle("lit", fov < 59.5);
   zout?.classList.toggle("lit", fov > 60.5);
 }
+const PEAKS = new Map(),
+  placeKey = () => S.place.lat.toFixed(3) + "," + S.place.lon.toFixed(3);
 let VIEW = null,
   GLOBE = null,
   STARS = null;
@@ -271,7 +274,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798058932")).json(),
+    const d = await (await fetch("data/stars.json?v=1798062028")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -328,8 +331,41 @@ function earthHtml(N, inNight) {
     ${card}
     <p class="evfoot">Drag to spin, pinch or use + and − to zoom; the time slider matches the Sky view. Dashed purple = where the ISS passes over for the next orbit and a half from the chosen time. Night side shaded from the Sun's true position, with a soft edge for twilight. Land outlines: Natural Earth (public domain).</p>`;
 }
+// What the globe's background shows: stars to magnitude 5 (no light pollution in space), the Sun, the Moon,
+// and the objects chosen for the 3D sky, all as true directions at time t.
+let skyCache = null;
+function globeSky(N, t, noStars) {
+  const key = t + "|" + [...sel3d()].join(",") + "|" + !!noStars + "|" + !!STARS;
+  if (skyCache?.key === key) return skyCache.list;
+  const A = window.Astronomy,
+    tm = A.MakeTime(new Date(t)),
+    out = [];
+  if (!noStars && STARS)
+    for (const st of STARS) {
+      if (st.m > 5) continue;
+      out.push({
+        d: eqjToEcef(st.v, t),
+        r: Math.max(0.5, 2.2 - 0.38 * st.m),
+        col: st.k > 7000 ? "#dfe8ff" : st.k > 5000 ? "#fff6e6" : "#ffd9b0",
+        label: st.m < 1.3 ? st.name : null,
+      });
+    }
+  out.push({ d: eqjToEcef(A.GeoVector("Sun", tm, true), t), r: 8, col: "#ffc857", label: "Sun", big: true });
+  out.push({ d: eqjToEcef(A.GeoVector("Moon", tm, true), t), r: 6, col: "#e9d99a", label: "Moon", big: true });
+  for (const k of sel3d()) {
+    const R = N.byKey.get(k);
+    if (!R) continue;
+    let v = null;
+    if (R.kind === "deep") v = A.VectorFromSphere(new A.Spherical(R.o.dec, R.o.ra, 1), tm);
+    else if (R.kind === "comet") v = cometAt(R.c, t).vec;
+    else if (R.kind === "mw") v = A.VectorFromSphere(new A.Spherical(-29.008, 266.405, 1), tm);
+    if (v) out.push({ d: eqjToEcef(v, t), r: 3.5, col: R.kind === "mw" ? "#c9a0ff" : "#ffffff", label: shortOf(R), big: true });
+  }
+  skyCache = { key, list: out };
+  return out;
+}
 async function startGlobe(N) {
-  await loadLand();
+  await Promise.all([loadLand(), loadStars()]);
   const cv = $("cv3e");
   if (!cv) return;
   const state = () => {
@@ -340,6 +376,7 @@ async function startGlobe(N) {
       sun: subsolar(t),
       track: issTrack(t - 10 * 60e3, t + 140 * 60e3, 30e3),
       now: issTrack(t, t, 60e3)[0] ?? null,
+      sky: store.get("ds3dStars", true) ? globeSky(N, t) : globeSky(N, t, true),
     };
   };
   const keep = GLOBE
@@ -406,17 +443,24 @@ function render3dView(N) {
       tab === "earth"
         ? earthHtml(N, inNight)
         : `<div class="cvwrap"><canvas id="cv3d" aria-label="3D sky view: drag to look around, pinch to zoom, tap an object to select it"></canvas>
-      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button></div></div>
+      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button><button class="startog" data-detail3 aria-pressed="${store.get("ds3dDetail", false)}" aria-label="Detailed mode: peak names and bearings">⛰</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
     ${card}
     <div class="chips3">${chips || '<span class="note">Nothing chosen yet. Add objects below or with “+ 3D” in the list.</span>'}</div>
     <input id="s3d" type="search" placeholder="Add an object: M13, comet, Moon…" value="${esc(S.ds3dQ ?? "")}" autocomplete="off" aria-label="Add an object" />
     <div id="s3dres">${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b></span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>
-    <p class="evfoot">Drag to look around, pinch or use + and − to zoom, slide the time, tap an object to select it. Your real skyline is in green. Stars (★ to hide) are the ones you could actually see at that time from here: fainter ones are left out for light pollution, moonlight, twilight and haze. Positions are computed for this place; the ISS shows only during its passes. Stars: Yale Bright Star Catalogue.</p>`
+    <p class="evfoot">Drag to look around, pinch or use + and − to zoom, slide the time, tap an object to select it. <span id="peaknote"></span> Your real skyline is in green; the faint dashed line is the true level horizon (0°). ⛰ turns on detailed mode: named peaks (from OpenStreetMap, placed by their real elevation and distance), bearings every 10° and altitude labels. Stars (★ to hide) are the ones you could actually see at that time from here: fainter ones are left out for light pollution, moonlight, twilight and haze. Positions are computed for this place; the ISS shows only during its passes. Stars: Yale Bright Star Catalogue.</p>`
     }</div>`;
   if (tab === "earth") return startGlobe(N);
   if (tab !== "sky") return;
   if (!STARS && store.get("ds3dStars", true)) loadStars().then(() => VIEW?.draw());
+  if (store.get("ds3dDetail", false) && !PEAKS.has(placeKey()))
+    loadPeaks(S.place).then(list => {
+      PEAKS.set(placeKey(), list);
+      VIEW?.draw();
+      const n = $("peaknote");
+      if (n) n.textContent = list ? "" : "Peak names couldn't load (OpenStreetMap). Try again later.";
+    });
   const cv = $("cv3d"),
     obs = observer(S.place),
     A = window.Astronomy;
@@ -435,8 +479,10 @@ function render3dView(N) {
         path: R.key === S.ds3dHi ? (R.path ?? bodyPath(N, R)) : null,
       }));
     const band = sel3d().has("mw") ? galacticPlane().map(g => starAltAz(g.ra, g.dec, t, obs)) : null;
-    const stars = store.get("ds3dStars", true) ? starsAt(N, t) : null;
-    return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt, band, stars, starLm: starCache?.lm };
+    const stars = store.get("ds3dStars", true) ? starsAt(N, t) : null,
+      detail = store.get("ds3dDetail", false),
+      peaks = detail ? peaksInView(S.place, PEAKS.get(placeKey()), envNow()?.hz) : null;
+    return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt, band, stars, starLm: starCache?.lm, detail, peaks };
   };
   const keep = VIEW ? { az: VIEW.az, alt: VIEW.alt, fov: VIEW.fov } : {};
   VIEW = makeView(cv, { ...keep, state, onZoom: zoomUi, onPick: k => ((S.ds3dHi = k), renderDeep()) });
@@ -487,7 +533,9 @@ document.addEventListener("click", e => {
     return;
   if (g("[data-tab3]", b => ((S.ds3dTab = b.dataset.tab3), renderDeep()))) return;
   if (g("[data-zoom3]", b => (S.ds3dTab === "earth" ? GLOBE?.zoomBy(+b.dataset.zoom3) : VIEW?.zoom(+b.dataset.zoom3)))) return;
+  if (g("[data-maginfo]", () => ((S.magInfo = !S.magInfo), renderDeep()))) return;
   if (g("[data-stars3]", () => (store.set("ds3dStars", !store.get("ds3dStars", true)), renderDeep()))) return;
+  if (g("[data-detail3]", () => (store.set("ds3dDetail", !store.get("ds3dDetail", false)), renderDeep()))) return;
   g("[data-now3]", () => ((S.ds3dT = Date.now()), renderDeep()));
 });
 window.addEventListener("resize", () => (S.ds3dTab === "earth" ? GLOBE?.resize() : VIEW?.resize()));
@@ -595,6 +643,26 @@ function orbitBody(R) {
     <h3 class="sub">About</h3><div class="dssteps">${about.map(([k, v]) => `<div class="dsstep"><span>${k}</span><b>${v}</b></div>`).join("")}</div>
     <p class="evfoot">${foot}</p>`;
 }
+// Magnitude explained, with familiar objects for scale and this object marked.
+function magInfoHtml(o) {
+  const ref = [
+    [-26.7, "The Sun"],
+    [-12.7, "Full moon"],
+    [-4.6, "Venus at its brightest"],
+    [-1.5, "Sirius, the brightest star"],
+    [2.0, "Polaris, the North Star"],
+    [4.0, "Faintest stars in a city or suburb on a moonlit night"],
+    [6.5, "Faintest stars from a very dark site"],
+  ];
+  const rows = [...ref, [o.mag, `This object (${label(o)})`, true]]
+    .sort((a, b) => a[0] - b[0])
+    .map(
+      ([m, t, me]) =>
+        `<span class="${me ? "here" : ""}">${m > 0 ? "+" : ""}${m.toFixed(1)}</span><span class="${me ? "here" : ""}">${esc(t)}</span>`,
+    )
+    .join("");
+  return `<div class="lpinfo"><p>Magnitude is how bright something looks. The scale runs backwards: lower numbers are brighter, and negative numbers are very bright. Each step of 1 is about 2.5× dimmer; 5 steps is exactly 100× dimmer.</p><div class="lpscale">${rows}</div><p class="dim">For nebulae and galaxies this is the total light; spread over a large area, it looks fainter than a star of the same number (see Why this chance).</p></div>`;
+}
 function objectBody(R) {
   const o = R.o,
     b = R.best;
@@ -617,7 +685,11 @@ function objectBody(R) {
     fact = (k, v, sub) => A.push(`<div class="fact"><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`);
   fact("Type", esc(TYPE[o.t] ?? o.t));
   fact("Constellation", esc(CON[o.con] ?? o.con));
-  fact("Brightness", `mag ${o.mag.toFixed(1)}`, "lower = brighter");
+  fact(
+    `Brightness <button class="lpi${S.magInfo ? " on" : ""}" data-maginfo aria-label="What magnitude means" aria-expanded="${!!S.magInfo}">i</button>`,
+    `mag ${o.mag.toFixed(1)}`,
+    "lower = brighter",
+  );
   fact("Size", o.maj >= 1.5 ? `${Math.round(o.maj)}′ × ${Math.round(o.min)}′` : "star-like", o.maj >= 1.5 ? `full moon ≈ 31′` : "");
   fact("Catalog", esc(o.id || "Messier only"));
   // Why this chance: the steps of the estimate at the best time, top to bottom.
@@ -637,7 +709,7 @@ function objectBody(R) {
   return `<p class="note">${esc(TYPE[o.t] ?? o.t)} in ${esc(CON[o.con] ?? o.con)}${o.names?.[1] ? ` · also "${esc(o.names[1])}"` : ""}</p>
     <div class="facts mini evtiles">${T.join("")}</div>
     <h3 class="sub">Path tonight</h3>${sky}
-    <h3 class="sub">About</h3><div class="facts mini evtiles">${A.join("")}</div>${o.note ? `<p class="note">${esc(o.note)}</p>` : ""}
+    <h3 class="sub">About</h3><div class="facts mini evtiles">${A.join("")}</div>${S.magInfo ? magInfoHtml(o) : ""}${o.note ? `<p class="note">${esc(o.note)}</p>` : ""}
     ${W.length ? `<h3 class="sub">Why this chance <small>at ${clock(b.ms)}</small></h3><div class="dssteps">${W.join("")}</div>` : ""}
     <p class="evfoot">Naked-eye estimate. Positions are computed for this place; the chance is fitted to the Bortle scale's naked-eye notes.</p>`;
 }

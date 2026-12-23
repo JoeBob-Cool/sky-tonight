@@ -170,6 +170,62 @@ export function makeView(canvas, opts) {
       "#5f9a6c",
       1.2,
     );
+    // True level horizon (0°), faint, separate from the land's skyline.
+    line(
+      B,
+      Array.from({ length: 181 }, (_, i) => [i * 2, 0]),
+      "rgba(200,215,235,.28)",
+      1,
+      [2, 5],
+    );
+    // Detailed mode: bearing ticks every 10° (numbers every 30°), altitude ring labels, and named peaks.
+    if (S.detail) {
+      ctx.font = "10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      for (let az = 0; az < 360; az += 10) {
+        const a = proj(B, az, 0),
+          b = proj(B, az, az % 30 ? 0.8 : 1.6);
+        if (!a || !b || a[2] < 0) continue;
+        ctx.strokeStyle = "rgba(200,215,235,.45)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.stroke();
+        if (az % 30 === 0 && az % 45) {
+          ctx.fillStyle = "rgba(200,215,235,.7)";
+          ctx.fillText(az + "°", a[0], a[1] + 24);
+        }
+      }
+      for (const a of [10, 20, 30, 45, 60, 75]) {
+        const p = proj(B, V.az, a);
+        if (p && p[2] > 0) {
+          ctx.fillStyle = "rgba(170,185,210,.6)";
+          ctx.fillText(a + "°", p[0] + 14, p[1] + 3);
+        }
+      }
+      ctx.textAlign = "left";
+      for (const k of S.peaks || []) {
+        const top = proj(B, k.az, k.alt),
+          tag = proj(B, k.az, k.alt + 2.2);
+        if (!top || !tag || top[2] < 0.1) continue;
+        ctx.strokeStyle = "rgba(233,217,154,.55)";
+        ctx.beginPath();
+        ctx.moveTo(top[0], top[1]);
+        ctx.lineTo(tag[0], tag[1]);
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(tag[0], tag[1]);
+        ctx.rotate(-Math.PI / 3);
+        ctx.font = "600 10px system-ui, sans-serif";
+        ctx.fillStyle = "rgba(240,228,180,.92)";
+        ctx.fillText(k.name, 2, 0);
+        ctx.font = "9px system-ui, sans-serif";
+        ctx.fillStyle = "rgba(200,210,225,.75)";
+        ctx.fillText(`${Math.round(k.ele * 3.281).toLocaleString()} ft · ${k.km.toFixed(0)} km`, 2, 11);
+        ctx.restore();
+      }
+    }
     // Compass labels on the horizon.
     ctx.font = "600 13px system-ui, sans-serif";
     ctx.textAlign = "center";
