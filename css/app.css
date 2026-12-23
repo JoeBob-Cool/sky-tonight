@@ -1550,3 +1550,5 @@ html.deep main { grid-template-columns: minmax(0, 1fr) !important; grid-template
 .dsstep.total { border-bottom: 0; }
 .dsstep.total span, .dsstep.total b { color: var(--accent); font-weight: 700; }
 #deepView h3.sub small { color: var(--dim); font-weight: 400; }
+.unc { display: inline-block; margin-left: 5px; font-size: 10px; font-weight: 500; color: #c9a0ff; border: 1px solid #6a4fa0; border-radius: 8px; padding: 0 5px; vertical-align: 2px; }
+.dsstep b { white-space: normal; text-align: right; }

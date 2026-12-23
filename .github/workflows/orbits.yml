@@ -1,0 +1,25 @@
+name: Orbits (daily)
+on:
+  schedule:
+    - cron: "41 9 * * *"
+  push:
+    paths:
+      - scripts/orbits.py
+      - .github/workflows/orbits.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: orbits
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/orbits.py
+      - name: Save if changed
+        if: always()
+        run: |
+          git config user.name "orbit-bot"
+          git config user.email "orbit-bot@users.noreply.github.com"
+          git add data/iss.json data/comets.txt 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "Daily ISS and comet orbits" && git pull --rebase && git push)

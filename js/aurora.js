@@ -1,8 +1,8 @@
 // Aurora view (NOAA SWPC).
-import { HOUR, dayOf } from "./astro.js?v=1798055719";
-import { loadAurora, ovAt } from "./data.js?v=1798055719";
-import { $, S, clock, esc, today, wkday, zone } from "./core.js?v=1798055719";
-import { renderTonight } from "./tonight.js?v=1798055719";
+import { HOUR, dayOf } from "./astro.js?v=1798056315";
+import { loadAurora, ovAt } from "./data.js?v=1798056315";
+import { $, S, clock, esc, today, wkday, zone } from "./core.js?v=1798056315";
+import { renderTonight } from "./tonight.js?v=1798056315";
 
 // ---------- aurora (NOAA SWPC) ----------
 export const AUR = { data: null, at: 0, map: null, overlay: null };

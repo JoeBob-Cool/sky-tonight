@@ -1,4 +1,4 @@
-import { horizonProfile, horizonAt } from "./terrain.js?v=1798055719";
+import { horizonProfile, horizonAt } from "./terrain.js?v=1798056315";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -42,12 +42,12 @@ function moonSky(moonAlt, phaseAngle, k) {
 // Twilight glow at the zenith, mag/arcsec² (rough fit: negligible at -18°, ~17 at -12°).
 const twilightSky = sunAlt => (sunAlt <= -18 ? 99 : 24.5 - 1.2 * (sunAlt + 18));
 // Faintest naked-eye star for a sky brightness (Schaefer-style fit).
-const limitingMag = sb => 7.93 - 5 * Math.log10(Math.pow(10, 4.316 - sb / 5) + 1);
+export const limitingMag = sb => 7.93 - 5 * Math.log10(Math.pow(10, 4.316 - sb / 5) + 1);
 // Extinction from haze: clean air ~0.15 mag per airmass, more with aerosols.
 const extinction = aod => 0.12 + 0.9 * (aod ?? 0.1);
 
 // ---------- positions ----------
-function observer(p) {
+export function observer(p) {
   return new (AE().Observer)(p.lat, p.lon, p.elev ?? 0);
 }
 function altAz(body, ms, obs) {
@@ -57,9 +57,23 @@ function altAz(body, ms, obs) {
     h = A.Horizon(t, obs, eq.ra, eq.dec, "normal");
   return { alt: h.altitude, az: h.azimuth };
 }
-function starAltAz(raDeg, dec, ms, obs) {
+// J2000 catalog position → altitude/azimuth, after precessing to the date (about 0.35° of drift by 2026).
+const ROT = new Map();
+function eqjToEqd(ms) {
+  let r = ROT.get(ms);
+  if (!r) {
+    if (ROT.size > 4000) ROT.clear();
+    r = AE().Rotation_EQJ_EQD(AE().MakeTime(new Date(ms)));
+    ROT.set(ms, r);
+  }
+  return r;
+}
+export function starAltAz(raDeg, dec, ms, obs) {
   const A = AE(),
-    h = A.Horizon(A.MakeTime(new Date(ms)), obs, raDeg / 15, dec, "normal");
+    t = A.MakeTime(new Date(ms)),
+    v = A.VectorFromSphere(new A.Spherical(dec, raDeg, 1), t),
+    eq = A.EquatorFromVector(A.RotateVector(eqjToEqd(ms), v)),
+    h = A.Horizon(t, obs, eq.ra, eq.dec, "normal");
   return { alt: h.altitude, az: h.azimuth };
 }
 const moonPhaseAngle = ms => AE().Illumination("Moon", AE().MakeTime(new Date(ms))).phase_angle;
@@ -73,7 +87,7 @@ export const compassOf = az => COMPASS[Math.round((((az % 360) + 360) % 360) / 2
 
 // ---------- terrain ----------
 // Height of the land (deg) in a direction; negative skylines (from summits) count as level, to stay conservative.
-const terrainAt = (env, az) => (env.hz ? Math.max(0, horizonAt(env.hz, az)) : 0);
+export const terrainAt = (env, az) => (env.hz ? Math.max(0, horizonAt(env.hz, az)) : 0);
 // First time from t0 (stepping forward, or backward with step < 0) that a body is above the terrain, within limit ms.
 function clearsTerrain(body, t0, step, limit, obs, env) {
   for (let t = t0; Math.abs(t - t0) <= limit; t += step) {
@@ -126,7 +140,7 @@ function hourIdx(series, ms) {
 // How much each cloud layer blocks, by how bright the target is: faint (stars, meteors), the moon, or the sun.
 // Low cloud blocks everything; a bright moon or sun shows through thinner mid cloud and nearly all thin high cloud.
 const CLOUD_W = { faint: [1, 1, 0.4], moon: [1, 0.5, 0.1], sun: [1, 0.7, 0.15] };
-function clearAt(env, ms, mode = "faint") {
+export function clearAt(env, ms, mode = "faint") {
   const i = hourIdx(env.wx, ms);
   if (i >= 0) {
     const w = env.wx,

@@ -1,6 +1,6 @@
 // Astro events list and the location-based ratings shown with each event (math in rating.js).
-import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798055719";
-import { HOME, lpAt } from "./data.js?v=1798055719";
+import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798056315";
+import { HOME, lpAt } from "./data.js?v=1798056315";
 import {
   $,
   CODES,
@@ -19,11 +19,11 @@ import {
   spd,
   today,
   zone,
-} from "./core.js?v=1798055719";
-import { drawMoonCopy } from "./moon3d.js?v=1798055719";
-import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798055719";
-import { horizonAt } from "./terrain.js?v=1798055719";
-import { darkHtml, sky, twHtml } from "./tonight.js?v=1798055719";
+} from "./core.js?v=1798056315";
+import { drawMoonCopy } from "./moon3d.js?v=1798056315";
+import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798056315";
+import { horizonAt } from "./terrain.js?v=1798056315";
+import { darkHtml, sky, twHtml } from "./tonight.js?v=1798056315";
 
 // ---------- location-based ratings (js/rating.js) ----------
 export const evKey = e => e.d + e.n;
@@ -249,7 +249,7 @@ export function skyRows(R) {
 // center = straight overhead at 90°, edge = horizon at 0°). A switch picks the view; the choice is remembered.
 function keyPoint(R, path) {
   // Dashed gold ring: the best time, for meteor showers and the Milky Way core (the peak gets its own coral ring).
-  const keyMs = R.kind === "meteor" || R.kind === "core" || R.kind === "deep" ? R.best?.ms : null;
+  const keyMs = ["meteor", "core", "deep", "comet"].includes(R.kind) ? R.best?.ms : null;
   return keyMs != null && path.length ? path.reduce((a, b) => (Math.abs(b.ms - keyMs) < Math.abs(a.ms - keyMs) ? b : a), path[0]) : null;
 }
 // Shared mappings so the live dot can be moved later without redrawing.
@@ -266,6 +266,8 @@ const RC = 110,
 function posAt(R, ms) {
   const A = window.Astronomy;
   if (!A) return null;
+  if (R.posAt) return R.posAt(ms); // ISS and comets bring their own position
+
   const t = A.MakeTime(new Date(ms)),
     obs = new A.Observer(S.place.lat, S.place.lon, S.place.elev ?? 0);
   if (R.rad) {
@@ -289,7 +291,8 @@ function liveNow(R) {
 // screen coordinates (null when it isn't drawn); size is the arrow length in viewBox units.
 function dirArrows(path, xy, size) {
   if (path.length < 3) return "";
-  const step = Math.max(1, Math.round((2 * HOUR) / Math.max(60e3, path[1].ms - path[0].ms)));
+  const dt = Math.max(1e3, path[1].ms - path[0].ms),
+    step = Math.max(1, Math.min(Math.round((2 * HOUR) / dt), Math.floor(path.length / 3)));
   let out = "";
   for (let i = Math.floor(step / 2); i < path.length - 1; i += step) {
     const a = xy(path[i]),
@@ -394,7 +397,7 @@ export function skylineSvg(R, hz) {
   const how = view === "round" ? "Center is straight overhead (90°), the edge is the horizon (0°); north up, east right. " : "";
   return `<figure class="skyline" data-evkey="${esc(R._key || "")}"><div class="skytog" role="group" aria-label="Skyline view">${btn("strip", "Strip")}${btn("round", "Round <small>WIP</small>")}</div>
     ${view === "round" ? roundSvg(R, hz) : stripSvg(R, hz)}
-    <figcaption>${how}${esc(R.pathName || "Path")}'s whole path in gold (arrows show which way it moves)${R.kind === "meteor" || R.kind === "core" || R.kind === "deep" ? ", dashed gold ring at the best time" : ""}${R.peakPt ? (R.peakPt.alt >= 0 ? `, coral ring at the ${R.kind === "core" || R.kind === "deep" ? "highest point" : "peak"} (${clock(R.peakPt.ms)})` : ` · peak at ${clock(R.peakPt.ms)} is below the horizon`) : ""}; solid dot = where it is now (updates each minute while the event is under way). <span class="nowtxt">${liveTxt(R)}</span> Land in green. Highest land ${hz.alt[hi].toFixed(1)}° at ${hi}° ${compassOf(hi)}, ${hz.dist[hi]} km away. From elevation data; trees and buildings aren't included.</figcaption></figure>`;
+    <figcaption>${how}${esc(R.pathName || "Path")}'s whole path in gold (arrows show which way it moves)${["meteor", "core", "deep", "comet"].includes(R.kind) && R.best ? ", dashed gold ring at the best time" : ""}${R.peakPt ? (R.peakPt.alt >= 0 ? `, coral ring at the ${["core", "deep", "comet", "iss"].includes(R.kind) ? "highest point" : "peak"} (${clock(R.peakPt.ms)})` : ` · peak at ${clock(R.peakPt.ms)} is below the horizon`) : ""}; solid dot = where it is now (updates each minute while the event is under way). <span class="nowtxt">${liveTxt(R)}</span> Land in green. Highest land ${hz.alt[hi].toFixed(1)}° at ${hi}° ${compassOf(hi)}, ${hz.dist[hi]} km away. From elevation data; trees and buildings aren't included.</figcaption></figure>`;
 }
 // Each minute, move the live dot on any open skyline (no redraw, so nothing flickers).
 setInterval(() => {

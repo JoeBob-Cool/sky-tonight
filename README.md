@@ -24,3 +24,11 @@ Weather, sun and moon times, twilight, radar, infrared clouds, air quality and a
 M35's V magnitude (5.3) is from Wikipedia because OpenNGC lists only its B magnitude. M102 is not assigned in
 OpenNGC; it is entered as NGC 5866, the usual identification. `js/deepsky.js` draws the tab; the naked-eye chance is
 `deepNight` in `js/rating.js`.
+
+## ISS and comets
+
+`scripts/orbits.py` runs daily (GitHub job "Orbits (daily)") and saves `data/iss.json` (ISS two-line elements from
+[CelesTrak](https://celestrak.org)) and `data/comets.txt` (comet orbits from the
+[Minor Planet Center](https://www.minorplanetcenter.net/iau/MPCORB/CometEls.txt)). `js/orbits.js` predicts ISS passes
+with SGP4 ([satellite.js](https://github.com/shashwatak/satellite-js), MIT, bundled in `js/vendor/satellite.min.js`)
+and comet positions with a two-body orbit solver; comet brightness uses m = H + 5 log Δ + 2.5 n log r.
