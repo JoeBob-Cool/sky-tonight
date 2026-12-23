@@ -1,7 +1,7 @@
 // Realistic moon: NASA's LRO color map and elevation map on a sphere, lit from the Sun's true direction,
 // turned to the Moon's true orientation (optical libration and position angle of its axis, Meeus ch. 53).
 // Drawn with WebGL on the phone; the two maps (about 0.55 MB) download once and are then cached.
-import { DAY } from "./astro.js?v=1798013035";
+import { DAY } from "./astro.js?v=1798013196";
 
 const RAD = Math.PI / 180,
   sin = x => Math.sin(x * RAD),
@@ -166,44 +166,72 @@ async function setup(canvas, base) {
   gl.uniform1f(U("hasH"), h.status === "fulfilled" ? 1 : 0);
   return { gl, U };
 }
+// Draws the Moon for time ms into canvas at px pixels square. One GL setup per canvas, kept in ST.
+async function render(canvas, ms, px, st, base, after) {
+  if (canvas.width !== px) canvas.width = canvas.height = px;
+  if (!st.ctx || st.canvas !== canvas) {
+    st.canvas = canvas;
+    st.ctx = await setup(canvas, base);
+  }
+  const { gl, U } = st.ctx,
+    g = moonGeometry(ms);
+  // Sun direction in the view frame (x right, y up = celestial north, z toward you; east is left as seen in the sky).
+  const s = [-sin(g.chi) * sin(g.phase), cos(g.chi) * sin(g.phase), cos(g.phase)];
+  const rot = vct => {
+    const c = Math.cos(-g.P * RAD),
+      si = Math.sin(-g.P * RAD),
+      a = [c * vct[0] - si * vct[1], si * vct[0] + c * vct[1], vct[2]];
+    const cb = Math.cos(-g.libB * RAD),
+      sb = Math.sin(-g.libB * RAD);
+    return [a[0], cb * a[1] - sb * a[2], sb * a[1] + cb * a[2]];
+  };
+  gl.viewport(0, 0, px, px);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform3fv(U("sunB"), rot(s));
+  gl.uniform3fv(U("viewB"), rot([0, 0, 1]));
+  gl.uniform1f(U("rotP"), g.P * RAD);
+  gl.uniform1f(U("libB"), g.libB * RAD);
+  gl.uniform1f(U("libL"), g.libL * RAD);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (after) after(); // runs in the same task as the draw, before the picture can be cleared
+}
 // Draws the Moon for time ms into canvas. Resolves true when drawn, false if this phone can't (the caller keeps the simple moon).
 export async function drawMoon(canvas, ms, base = "") {
   try {
     const px = Math.round(canvas.clientWidth * Math.min(3, devicePixelRatio || 1));
     if (!px) return false;
-    if (canvas.width !== px) {
-      canvas.width = canvas.height = px;
-    }
-    if (!ST.gl || ST.canvas !== canvas) {
-      ST.canvas = canvas;
-      ST.ctx = await setup(canvas, base);
-      ST.gl = true;
-    }
-    const { gl, U } = ST.ctx,
-      g = moonGeometry(ms);
-    // Sun direction in the view frame (x right, y up = celestial north, z toward you; east is left as seen in the sky).
-    const s = [-sin(g.chi) * sin(g.phase), cos(g.chi) * sin(g.phase), cos(g.phase)];
-    const rot = vct => {
-      const c = Math.cos(-g.P * RAD),
-        si = Math.sin(-g.P * RAD),
-        a = [c * vct[0] - si * vct[1], si * vct[0] + c * vct[1], vct[2]];
-      const cb = Math.cos(-g.libB * RAD),
-        sb = Math.sin(-g.libB * RAD);
-      return [a[0], cb * a[1] - sb * a[2], sb * a[1] + cb * a[2]];
-    };
-    gl.viewport(0, 0, px, px);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform3fv(U("sunB"), rot(s));
-    gl.uniform3fv(U("viewB"), rot([0, 0, 1]));
-    gl.uniform1f(U("rotP"), g.P * RAD);
-    gl.uniform1f(U("libB"), g.libB * RAD);
-    gl.uniform1f(U("libL"), g.libL * RAD);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    await render(canvas, ms, px, ST, base);
     return true;
   } catch (e) {
     console.warn("Realistic moon unavailable:", e.message);
-    ST.gl = null;
+    ST.ctx = null;
     return false;
   }
+}
+// Event moons: drawn by one shared offscreen renderer, then copied into a plain 2D canvas, so opening many events never
+// creates many WebGL contexts. The moon maps are the same files the Now panel already loaded (browser-cached).
+const OFF = { ctx: null, canvas: null, q: Promise.resolve() };
+let offCanvas = null;
+export function drawMoonCopy(target, ms) {
+  // One at a time: the offscreen renderer is shared, so draws must not interleave.
+  const job = OFF.q.then(async () => {
+    try {
+      const px = Math.round((target.clientWidth || 96) * Math.min(3, devicePixelRatio || 1));
+      offCanvas ??= document.createElement("canvas");
+      await render(offCanvas, ms, px, OFF, "", () => {
+        target.width = target.height = px;
+        const c2 = target.getContext("2d");
+        c2.clearRect(0, 0, px, px);
+        c2.drawImage(offCanvas, 0, 0);
+      });
+      return true;
+    } catch (e) {
+      console.warn("Event moon unavailable:", e.message);
+      OFF.ctx = null;
+      return false;
+    }
+  });
+  OFF.q = job.then(() => {}, () => {});
+  return job;
 }

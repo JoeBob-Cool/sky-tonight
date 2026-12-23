@@ -1431,3 +1431,8 @@ html.red body {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--track);
 }
+/* realistic moon in an opened event */
+.evmoon { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; font-size: 14px; color: var(--soft); }
+.evmoon canvas { width: 84px; height: 84px; flex: none; border-radius: 50%; background: #0B1220; }
+.evmoon b { color: var(--ink); font-weight: 600; }
+.evmoon.nomoon canvas { display: none; }

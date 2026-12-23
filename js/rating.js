@@ -530,6 +530,13 @@ const rareTag = r =>
     ? { k: "rare", t: "Rare · " + [r.last && "last " + my(r.last), r.next && "next " + my(r.next)].filter(Boolean).join(" · ") }
     : null;
 
+// Moon facts for one moment at a place: lit fraction, phase angle and position.
+export function moonInfo(ms, p) {
+  const obs = observer(p), il = AE().Illumination("Moon", AE().MakeTime(new Date(ms))), pos = altAz("Moon", ms, obs);
+  const el = AE().MoonPhase(AE().MakeTime(new Date(ms))); // 0 new, 90 first quarter, 180 full, 270 last quarter
+  return { lit: il.phase_fraction, phase: el, alt: pos.alt, az: pos.az };
+}
+
 export function rateEvent(e, place, env) {
   if (!AE()) return null;
   const k = eventKind(e);

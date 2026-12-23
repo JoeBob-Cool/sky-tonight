@@ -1,15 +1,15 @@
 // Sky Tonight web app: entry point. Loads data, renders every panel, wires up the controls.
 // Features live in their own files (core, now, tonight, forecast, events, map, aurora, tap, other).
-import { JANE, loadAir, loadAirNow, loadEvents, loadModel, loadNws, loadStation, nameSpot, nwsPoint, placeLabel, searchPlaces } from "./data.js?v=1798013035";
-import { $, F, S, esc, store } from "./core.js?v=1798013035";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798013035";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798013035";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798013035";
-import { EX, GRID, LOOP, MAP, clearMem, initMap, inside, moveMap, playLoop, playRadar, refreshMap, setLoopOpt, showExtra, stopLoop, toggleLayer } from "./map.js?v=1798013035";
-import { renderNow } from "./now.js?v=1798013035";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798013035";
-import { renderTonight } from "./tonight.js?v=1798013035";
-import "./tap.js?v=1798013035"; // tap-for-details listener
+import { JANE, loadAir, loadAirNow, loadEvents, loadModel, loadNws, loadStation, nameSpot, nwsPoint, placeLabel, searchPlaces } from "./data.js?v=1798013196";
+import { $, F, S, esc, store } from "./core.js?v=1798013196";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798013196";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798013196";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798013196";
+import { EX, GRID, LOOP, MAP, clearMem, initMap, inside, moveMap, playLoop, playRadar, refreshMap, setLoopOpt, showExtra, stopLoop, toggleLayer } from "./map.js?v=1798013196";
+import { renderNow } from "./now.js?v=1798013196";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798013196";
+import { renderTonight } from "./tonight.js?v=1798013196";
+import "./tap.js?v=1798013196"; // tap-for-details listener
 
 // ---------- loading ----------
 function status(text, err) {

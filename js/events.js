@@ -1,9 +1,10 @@
 // Astro events list and the location-based ratings shown with each event (math in rating.js).
-import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798013035";
-import { HOME, lpAt } from "./data.js?v=1798013035";
-import { $, CODES, F, S, clock, deg, dirName, esc, fmt, md, midnightOf, rateBox, span, spd, today, zone } from "./core.js?v=1798013035";
-import { compassOf, rateEvent, ratingEnv } from "./rating.js?v=1798013035";
-import { darkHtml, sky, twHtml } from "./tonight.js?v=1798013035";
+import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798013196";
+import { HOME, lpAt } from "./data.js?v=1798013196";
+import { $, CODES, F, S, clock, deg, dirName, esc, fmt, md, midnightOf, rateBox, span, spd, today, zone } from "./core.js?v=1798013196";
+import { drawMoonCopy } from "./moon3d.js?v=1798013196";
+import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798013196";
+import { darkHtml, sky, twHtml } from "./tonight.js?v=1798013196";
 
 // ---------- location-based ratings (js/rating.js) ----------
 export const evKey = e => e.d + e.n;
@@ -193,6 +194,25 @@ export function skyRows(R) {
     );
   return rows.length ? `<h3 class="sub">Sky</h3><dl>${rows.join("")}</dl>` : "";
 }
+// The realistic moon as it looks at the event's key moment (not for solar eclipses or equinox/solstice).
+function moonMoment(R) {
+  if (R.kind === "meteor" && R.best) return R.best.ms;
+  if (R.kind === "moon" && R.pick) return R.pick.ms;
+  if (R.kind === "lunar") return R.peak;
+  return null;
+}
+const PHASE_NAME = a => (a < 10 || a > 350 ? "New moon" : a < 80 ? "Waxing crescent" : a < 100 ? "First quarter" : a < 170 ? "Waxing gibbous" : a < 190 ? "Full moon" : a < 260 ? "Waning gibbous" : a < 280 ? "Last quarter" : "Waning crescent");
+function moonHtml(R) {
+  const ms = moonMoment(R);
+  if (ms == null || !window.Astronomy) return "";
+  const m = moonInfo(ms, S.place);
+  const where = m.alt > 0 ? `${Math.round(m.alt)}° high, ${Math.round(m.az)}° ${compassOf(m.az)}` : "below the horizon";
+  return `<div class="evmoon"><canvas data-ms="${ms}" width="1" height="1" aria-hidden="true"></canvas><div><b>${PHASE_NAME(m.phase)}, ${Math.round(m.lit * 100)}% lit</b><br>At ${dtShort(ms)} · ${where}${R.kind === "lunar" ? "<br><small>Eclipse shading isn't drawn on the picture.</small>" : ""}</div></div>`;
+}
+// Draw the moons of opened events after the list is on the page.
+function drawEventMoons() {
+  document.querySelectorAll(".evmoon canvas[data-ms]").forEach(c => drawMoonCopy(c, +c.dataset.ms).then(ok => { if (!ok) c.closest(".evmoon")?.classList.add("nomoon"); }));
+}
 export function evDetail(e, R, M, wx, skyDay) {
   const pk = Date.parse(e.peakU || "");
   const about = [
@@ -206,7 +226,7 @@ export function evDetail(e, R, M, wx, skyDay) {
     .join("");
   const top = R ? tilesHtml(R) : window.Astronomy ? "" : '<p class="note">Sky math library didn\'t load; ratings unavailable.</p>';
   const wxBox = wx ? `<div class="wx"><b>Weather${M ? " · " + esc(M.what.toLowerCase()) : ""}</b><br>${wx}</div>` : "";
-  return `${top}${wxBox}${R ? skyRows(R) : ""}${evSky(e, skyDay)}<h3 class="sub">About</h3><dl>${about}</dl>`;
+  return `${top}${wxBox}${R ? moonHtml(R) : ""}${R ? skyRows(R) : ""}${evSky(e, skyDay)}<h3 class="sub">About</h3><dl>${about}</dl>`;
 }
 
 // ---------- events ----------
@@ -280,4 +300,5 @@ export function renderEvents() {
       <div class="evd">${open ? evDetail(e, R, M, wx, skyDay) : ""}</div></div>`;
         })
         .join("") || '<p class="note">Nothing here.</p>';
+  drawEventMoons();
 }
