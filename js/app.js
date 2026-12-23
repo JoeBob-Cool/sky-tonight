@@ -1,7 +1,7 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797999969";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1797999969";
-import { drawMoon } from "./moon3d.js?v=1797999969";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798000044";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798000044";
+import { drawMoon } from "./moon3d.js?v=1798000044";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -106,7 +106,7 @@ function renderNow() {
   $("nowCond").textContent = c?.cond ?? "";
   const feels = c?.feel != null && c?.t != null && Math.abs(c.feel - c.t) >= 1 ? (c.feel < c.t && c.w > 4.8 ? "Wind chill " : "Feels like ") + deg(c.feel) : "";
   const uvNow = S.w?.now?.uv;
-  $("nowFeel").innerHTML = esc(feels) + (uvNow != null ? `${feels ? " &nbsp;·&nbsp; " : ""}<span class="uvchip" style="background:${uvCat(uvNow)[1]};color:${uvCat(uvNow)[2]}">UV ${Math.round(uvNow)}</span>` : "");
+  $("nowFeel").innerHTML = esc(feels) + (uvNow != null ? `${feels ? " &nbsp;·&nbsp; " : ""}<span class="uvchip${uvNow >= 8 ? " uvhot" : ""}">UV ${Math.round(uvNow)}</span>` : "");
   const hl = hiLoToday();
   $("nowHiLo").innerHTML = `<span class="hi">H ${deg(hl.hi)}</span> &nbsp;<span class="lo">L ${deg(hl.lo)}</span>`;
   const m = moonAt(Date.now(), zone());
