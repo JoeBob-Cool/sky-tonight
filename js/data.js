@@ -1,9 +1,8 @@
 // Data loaders. Weather comes back in Celsius and km/h; the screens convert.
-import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1798011632";
+import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1798013035";
 
 export const SHEET =
   "https://docs.google.com/spreadsheets/d/1JIB8_D0bfzETF40m1bwZYjDbKVsWinMlfiZvPdXuIfk/gviz/tq?tqx=out:csv&headers=1&sheet=Sheet1";
-export const SHEET_VIEW = "https://docs.google.com/spreadsheets/d/1JIB8_D0bfzETF40m1bwZYjDbKVsWinMlfiZvPdXuIfk/edit";
 export const HOME = { id: "home", name: "Johnson City", admin: "Tennessee", cc: "US", lat: 36.3134, lon: -82.3535 };
 export const JANE = { id: "jane", name: "Jane Bald", admin: "Roan Highlands", cc: "US", lat: 36.1093, lon: -82.0917, elev: 1770 };
 export const STATES = {
@@ -342,7 +341,6 @@ export async function radarFrames() {
   return { host: j.host, frames: j.radar?.past ?? [] };
 }
 
-export const todayIn = zone => dayOf(Date.now(), zone);
 
 // Real monitor readings (EPA AirNow), saved once an hour by the repository's GitHub job.
 export async function loadAirNow() {
