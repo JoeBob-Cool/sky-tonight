@@ -33,21 +33,34 @@ export async function loadPeaks(p, radiusKm = 40) {
 export function peaksInView(p, list, hz) {
   if (!list?.length) return [];
   const h0 = hz?.h0 ?? (p.elev ?? 0) + 2;
-  return list
-    .map(k => {
-      const f1 = p.lat * D2R,
-        f2 = k.lat * D2R,
-        dl = (k.lon - p.lon) * D2R;
-      const a = Math.sin((f2 - f1) / 2) ** 2 + Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) ** 2,
-        d = 2 * 6371000 * Math.asin(Math.sqrt(a));
-      if (d < 300) return null; // standing on it
-      const az =
-          (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / D2R + 360) %
-          360,
-        alt = Math.atan2(k.ele - h0 - (d * d) / (2 * R_EFF), d) / D2R;
-      return { ...k, az, alt, km: d / 1000 };
-    })
-    .filter(k => k && (!hz || k.alt >= (hz.alt[Math.round(k.az) % 360] ?? -90) - 0.35))
-    .sort((a, b) => b.alt - a.alt)
-    .slice(0, 30);
+  return (
+    list
+      .map(k => {
+        const f1 = p.lat * D2R,
+          f2 = k.lat * D2R,
+          dl = (k.lon - p.lon) * D2R;
+        const a = Math.sin((f2 - f1) / 2) ** 2 + Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) ** 2,
+          d = 2 * 6371000 * Math.asin(Math.sqrt(a));
+        if (d < 300) return null; // standing on it
+        const az =
+            (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / D2R +
+              360) %
+            360,
+          alt = Math.atan2(k.ele - h0 - (d * d) / (2 * R_EFF), d) / D2R;
+        return { ...k, az, alt, km: d / 1000 };
+      })
+      // Keep peaks that form the skyline (the ridge blocking your view in that direction) or stand above it:
+      // within 0.6° of the highest skyline point in a ±1° window, and not far beyond the blocking ridge.
+      .filter(k => {
+        if (!k) return false;
+        if (!hz) return true;
+        const i = Math.round(k.az),
+          sky = Math.max(...[-1, 0, 1].map(o => hz.alt[(i + o + 360) % 360] ?? -90)),
+          dist = hz.dist?.[i % 360] ?? 0;
+        k.blocking = Math.abs(k.alt - sky) <= 0.6 && (!dist || k.km <= dist * 1.35 + 1.5);
+        return k.alt >= sky - 0.6;
+      })
+      .sort((a, b) => b.alt - a.alt)
+      .slice(0, 30)
+  );
 }

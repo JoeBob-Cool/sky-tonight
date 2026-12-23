@@ -1,10 +1,10 @@
 // Main map: radar, satellite, cloud loop and the More maps layers.
-import { DAY, HOUR, dayOf } from "./astro.js?v=1798062028";
-import { LP_YEAR, lpZones, radarFrames } from "./data.js?v=1798062028";
-import { $, S, clock, esc, md, store, today, wkday, zone } from "./core.js?v=1798062028";
-import { pct } from "./events.js?v=1798062028";
-import { OM } from "./other.js?v=1798062028";
-import { tapPoint } from "./tap.js?v=1798062028";
+import { DAY, HOUR, dayOf } from "./astro.js?v=1798062273";
+import { LP_YEAR, lpZones, radarFrames } from "./data.js?v=1798062273";
+import { $, S, clock, esc, md, store, today, wkday, zone } from "./core.js?v=1798062273";
+import { pct } from "./events.js?v=1798062273";
+import { OM } from "./other.js?v=1798062273";
+import { tapPoint } from "./tap.js?v=1798062273";
 
 // ---------- map ----------
 export const MAP = { map: null, radar: [], frame: 0, timer: null, sat: store.get("sat", "geo"), on: { radar: true } };

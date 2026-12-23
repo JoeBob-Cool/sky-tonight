@@ -1,13 +1,13 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798062028";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798062028";
-import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798062028";
-import { pct, skylineSvg } from "./events.js?v=1798062028";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798062028";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798062028";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798062028";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798062028";
+import { HOUR } from "./astro.js?v=1798062273";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798062273";
+import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798062273";
+import { pct, skylineSvg } from "./events.js?v=1798062273";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798062273";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798062273";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798062273";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798062273";
 
 const TYPE = {
   G: "Galaxy",
@@ -66,7 +66,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798062028");
+    const r = await fetch("data/messier.json?v=1798062273");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -274,7 +274,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798062028")).json(),
+    const d = await (await fetch("data/stars.json?v=1798062273")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -329,7 +329,7 @@ function earthHtml(N, inNight) {
       <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${t}" aria-label="Time" /><span id="t3dl">${clock(t)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
     ${card}
-    <p class="evfoot">Drag to spin, pinch or use + and − to zoom; the time slider matches the Sky view. Dashed purple = where the ISS passes over for the next orbit and a half from the chosen time. Night side shaded from the Sun's true position, with a soft edge for twilight. Land outlines: Natural Earth (public domain).</p>`;
+    <p class="evfoot">Drag to spin, pinch or use + and − to zoom; the time slider matches the Sky view. Behind the globe: stars, the Sun and Moon, your chosen objects and the Milky Way band at their true directions, plus faint dashed lines for the Sun's path over the year (gold) and the Moon's path over the month (pale). Dashed purple = where the ISS passes over for the next orbit and a half from the chosen time. Night side shaded from the Sun's true position, with a soft edge for twilight. Land outlines: Natural Earth (public domain).</p>`;
 }
 // What the globe's background shows: stars to magnitude 5 (no light pollution in space), the Sun, the Moon,
 // and the objects chosen for the 3D sky, all as true directions at time t.
@@ -364,6 +364,34 @@ function globeSky(N, t, noStars) {
   skyCache = { key, list: out };
   return out;
 }
+// Guide lines behind the globe, as true directions at time t: the Milky Way (galactic equator), the Sun's path
+// over the year (the ecliptic) and the Moon's path over the next 27.3 days.
+let lineVecs = null,
+  lineCache = null;
+function globeLines(t) {
+  const A = window.Astronomy;
+  if (!lineVecs) {
+    const t0 = A.MakeTime(new Date(t)),
+      sun = [],
+      moon = [];
+    for (let d = 0; d <= 366; d += 2) sun.push(A.GeoVector("Sun", A.MakeTime(new Date(t + d * 864e5)), true));
+    for (let h = 0; h <= 27.4 * 24; h += 4) moon.push(A.GeoVector("Moon", A.MakeTime(new Date(t + h * 36e5)), true));
+    lineVecs = { at: t, sun, moon, gal: galacticPlane().map(g => A.VectorFromSphere(new A.Spherical(g.dec, g.ra, 1), t0)) };
+  }
+  if (Math.abs(t - lineVecs.at) > 3 * 864e5) {
+    lineVecs = null;
+    return globeLines(t);
+  }
+  if (lineCache?.t === t) return lineCache.list;
+  const list = [
+    { pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(200,190,255,.13)", w: 22 },
+    { pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(200,190,255,.2)", w: 7 },
+    { pts: lineVecs.sun.map(v => eqjToEcef(v, t)), col: "rgba(255,200,87,.35)", w: 1, dash: [4, 5] },
+    { pts: lineVecs.moon.map(v => eqjToEcef(v, t)), col: "rgba(233,217,154,.3)", w: 1, dash: [2, 4] },
+  ];
+  lineCache = { t, list };
+  return list;
+}
 async function startGlobe(N) {
   await Promise.all([loadLand(), loadStars()]);
   const cv = $("cv3e");
@@ -377,6 +405,7 @@ async function startGlobe(N) {
       track: issTrack(t - 10 * 60e3, t + 140 * 60e3, 30e3),
       now: issTrack(t, t, 60e3)[0] ?? null,
       sky: store.get("ds3dStars", true) ? globeSky(N, t) : globeSky(N, t, true),
+      lines: globeLines(t),
     };
   };
   const keep = GLOBE

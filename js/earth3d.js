@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 1024×512 longitude–latitude grid
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798062028")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798062273")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -99,6 +99,33 @@ export function makeGlobe(canvas, opts) {
         e = [-Math.sin(l0), Math.cos(l0), 0],
         n = [-Math.sin(p0) * Math.cos(l0), -Math.sin(p0) * Math.sin(l0), Math.cos(p0)],
         K = R / Math.tan(Math.asin(1 / 2.58));
+      // Faint guide lines first: the Milky Way band, the Sun's yearly path and the Moon's monthly path.
+      const scr = d => {
+        const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+        if (z <= 0.05) return null;
+        return [W / 2 + ((d[0] * e[0] + d[1] * e[1] + d[2] * e[2]) / z) * K, H / 2 - ((d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / z) * K];
+      };
+      for (const L of S.lines || []) {
+        ctx.beginPath();
+        let pen = false,
+          prev = null;
+        for (const d of L.pts) {
+          const q = scr(d);
+          if (!q || (prev && Math.hypot(q[0] - prev[0], q[1] - prev[1]) > W)) {
+            pen = false;
+            prev = q;
+            continue;
+          }
+          pen ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]);
+          pen = true;
+          prev = q;
+        }
+        ctx.strokeStyle = L.col;
+        ctx.lineWidth = L.w;
+        ctx.setLineDash(L.dash || []);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.textAlign = "left";
       for (const o of S.sky) {
         const d = o.d,

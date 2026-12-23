@@ -179,7 +179,8 @@ export function makeView(canvas, opts) {
       [2, 5],
     );
     // Detailed mode: bearing ticks every 10° (numbers every 30°), altitude ring labels, and named peaks.
-    if (S.detail) {
+    // Bearing ticks every 10° along the horizon (numbers every 30°), always shown.
+    {
       ctx.font = "10px system-ui, sans-serif";
       ctx.textAlign = "center";
       for (let az = 0; az < 360; az += 10) {
@@ -197,6 +198,11 @@ export function makeView(canvas, opts) {
           ctx.fillText(az + "°", a[0], a[1] + 24);
         }
       }
+    }
+    // Detailed mode: altitude labels and the names of the peaks on (or above) your skyline.
+    if (S.detail) {
+      ctx.font = "10px system-ui, sans-serif";
+      ctx.textAlign = "center";
       for (const a of [10, 20, 30, 45, 60, 75]) {
         const p = proj(B, V.az, a);
         if (p && p[2] > 0) {
@@ -219,7 +225,7 @@ export function makeView(canvas, opts) {
         ctx.rotate(-Math.PI / 3);
         ctx.font = "600 10px system-ui, sans-serif";
         ctx.fillStyle = "rgba(240,228,180,.92)";
-        ctx.fillText(k.name, 2, 0);
+        ctx.fillText(k.name + (k.blocking ? "" : " (beyond)"), 2, 0);
         ctx.font = "9px system-ui, sans-serif";
         ctx.fillStyle = "rgba(200,210,225,.75)";
         ctx.fillText(`${Math.round(k.ele * 3.281).toLocaleString()} ft · ${k.km.toFixed(0)} km`, 2, 11);
