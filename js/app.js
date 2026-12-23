@@ -12,12 +12,12 @@ import {
   nwsPoint,
   placeLabel,
   searchPlaces,
-} from "./data.js?v=1798065919";
-import { $, F, S, esc, store } from "./core.js?v=1798065919";
-import { showMilkyWay } from "./milkyway.js?v=1798065919";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798065919";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798065919";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798065919";
+} from "./data.js?v=1798066413";
+import { $, F, S, esc, store } from "./core.js?v=1798066413";
+import { showMilkyWay } from "./milkyway.js?v=1798066413";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798066413";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798066413";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798066413";
 import {
   EX,
   GRID,
@@ -34,12 +34,12 @@ import {
   showExtra,
   stopLoop,
   toggleLayer,
-} from "./map.js?v=1798065919";
-import { renderNow } from "./now.js?v=1798065919";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798065919";
-import { renderTonight } from "./tonight.js?v=1798065919";
-import "./tap.js?v=1798065919"; // tap-for-details listener
-import { showDeep } from "./deepsky.js?v=1798065919";
+} from "./map.js?v=1798066413";
+import { renderNow } from "./now.js?v=1798066413";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798066413";
+import { renderTonight } from "./tonight.js?v=1798066413";
+import "./tap.js?v=1798066413"; // tap-for-details listener
+import { showDeep } from "./deepsky.js?v=1798066413";
 
 // ---------- loading ----------
 function status(text, err) {
@@ -161,6 +161,35 @@ function useGps() {
   );
 }
 
+// Follow my location: keep the selected place on the phone's position as you move (re-centres after about 1 km).
+let followId = null;
+function setFollow(on) {
+  store.set("followLoc", on);
+  const box = $("followLoc");
+  if (box) box.checked = on;
+  if (followId != null) navigator.geolocation?.clearWatch(followId);
+  followId = null;
+  if (!on || !navigator.geolocation) return;
+  followId = navigator.geolocation.watchPosition(
+    async pos => {
+      const lat = +pos.coords.latitude.toFixed(4),
+        lon = +pos.coords.longitude.toFixed(4),
+        p0 = S.place;
+      const km = Math.hypot((lat - p0.lat) * 111.32, (lon - p0.lon) * 111.32 * Math.cos((lat * Math.PI) / 180));
+      if (p0.id === "gps" && km < 1) return;
+      const n = await nameSpot(lat, lon);
+      setPlace({ id: "gps", ...n, lat, lon });
+    },
+    err => {
+      if (err.code === 1) {
+        $("placeMsg").textContent = "Location permission was denied. Allow it in your browser settings.";
+        setFollow(false);
+      }
+    },
+    { enableHighAccuracy: true, maximumAge: 60000, timeout: 30000 },
+  );
+}
+
 // ---------- wiring ----------
 function render() {
   if (OT.seen) renderOther();
@@ -187,6 +216,8 @@ function render() {
     }
   });
   $("gpsBtn").addEventListener("click", useGps);
+  $("followLoc").addEventListener("change", e => setFollow(e.target.checked));
+  if (store.get("followLoc", false)) setFollow(true);
   $("placeForm").addEventListener("click", e => {
     const b = e.target.closest("button");
     if (!b) return;

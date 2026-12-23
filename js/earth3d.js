@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 1024×512 longitude–latitude grid
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798065919")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798066413")).json()).rings;
   } catch {
     LAND = [];
   }

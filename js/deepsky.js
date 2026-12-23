@@ -1,13 +1,14 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798065919";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798065919";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798065919";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798065919";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798065919";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798065919";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798065919";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798065919";
+import { HOUR } from "./astro.js?v=1798066413";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798066413";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798066413";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798066413";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798066413";
+import { declination } from "./vendor/geomag.min.js?v=1798066413";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798066413";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798066413";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798066413";
 
 const TYPE = {
   G: "Galaxy",
@@ -66,7 +67,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798065919");
+    const r = await fetch("data/messier.json?v=1798066413");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -259,6 +260,153 @@ export async function renderDeep() {
   const sc = box.querySelector(".dsscroll");
   if (sc) sc.scrollTop = keepScroll;
 }
+// ---------- 3D options (⚙ menu) ----------
+const OPT_DEF = { faint: false, cons: false, band: true, eStars: true, eBand: true, ePaths: true, eTrack: true };
+const opt = k =>
+  k === "stars"
+    ? store.get("ds3dStars", true)
+    : k === "detail"
+      ? store.get("ds3dDetail", false)
+      : { ...OPT_DEF, ...store.get("ds3dOpt", {}) }[k];
+function setOpt(k, v) {
+  if (k === "stars") return store.set("ds3dStars", v);
+  if (k === "detail") return store.set("ds3dDetail", v);
+  store.set("ds3dOpt", { ...OPT_DEF, ...store.get("ds3dOpt", {}), [k]: v });
+}
+function optionsHtml(tab) {
+  const box = (k, t, sub, dis) =>
+    `<label class="optrow${dis ? " dis" : ""}"><input type="checkbox" data-opt3="${k}"${opt(k) ? " checked" : ""}${dis ? " disabled" : ""} /><span>${t}${sub ? `<small>${sub}</small>` : ""}</span></label>`;
+  const rows =
+    tab === "earth"
+      ? box("eStars", "Stars behind the globe") +
+        box("eBand", "Milky Way band") +
+        box("ePaths", "Sun and Moon paths") +
+        box("eTrack", "ISS ground track") +
+        box("x1", "City lights at night", "coming with the detailed Earth", true) +
+        box("x2", "Clouds", "coming with the detailed Earth", true)
+      : box("stars", "Stars you could see") +
+        box("faint", "Binocular stars", "adds stars to magnitude 8; limit +3.5 mag") +
+        box("cons", "Constellation lines and names") +
+        box("band", "Milky Way band") +
+        box("detail", "Peak names, bearings and altitudes") +
+        box("x3", "Deep sky pictures", "planned; off by default", true);
+  return `<details class="opt3"${S.optOpen ? " open" : ""}><summary>⚙ Options</summary><div class="optlist">${rows}</div></details>`;
+}
+// Constellation lines and names (d3-celestial, BSD-3-Clause) and stars fainter than 6.5 to magnitude 8, loaded only when asked for.
+let CONS = null,
+  FAINT = null;
+async function loadCons() {
+  if (CONS) return CONS;
+  try {
+    const d = await (await fetch("data/constellations.json?v=1798066413")).json(),
+      A = window.Astronomy,
+      t = A.MakeTime(new Date()),
+      V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
+    CONS = {
+      lines: d.lines.map(seg => seg.map(([ra, dec]) => V(ra, dec))),
+      names: d.names.map(([ra, dec, n, r]) => ({ v: V(ra, dec), n, r })),
+    };
+  } catch {
+    CONS = { lines: [], names: [] };
+  }
+  return CONS;
+}
+async function loadFaint() {
+  if (FAINT) return FAINT;
+  try {
+    const d = await (await fetch("data/stars-faint.json?v=1798066413")).json(),
+      A = window.Astronomy,
+      t = A.MakeTime(new Date());
+    FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
+  } catch {
+    FAINT = [];
+  }
+  return FAINT;
+}
+function consAt(t) {
+  if (!CONS) return null;
+  const A = window.Astronomy,
+    R = A.Rotation_EQJ_HOR(A.MakeTime(new Date(t)), observer(S.place)),
+    toAA = v => {
+      const h = A.RotateVector(R, v);
+      return [((Math.atan2(-h.y, h.x) * 180) / Math.PI + 360) % 360, (Math.asin(h.z) * 180) / Math.PI];
+    };
+  return { lines: CONS.lines.map(seg => seg.map(toAA)), names: CONS.names.filter(x => x.r <= 2).map(x => ({ aa: toAA(x.v), n: x.n })) };
+}
+
+// ---------- Compass: point the phone, the 3D sky follows ----------
+// Uses the phone's orientation sensor (Chrome on Android: "deviceorientationabsolute"; iPhone: webkitCompassHeading),
+// corrects magnetic north to true north with the World Magnetic Model (about −7° in East Tennessee), and smooths
+// the motion. Phone compasses are often 5–15° off; a figure-8 wave recalibrates them.
+const COMPASS = { on: false, note: "", v: null, last: 0, raf: 0 };
+const D2Rc = Math.PI / 180;
+function onOrient(e) {
+  let x, y, z;
+  if (e.webkitCompassHeading != null) {
+    // iPhone: heading of the top edge (magnetic); tilt from beta.
+    const hd = (e.webkitCompassHeading + declination(S.place.lat, S.place.lon)) * D2Rc,
+      alt = (e.beta - 90) * D2Rc;
+    x = Math.cos(alt) * Math.sin(hd);
+    y = Math.cos(alt) * Math.cos(hd);
+    z = Math.sin(alt);
+  } else {
+    if (e.alpha == null) return;
+    const a = e.alpha * D2Rc,
+      b = e.beta * D2Rc,
+      g = e.gamma * D2Rc;
+    // Direction the back camera faces, in east-north-up: −(R·ẑ) with R = Rz(α)·Rx(β)·Ry(γ).
+    x = -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g);
+    y = -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g);
+    z = -Math.cos(b) * Math.cos(g);
+    // Android's frame is magnetic north: turn by the declination to true north.
+    const d = declination(S.place.lat, S.place.lon) * D2Rc,
+      xr = x * Math.cos(d) + y * Math.sin(d),
+      yr = -x * Math.sin(d) + y * Math.cos(d);
+    x = xr;
+    y = yr;
+  }
+  // Smooth (low-pass) so the view doesn't shake.
+  const k = 0.25,
+    v = COMPASS.v ? COMPASS.v.map((c, i) => c + ([x, y, z][i] - c) * k) : [x, y, z];
+  COMPASS.v = v;
+  COMPASS.last = Date.now();
+  if (!COMPASS.raf)
+    COMPASS.raf = requestAnimationFrame(() => {
+      COMPASS.raf = 0;
+      if (!VIEW || !COMPASS.v) return;
+      const [vx, vy, vz] = COMPASS.v,
+        n = Math.hypot(vx, vy, vz) || 1;
+      VIEW.az = (Math.atan2(vx, vy) / D2Rc + 360) % 360;
+      VIEW.alt = Math.max(-10, Math.min(90, Math.asin(vz / n) / D2Rc));
+      VIEW.draw();
+    });
+}
+async function setCompass(on) {
+  const evt = "ondeviceorientationabsolute" in window ? "deviceorientationabsolute" : "deviceorientation";
+  window.removeEventListener(evt, onOrient);
+  COMPASS.on = false;
+  COMPASS.v = null;
+  if (on) {
+    try {
+      if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) {
+        if ((await DeviceOrientationEvent.requestPermission()) !== "granted") throw new Error("denied");
+      }
+      window.addEventListener(evt, onOrient);
+      COMPASS.on = true;
+      COMPASS.note = `Compass on · true north (magnetic ${declination(S.place.lat, S.place.lon).toFixed(1)}° corrected) · ±10°: wave the phone in a figure 8 to calibrate`;
+      setTimeout(() => {
+        if (COMPASS.on && !COMPASS.last) {
+          COMPASS.note = "No compass readings from this phone or browser";
+          VIEW?.draw();
+        }
+      }, 2500);
+    } catch {
+      COMPASS.note = "Compass permission wasn't given";
+    }
+  }
+  renderDeep();
+}
+
 // ---------- 3D sky ----------
 // The selected object's card (position at the slider time); updated live while sliding, without a re-render.
 function cardHtml(hi) {
@@ -334,7 +482,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798065919")).json(),
+    const d = await (await fetch("data/stars.json?v=1798066413")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -353,16 +501,17 @@ async function loadStars() {
 let starCache = null;
 function starsAt(N, t) {
   if (!STARS?.length) return [];
-  const key = t + "|" + S.place.lat + "," + S.place.lon + "|" + S.dsKey;
+  const faint = opt("faint") && FAINT,
+    key = t + "|" + S.place.lat + "," + S.place.lon + "|" + S.dsKey + "|" + !!faint;
   if (starCache?.key === key) return starCache.list;
   const A = window.Astronomy,
     tm = A.MakeTime(new Date(t)),
     R = A.Rotation_EQJ_HOR(tm, observer(S.place));
   const st = N.steps.reduce((a, b) => (Math.abs(b.ms - t) < Math.abs(a.ms - t) ? b : a), N.steps[0]);
-  const lm = st ? st.lm : 6,
+  const lm = (st ? st.lm : 6) + (faint ? 3.5 : 0), // 7×50 binoculars reach about 3.5 magnitudes fainter
     k = st ? st.k : 0.2,
     out = [];
-  for (const s0 of STARS) {
+  for (const s0 of faint ? STARS.concat(FAINT) : STARS) {
     if (s0.m > lm + 0.2) continue;
     const h = A.RotateVector(R, s0.v);
     let alt = (Math.asin(h.z) * 180) / Math.PI;
@@ -458,11 +607,11 @@ function globeLines(t) {
   }
   if (lineCache?.t === t) return lineCache.list;
   const list = [
-    { pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(200,190,255,.16)", w: 34 },
-    { pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(210,200,255,.24)", w: 14 },
-    { pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(225,215,255,.28)", w: 4 },
-    { pts: lineVecs.sun.map(v => eqjToEcef(v, t)), col: "rgba(255,200,87,.35)", w: 1, dash: [4, 5] },
-    { pts: lineVecs.moon.map(v => eqjToEcef(v, t)), col: "rgba(233,217,154,.3)", w: 1, dash: [2, 4] },
+    { kind: "band", pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(200,190,255,.16)", w: 34 },
+    { kind: "band", pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(210,200,255,.24)", w: 14 },
+    { kind: "band", pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(225,215,255,.28)", w: 4 },
+    { kind: "path", pts: lineVecs.sun.map(v => eqjToEcef(v, t)), col: "rgba(255,200,87,.35)", w: 1, dash: [4, 5] },
+    { kind: "path", pts: lineVecs.moon.map(v => eqjToEcef(v, t)), col: "rgba(233,217,154,.3)", w: 1, dash: [2, 4] },
   ];
   lineCache = { t, list };
   return list;
@@ -477,10 +626,10 @@ async function startGlobe(N) {
       t,
       home: { lat: S.place.lat, lon: S.place.lon },
       sun: subsolar(t),
-      track: issTrack(t - 10 * 60e3, t + 140 * 60e3, 30e3),
+      track: opt("eTrack") ? issTrack(t - 10 * 60e3, t + 140 * 60e3, 30e3) : null,
       now: issTrack(t, t, 60e3)[0] ?? null,
-      sky: store.get("ds3dStars", true) ? globeSky(N, t) : globeSky(N, t, true),
-      lines: globeLines(t),
+      sky: globeSky(N, t, !opt("eStars")),
+      lines: globeLines(t).filter(L => (L.kind === "band" ? opt("eBand") : opt("ePaths"))),
     };
   };
   const keep = GLOBE
@@ -555,13 +704,13 @@ function render3dView(N) {
     <input id="s3d" type="search" placeholder="Add: planet, M13, comet, meteor shower, Moon…" value="${esc(S.ds3dQ ?? "")}" autocomplete="off" aria-label="Add an object" />
     <div id="s3dres">${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b></span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>`;
   $("deepView").innerHTML =
-    `<div id="sky3d"><div class="head"><button class="chip icon" data-close3d>‹ Back</button><h2>3D · tonight <small class="wiptag">WIP</small></h2><select id="hzmode" class="hzsel" aria-label="Skyline detail"><option value="std"${store.get("hzPrecise", false) ? "" : " selected"}>Standard skyline</option><option value="precise"${store.get("hzPrecise", false) ? " selected" : ""}>Precise skyline</option></select>
+    `<div id="sky3d"><div class="head"><button class="chip icon" data-close3d>‹ Back</button><h2>3D · tonight <small class="wiptag">WIP</small></h2><select id="hzmode" class="hzsel" aria-label="Skyline detail"><option value="std"${store.get("hzPrecise", false) ? "" : " selected"}>Standard skyline</option><option value="precise"${store.get("hzPrecise", false) ? " selected" : ""}>Precise skyline</option></select>${optionsHtml(tab)}
       <div class="tools seg"><button data-tab3="sky" aria-pressed="${tab === "sky"}">Sky</button><button data-tab3="earth" aria-pressed="${tab === "earth"}">Earth</button></div></div>
     ${
       tab === "earth"
         ? earthHtml(N, inNight, picker)
         : `<div class="cvwrap"><canvas id="cv3d" aria-label="3D sky view: drag to look around, pinch to zoom, tap an object to select it"></canvas>
-      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button><button class="startog" data-detail3 aria-pressed="${store.get("ds3dDetail", false)}" aria-label="Detailed mode: peak names and bearings">⛰</button></div></div>
+      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button><button class="startog" data-detail3 aria-pressed="${store.get("ds3dDetail", false)}" aria-label="Detailed mode: peak names and bearings">⛰</button><button class="startog" data-compass3 aria-pressed="${COMPASS.on}" aria-label="Compass: point your phone at the sky">🧭</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
     ${card}
     ${S.hzLoading ? '<p class="note"><b>Loading the precise skyline…</b> (about 8–12 MB the first time at this place, then saved)</p>' : ""}
@@ -570,7 +719,9 @@ function render3dView(N) {
     }</div>`;
   if (tab === "earth") return startGlobe(N);
   if (tab !== "sky") return;
-  if (!STARS && store.get("ds3dStars", true)) loadStars().then(() => VIEW?.draw());
+  if (!STARS && opt("stars")) loadStars().then(() => VIEW?.draw());
+  if (!CONS && opt("cons")) loadCons().then(() => VIEW?.draw());
+  if (!FAINT && opt("faint")) loadFaint().then(() => ((starCache = null), VIEW?.draw()));
   if (store.get("ds3dDetail", false) && !PEAKS.has(placeKey()) && !PEAKLOAD.has(placeKey())) {
     const k = placeKey();
     PEAKLOAD.add(k);
@@ -597,9 +748,10 @@ function render3dView(N) {
         pos: posOf(R, t),
         path: R.key === S.ds3dHi ? (R.path ?? bodyPath(N, R)) : null,
       }));
-    const band = sel3d().has("mw") ? galacticPlane().map(g => starAltAz(g.ra, g.dec, t, obs)) : null;
-    const stars = store.get("ds3dStars", true) ? starsAt(N, t) : null,
-      detail = store.get("ds3dDetail", false),
+    const band = opt("band") ? galacticPlane().map(g => starAltAz(g.ra, g.dec, t, obs)) : null,
+      cons = opt("cons") ? consAt(t) : null;
+    const stars = opt("stars") ? starsAt(N, t) : null,
+      detail = opt("detail"),
       peaks = detail ? peaksInView(S.place, PEAKS.get(placeKey()), envNow()?.hz) : null,
       peakStatus = !detail
         ? ""
@@ -610,7 +762,22 @@ function render3dView(N) {
             : PEAKS.has(placeKey())
               ? `${peaks.length} named peak${peaks.length === 1 ? "" : "s"} on your skyline`
               : "";
-    return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt, band, stars, starLm: starCache?.lm, detail, peaks, peakStatus };
+    return {
+      items: its,
+      hi: S.ds3dHi,
+      t,
+      hz: envNow()?.hz ?? null,
+      sunAlt,
+      band,
+      stars,
+      starLm: starCache?.lm,
+      detail,
+      peaks,
+      peakStatus,
+      cons,
+      binoc: opt("faint"),
+      compass: COMPASS.on ? COMPASS.note : "",
+    };
   };
   const keep = VIEW ? { az: VIEW.az, alt: VIEW.alt, fov: VIEW.fov } : {};
   window.SKYDEBUG3 = {
@@ -652,7 +819,21 @@ document.addEventListener("input", e => {
     });
   }
 });
+document.addEventListener(
+  "toggle",
+  e => {
+    if (e.target.classList?.contains("opt3")) S.optOpen = e.target.open;
+  },
+  true,
+);
 document.addEventListener("change", e => {
+  if (e.target.dataset?.opt3) {
+    setOpt(e.target.dataset.opt3, e.target.checked);
+    starCache = null;
+    skyCache = null;
+    renderDeep();
+    return;
+  }
   if (e.target.id === "hzmode") {
     store.set("hzPrecise", e.target.value === "precise");
     S.hzLoading = true;
@@ -682,6 +863,7 @@ document.addEventListener("click", e => {
   if (g("[data-zoom3]", b => (S.ds3dTab === "earth" ? GLOBE?.zoomBy(+b.dataset.zoom3) : VIEW?.zoom(+b.dataset.zoom3)))) return;
   if (g("[data-maginfo]", () => ((S.magInfo = !S.magInfo), renderDeep()))) return;
   if (g("[data-stars3]", () => (store.set("ds3dStars", !store.get("ds3dStars", true)), renderDeep()))) return;
+  if (g("[data-compass3]", () => setCompass(!COMPASS.on))) return;
   if (g("[data-detail3]", () => (store.set("ds3dDetail", !store.get("ds3dDetail", false)), renderDeep()))) return;
   g("[data-now3]", () => ((S.ds3dT = Date.now()), renderDeep()));
 });
@@ -894,6 +1076,7 @@ document.addEventListener("click", e => {
     return;
   }
   if (e.target.closest("[data-close3d]")) {
+    if (COMPASS.on) setCompass(false);
     S.ds3dView = false;
     renderDeep();
   }

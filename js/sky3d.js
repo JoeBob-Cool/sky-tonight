@@ -122,6 +122,19 @@ export function makeView(canvas, opts) {
         9,
       );
     }
+    // Constellation lines and names (option).
+    if (S.cons) {
+      for (const seg of S.cons.lines) line(B, seg, "rgba(127,149,191,.42)", 1);
+      ctx.font = "italic 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(150,170,205,.6)";
+      for (const c of S.cons.names) {
+        if (c.aa[1] < 2) continue;
+        const p = proj(B, c.aa[0], c.aa[1]);
+        if (p && p[2] > 0.2) ctx.fillText(c.n.toUpperCase(), p[0], p[1]);
+      }
+      ctx.textAlign = "left";
+    }
     // Stars: size by brightness, tint by temperature.
     if (S.stars?.length) {
       const zoomK = Math.min(1.6, Math.max(0.8, 100 / V.fov));
@@ -331,7 +344,19 @@ export function makeView(canvas, opts) {
     ctx.font = "12px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillStyle = "rgba(233,217,154,.95)";
-    ctx.fillText(`${ph.name} · sun ${Math.round(S.sunAlt)}°${S.stars ? ` · stars to mag ${(S.starLm ?? 0).toFixed(1)}` : ""}`, 10, H - 10);
+    ctx.fillText(
+      `${ph.name} · sun ${Math.round(S.sunAlt)}°${S.stars ? ` · stars to mag ${(S.starLm ?? 0).toFixed(1)}${S.binoc ? " (binoculars)" : ""}` : ""}`,
+      10,
+      H - 10,
+    );
+    if (S.compass) {
+      ctx.font = "11px system-ui, sans-serif";
+      const w = Math.min(W - 16, ctx.measureText(S.compass).width + 14);
+      ctx.fillStyle = "rgba(15,22,34,.82)";
+      ctx.fillRect(8, H - 44, w, 20);
+      ctx.fillStyle = "#e9d99a";
+      ctx.fillText(S.compass, 15, H - 30, W - 30);
+    }
   }
   // Drag to look around, pinch or wheel to zoom, tap an object to highlight it.
   const pts = new Map();
