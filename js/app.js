@@ -1,8 +1,8 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798009915";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798009915";
-import { drawMoon } from "./moon3d.js?v=1798009915";
-import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798009915";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798010190";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798010190";
+import { drawMoon } from "./moon3d.js?v=1798010190";
+import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798010190";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -106,34 +106,52 @@ function liveWx(m) {
 }
 // Bookmark-style tags along the bottom of an event row: the event's current flags.
 const tagsHtml = R => (R?.flags?.length ? `<div class="tags">${R.flags.map(f => `<span class="tag tg-${f.k}">${esc(f.t)}</span>`).join("")}</div>` : "");
-function rateHtml(e, R) {
-  if (!R) return window.Astronomy ? "" : '<p class="note">Sky math library didn\'t load; ratings unavailable.</p>';
-  const rows = [];
-  const add = (k, v) => v != null && v !== "" && rows.push(`<dt>${k}</dt><dd>${v}</dd>`);
-  add("Rating here", `<b>${R.score}</b>/10` + (R.score2 != null ? ` · with fog and wind: <b>${R.score2}</b>` : ""));
-  if (R.sky != null) add("Sky score (before weather)", R.sky + "/10");
+// The opened event: headline tiles, weather for the key time, sky details, sun and moon, then the sheet's facts.
+function tilesHtml(R) {
+  const T = [], tile = (k, v, sub) => T.push(`<div class="fact"><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`);
+  tile("Rating here", `${R.score}<small>/10</small>`, R.score2 != null ? `with fog and wind ${R.score2}` : R.sky != null ? `sky alone ${R.sky}` : "");
+  if (R.kind === "meteor" && R.best) {
+    tile("Visible rate", `${Math.round(R.best.vr)}<small>/hr</small>`, `best at ${clock(R.best.ms)}`);
+    tile("Good window", R.win ? `${R.win.hrs.toFixed(1)} h` : "none", R.win ? `${clock(R.win.start)}–${clock(R.win.end)}` : "");
+  } else if ((R.kind === "lunar" || R.kind === "solar") && R.contacts?.length) {
+    const mx = R.contacts.find(c => /Maximum/.test(c.label));
+    tile("Eclipse", esc(R.eclKind), R.kind === "solar" ? `${pct(R.obscuration)} of the sun covered` : `${pct(R.visFrac)} visible here`);
+    tile("Maximum", clock(mx.ms), mx.alt > 0 ? posTxt(mx.alt, mx.az) : "below the horizon");
+  } else if (R.kind === "moon" && R.pick) {
+    tile(R.pick.what, clock(R.pick.ms), `${Math.round(R.pick.az)}° ${compassOf(R.pick.az)}`);
+    tile("Moon lit", pct(R.lit ?? 1), `${Math.abs(Math.round(R.pick.gap))} min from ${R.pick.what === "Moonrise" ? "sunset" : "sunrise"}`);
+  } else if (R.kind === "season" && R.sun) {
+    R.sun.slice(0, 2).forEach(x => tile(x.what, clock(x.ms), `${Math.round(x.az)}° ${compassOf(x.az)}`));
+  }
+  if (!R.note) tile("Clouds", R.clear == null ? "--" : pct(R.clear) + "<small> clear</small>", R.src === "forecast" ? "forecast" : R.src === "typical" ? "typical year" : "no data yet");
+  return `<div class="facts mini evtiles">${T.join("")}</div>`;
+}
+function skyRows(R) {
+  const rows = [], add = (k, v) => v != null && v !== "" && rows.push(`<dt>${k}</dt><dd>${v}</dd>`);
   if (R.note) add("Note", esc(R.note));
   if (R.kind === "meteor" && R.best) {
     const m = R.moon;
     add("Best night", `${md(R.night.start)}–${md(R.night.end)}`);
-    add("Best visible rate", `${Math.round(R.best.vr)} per hour at ${clock(R.best.ms)} <small>(meteors you'd see with your eyes; ZHR ${R.zhr})</small>`);
-    add("Radiant at best", posTxt(R.best.alt, R.best.az) + (R.rad.con ? ` · ${esc(R.rad.con)}` : ""));
-    add("Good window", R.win ? `${clock(R.win.start)}–${clock(R.win.end)} (${R.win.hrs.toFixed(1)} h at half the best rate or more)` : "none");
-    add("Shower activity at best", pct(R.best.actPct) + " of peak");
+    add("Radiant", posTxt(R.best.alt, R.best.az) + (R.rad.con ? ` · ${esc(R.rad.con)}` : "") + ` <small>at ${clock(R.best.ms)}</small>`);
+    add("Shower strength", `${pct(R.best.actPct)} of peak at best time <small>(ZHR ${R.zhr} at peak)</small>`);
     add("Moon", `${pct(m.lit)} lit · ` + (m.downAll ? "down all night" : m.upAll ? "up all night" : [m.set && "sets " + clock(m.set), m.rise && "rises " + clock(m.rise)].filter(Boolean).join(", ")));
-    add("Darkness at best", `faintest stars mag ${R.best.lm.toFixed(1)} · sky ${R.best.sb.toFixed(2)} mag/arcsec²` + (R.siteSB != null ? ` (light pollution alone ${R.siteSB.toFixed(2)})` : ""));
-    add("Haze", R.aod != null ? `aerosol depth ${R.aod.toFixed(2)} (forecast)` : "typical (no forecast yet)");
+    add("Darkness", `faintest stars mag ${R.best.lm.toFixed(1)} · sky ${R.best.sb.toFixed(2)} mag/arcsec²` + (R.siteSB != null ? ` <small>(light pollution alone ${R.siteSB.toFixed(2)})</small>` : ""));
+    add("Haze", R.aod != null ? `aerosol depth ${R.aod.toFixed(2)}` : "typical <small>(forecast starts 5 days out)</small>");
   }
-  if ((R.kind === "lunar" || R.kind === "solar") && R.contacts?.length) {
-    add("Eclipse", `${esc(R.eclKind)}` + (R.kind === "solar" ? ` · ${pct(R.obscuration)} of the sun covered` : ` · ${pct(R.visFrac)} of the main phase visible here`));
-    add("Where in the sky", '<ul class="contacts">' + R.contacts.map(c => `<li><b>${esc(c.label)}</b> ${dtShort(c.ms)} · ${c.alt > 0 ? posTxt(c.alt, c.az) : "below the horizon"}</li>`).join("") + "</ul>");
-  }
-  if (R.kind === "moon" && R.pick) add("Best moment", `${R.pick.what} ${dtShort(R.pick.ms)} at ${Math.round(R.pick.az)}° ${compassOf(R.pick.az)}, ${Math.abs(Math.round(R.pick.gap))} min from ${R.pick.what === "Moonrise" ? "sunset" : "sunrise"}`);
-  if (R.kind === "season" && R.sun) R.sun.forEach(x => add(x.what, `${dtShort(x.ms)} at ${Math.round(x.az)}° ${compassOf(x.az)}` + (x.c != null ? ` · ${pct(x.c)} clear (${x.src === "forecast" ? "forecast" : "typical"})` : "")));
-  if (!R.note) add("Clouds", clearTxt(R));
-  if (R.rarity) add("Rarity", `${esc(R.rarity.what)} seen from here: last ${R.rarity.last ? md2y(R.rarity.last) : "none in 25+ years"}, next ${R.rarity.next ? md2y(R.rarity.next) : "none in 20+ years"} <small>(not counted in the rating)</small>`);
-  if (R.flags?.length) add("Flags", R.flags.map(f => `<span class="flag fl-${f.k}">${esc(f.t)}</span>`).join(" "));
-  return `<h3 class="sub">Rating breakdown for ${esc(placeLabel(S.place))}</h3><dl class="rb">${rows.join("")}</dl>`;
+  if ((R.kind === "lunar" || R.kind === "solar") && R.contacts?.length)
+    add("Phases", '<ul class="contacts">' + R.contacts.map(c => `<li><b>${esc(c.label)}</b> ${dtShort(c.ms)} · ${c.alt > 0 ? posTxt(c.alt, c.az) : "below the horizon"}</li>`).join("") + "</ul>");
+  if (R.kind === "season" && R.sun) R.sun.forEach(x => x.c != null && add(x.what + " sky", `${pct(x.c)} clear <small>(${x.src === "forecast" ? "forecast" : "typical year"})</small>`));
+  if (R.rarity) add("Rarity", `${esc(R.rarity.what)} seen from here: last ${R.rarity.last ? md2y(R.rarity.last) : "none in 25+ years"}, next ${R.rarity.next ? md2y(R.rarity.next) : "none in 20+ years"} <small>(not in the rating)</small>`);
+  return rows.length ? `<h3 class="sub">Sky</h3><dl>${rows.join("")}</dl>` : "";
+}
+function evDetail(e, R, M, wx, skyDay) {
+  const pk = Date.parse(e.peakU || "");
+  const about = [["Type", esc(e.type)], ["Peak", isNaN(pk) ? esc(e.x.peak) : dtShort(pk)], ["Active window", esc(e.x.win)],
+    ["Notes", e.x.notes ? esc(e.x.notes) + (awayFromHome() ? ' <span class="flag">written for East TN</span>' : "") : ""]]
+    .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  const top = R ? tilesHtml(R) : (window.Astronomy ? "" : '<p class="note">Sky math library didn\'t load; ratings unavailable.</p>');
+  const wxBox = wx ? `<div class="wx"><b>Weather${M ? " · " + esc(M.what.toLowerCase()) : ""}</b><br>${wx}</div>` : "";
+  return `${top}${wxBox}${R ? skyRows(R) : ""}${evSky(e, skyDay)}<h3 class="sub">About</h3><dl>${about}</dl>`;
 }
 
 // ---------- loading ----------
@@ -361,14 +379,11 @@ function renderEvents() {
   if (S.evMode === "past") list.reverse();
   if (!S.ev.length) { $("evList").innerHTML = '<p class="note">No events loaded. The sheet must be shared as "Anyone with the link can view".</p>'; return; }
   $("evList").innerHTML = list.map(e => {
-    const key = e.d + e.n, open = S.open.has(key), R = locRate(e), pk = Date.parse(e.peakU || ""), dd = evDay(e);
-    const rows = [["Type", esc(e.type)], ["Peak", isNaN(pk) ? esc(e.x.peak) : dtShort(pk)], ["Active window", esc(e.x.win)], ["Sheet date", dd !== e.d ? sayDay(e.d) + " (computed date shown above)" : ""],
-      ["Notes", e.x.notes ? esc(e.x.notes) + (awayFromHome() ? ' <span class="flag">written for East TN</span>' : "") : ""]]
-      .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+    const key = e.d + e.n, open = S.open.has(key), R = locRate(e), dd = evDay(e);
     const M = keyMoment(R), wx = R ? liveWx(M) : nightWx(e), n = dd - t, skyDay = R?.night ? dayOf(R.night.start, zone()) : M ? dayOf(M.start, zone()) : e.d;
     return `<div class="ev${dd < t ? " past" : ""}${open ? " open" : ""}" id="ev-${e.d}"><button aria-expanded="${open}" data-key="${esc(key)}"><span class="date"><b>${new Date(dd * DAY).getUTCMonth() + 1}/${new Date(dd * DAY).getUTCDate()}</b><small>${new Date(dd * DAY).getUTCFullYear()}</small></span>
       <span class="nm">${esc(e.n)}<small>${esc(sayDay(dd))}${R?.night ? " night" : ""}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(R ? R.score : null)}</button>${tagsHtml(R)}
-      <div class="evd"><dl>${rows}</dl>${open ? rateHtml(e, R) : ""}${wx ? `<div class="wx">${R ? (M?.what ?? "Weather") + " weather" : "Weather"} for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}${open ? evSky(e, skyDay) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
+      <div class="evd">${open ? evDetail(e, R, M, wx, skyDay) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
 }
 
 // ---------- map ----------
