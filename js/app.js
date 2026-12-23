@@ -1,7 +1,7 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798000409";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798000409";
-import { drawMoon } from "./moon3d.js?v=1798000409";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798000522";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798000522";
+import { drawMoon } from "./moon3d.js?v=1798000522";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -243,7 +243,7 @@ function uvSummary() {
   const u = w.now.uv, [name, bg, ink] = uvCat(u), d0 = w.days?.[0], hrs = w.hr.slice(0, 24), peak = hrs.reduce((m, h) => ((h.uv ?? -1) > (m.uv ?? -1) ? h : m), hrs[0] ?? {});
   const sunUp = hrs.filter(h => (h.uv ?? 0) >= 3);
   return `<div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(u)}</div><div><b>${name} UV now</b>
-    <p>Today's peak ${d0?.uvMax != null ? Math.round(d0.uvMax) + " (" + uvCat(d0.uvMax)[0].toLowerCase() + ")" : "--"}${peak?.uv != null && peak.uv > 0 ? " around " + hourOnly(peak.t) : ""}</p>
+    <p>${peak?.uv != null ? `Peak in the next 24 hours: ${Math.round(peak.uv)} (${uvCat(peak.uv)[0].toLowerCase()})${peak.uv > 0 ? ", " + (dayOf(peak.t, zone()) === today() ? "today" : wkday(peak.t)) + " around " + hourOnly(peak.t) : ""}` : ""}</p>
     <p>${sunUp.length ? "UV 3 or higher from " + hourOnly(sunUp[0].t) + " to " + hourOnly(sunUp[sunUp.length - 1].t + HOUR) + ": use sun protection" : "No sun protection needed in the next 24 hours"}</p></div></div>`;
 }
 function renderAir() {
@@ -633,7 +633,7 @@ function renderAurora() {
     <h3 class="sub">Kp, last day and next 3 days</h3>
     <div class="kpbars">${fc.map(r => `<i class="${r.kind === "observed" ? "" : "est"}" style="height:${Math.max(2, r.v / top * 100)}%;background:${kpColor(r.v)}" title="${wkday(r.t)} ${clock(r.t)}: Kp ${r.v.toFixed(2)} (${esc(r.kind)})"></i>`).join("")}
       ${na ? `<div class="kpline" style="bottom:${lineAt}%"><span>Kp ${need} for here</span></div>` : ""}</div>
-    <div class="kpdays">${days.map(x => `<span style="flex:${x.n}">${x.d === today() ? "Today" : wkday(x.t)}</span>`).join("")}</div>
+    <div class="kpdays">${days.map(x => `<span style="flex:${x.n}">${x.n / fc.length < 0.1 ? "" : x.d === today() ? "Today" : wkday(x.t)}</span>`).join("")}</div>
     <p class="note">Solid bars are measured, faded bars are forecast. Kp 5+ is a geomagnetic storm.</p>
     <h3 class="sub">Aurora oval now</h3><div id="ovalMap"></div>
     <p class="note">NOAA SWPC OVATION model. Green to purple = rising chance of aurora overhead. Updated ${d.ov ? clock(d.ov.obs) : "--"}.</p>${d.errs.length ? `<p class="note">Couldn't load ${esc(d.errs.join(", "))}.</p>` : ""}`;
@@ -741,7 +741,7 @@ async function otherData(src) {
 function bars(t, vals, max, colorOf, label) {
   const days = []; t.forEach(x => { const dn = dayOf(x, zone()); if (!days.length || days[days.length - 1].d !== dn) days.push({ d: dn, n: 0, t: x }); days[days.length - 1].n++; });
   return `<div class="ochart" aria-label="${esc(label)}">${vals.map((v, i) => `<i style="height:${v == null ? 0 : Math.max(1, Math.min(100, v / max * 100))}%;background:${colorOf(v)}" title="${wkday(t[i])} ${hourOnly(t[i])}: ${esc(label)} ${v == null ? "--" : Math.round(v)}"></i>`).join("")}</div>
-    <div class="oaxis">${days.map(x => `<span style="flex:${x.n}">${x.d === today() ? "Today" : wkday(x.t)}</span>`).join("")}</div>`;
+    <div class="oaxis">${days.map(x => `<span style="flex:${x.n}">${x.n / t.length < 0.1 ? "" : x.d === today() ? "Today" : wkday(x.t)}</span>`).join("")}</div>`;
 }
 const ft = m => (m == null ? "--" : F() ? Math.round(m * 3.281).toLocaleString() + " ft" : Math.round(m).toLocaleString() + " m");
 const nowIdx = t => Math.max(0, t.findIndex(x => x + HOUR > Date.now()));
