@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797998231";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797998231";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797998320";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797998320";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -944,6 +944,12 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
   $("layoutBtn").addEventListener("click", () => { const i = LAYOUTS.indexOf(store.get("layout", "auto")); store.set("layout", LAYOUTS[(i + 1) % LAYOUTS.length]); applyLayout(); });
   addEventListener("resize", () => { clearTimeout(S.rz); S.rz = setTimeout(applyLayout, 150); });
   applyLayout();
+  // Opened from the Home screen: go fully fullscreen (hiding the status and navigation bars) on the first tap,
+  // since browsers only allow that after a tap. Re-arms when you come back to the app.
+  const installed = () => matchMedia("(display-mode: fullscreen), (display-mode: standalone), (display-mode: minimal-ui)").matches;
+  const goFull = () => { if (!installed() || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+    document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}); };
+  addEventListener("pointerup", goFull, { passive: true });
   const setRed = on => { document.documentElement.classList.toggle("red", on); $("redBtn").classList.toggle("on", on); $("redBtn").setAttribute("aria-pressed", on);
     document.querySelector('meta[name="theme-color"]').content = on ? "#000000" : "#1B2633"; store.set("red", on); };
   setRed(store.get("red", false));
