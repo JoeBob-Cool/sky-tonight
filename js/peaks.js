@@ -14,13 +14,13 @@ function eleOf(v) {
   return ft ? n * 0.3048 : n;
 }
 export async function loadPeaks(p, radiusKm = 30) {
-  const key = "sky.peaks.v1." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
+  const key = "sky.peaks.v2." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
   if (MEM.has(key)) return MEM.get(key);
   try {
     const hit = JSON.parse(localStorage.getItem(key) || "null");
     if (hit && Date.now() - hit.at < 10 * 86400e3) return MEM.set(key, hit.list).get(key);
   } catch {}
-  const q = `[out:json][timeout:25];node["natural"="peak"]["name"]["ele"](around:${radiusKm * 1000},${p.lat},${p.lon});out body;`;
+  const q = `[out:json][timeout:25];node["natural"="peak"]["name"](around:${radiusKm * 1000},${p.lat},${p.lon});out body;`;
   // Several public Overpass servers are asked at once; the first good answer wins (they're often busy).
   const ask = url =>
     fetch(url + "?data=" + encodeURIComponent(q), { signal: AbortSignal.timeout(30000) }).then(r => {
@@ -36,9 +36,7 @@ export async function loadPeaks(p, radiusKm = 30) {
         "https://overpass.private.coffee/api/interpreter",
       ].map(ask),
     );
-    const list = j.elements
-      .map(e => ({ name: e.tags.name, lat: e.lat, lon: e.lon, ele: eleOf(e.tags.ele) }))
-      .filter(x => x.name && isFinite(x.ele));
+    const list = j.elements.map(e => ({ name: e.tags.name, lat: e.lat, lon: e.lon, ele: eleOf(e.tags.ele) })).filter(x => x.name); // height may be missing; filled from terrain
     try {
       localStorage.setItem(key, JSON.stringify({ at: Date.now(), list }));
     } catch {}
@@ -62,6 +60,7 @@ export function peaksInView(p, list, hz) {
         const a = Math.sin((f2 - f1) / 2) ** 2 + Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) ** 2,
           d = 2 * 6371000 * Math.asin(Math.sqrt(a));
         if (d < 300) return null; // standing on it
+        if (k.vis !== undefined) return k.vis ? { ...k } : null; // already checked against the ground
         const az =
             (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / D2R +
               360) %
@@ -78,6 +77,8 @@ export function peaksInView(p, list, hz) {
           sky = Math.max(...[-1, 0, 1].map(o => hz.alt[(i + o + 360) % 360] ?? -90)),
           dist = hz.dist?.[i % 360] ?? 0;
         k.blocking = Math.abs(k.alt - sky) <= 0.6 && (!dist || k.km <= dist * 1.35 + 1.5);
+        // Line-of-sight checked peaks stay even when a farther, higher ridge rises behind them (you still see them).
+        if (k.vis) return k.alt >= sky - 4 || k.km < 12;
         return k.alt >= sky - 0.6;
       })
       .sort((a, b) => b.alt - a.alt)

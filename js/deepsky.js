@@ -1,14 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798066867";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798066867";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798066867";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798066867";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798066867";
-import { declination } from "./vendor/geomag.min.js?v=1798066867";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798066867";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798066867";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798066867";
+import { HOUR } from "./astro.js?v=1798067270";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798067270";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798067270";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798067270";
+import { sightPeaks } from "./terrain.js?v=1798067270";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798067270";
+import { declination } from "./vendor/geomag.min.js?v=1798067270";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798067270";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798067270";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798067270";
 
 const TYPE = {
   G: "Galaxy",
@@ -67,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798066867");
+    const r = await fetch("data/messier.json?v=1798067270");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -298,7 +299,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798066867")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798067270")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -314,7 +315,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798066867")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798067270")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -482,7 +483,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798066867")).json(),
+    const d = await (await fetch("data/stars.json?v=1798067270")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -642,6 +643,9 @@ async function startGlobe(N) {
     get GLOBE() {
       return GLOBE;
     },
+    get PEAKS() {
+      return [...PEAKS.values()];
+    },
   };
   GLOBE = makeGlobe(cv, {
     ...keep,
@@ -726,12 +730,22 @@ function render3dView(N) {
   if (store.get("ds3dDetail", false) && !PEAKS.has(placeKey()) && !PEAKLOAD.has(placeKey())) {
     const k = placeKey();
     PEAKLOAD.add(k);
-    loadPeaks(S.place).then(list => {
-      PEAKLOAD.delete(k);
-      PEAKS.set(k, list);
-      VIEW?.draw();
-      if (list == null) setTimeout(() => PEAKS.get(k) === null && (PEAKS.delete(k), S.deep && S.ds3dView && renderDeep()), 30000); // one quiet retry
-    });
+    loadPeaks(S.place)
+      .then(async list => {
+        if (!list) return list;
+        const h0 = envNow()?.hz?.h0 ?? (S.place.elev ?? 0) + 2;
+        try {
+          return await sightPeaks(S.place, h0, list);
+        } catch {
+          return list.filter(x => isFinite(x.ele)); // tiles failed: fall back to map heights only
+        }
+      })
+      .then(list => {
+        PEAKLOAD.delete(k);
+        PEAKS.set(k, list);
+        VIEW?.draw();
+        if (list == null) setTimeout(() => PEAKS.get(k) === null && (PEAKS.delete(k), S.deep && S.ds3dView && renderDeep()), 30000); // one quiet retry
+      });
   }
   const cv = $("cv3d"),
     obs = observer(S.place),
@@ -788,6 +802,9 @@ function render3dView(N) {
     },
     get GLOBE() {
       return GLOBE;
+    },
+    get PEAKS() {
+      return [...PEAKS.values()];
     },
   };
   VIEW = makeView(cv, { ...keep, state, onZoom: zoomUi, onPick: k => ((S.ds3dHi = k), renderDeep()) });

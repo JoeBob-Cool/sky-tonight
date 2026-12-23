@@ -93,6 +93,57 @@ function dest(lat, lon, az, d) {
   const lo2 = lo + Math.atan2(Math.sin(br) * Math.sin(dr) * Math.cos(la), Math.cos(dr) - Math.sin(la) * Math.sin(la2));
   return [(la2 * 180) / Math.PI, (lo2 * 180) / Math.PI];
 }
+// Named peaks checked against the real ground: fills in a summit height the map data lacks (or got wrong) from the
+// elevation tiles, then walks the line of sight from the eye to each summit. vis=false means nearer ground hides it.
+// Tiles: zoom 12 (~30 m) within 15 km, zoom 11 beyond (most are already cached from the skyline).
+export async function sightPeaks(p, h0, list) {
+  if (!list?.length) return [];
+  const [fine, coarse] = await Promise.all([sampler(p.lat, p.lon, 12, 15), sampler(p.lat, p.lon, 11, 30)]);
+  const H = (la, lo, d) => {
+    const h = d < 15000 ? fine(la, lo) : coarse(la, lo);
+    return isNaN(h) ? coarse(la, lo) : h;
+  };
+  const out = [];
+  for (const k of list) {
+    const f1 = p.lat * D2R_T,
+      f2 = k.lat * D2R_T,
+      dl = (k.lon - p.lon) * D2R_T;
+    const d = 2 * R_EARTH * Math.asin(Math.sqrt(Math.sin((f2 - f1) / 2) ** 2 + Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) ** 2));
+    if (d < 300 || d > 32000) continue;
+    const az =
+      (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / D2R_T + 360) %
+      360;
+    // Summit height: the map's value, or the highest ground within ~60 m of the marked point if that's higher/missing.
+    let dem = -1e9;
+    for (const [dy, dx] of [
+      [0, 0],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const h = H(k.lat + dy * 0.00055, k.lon + dx * 0.00068, d);
+      if (h > dem) dem = h;
+    }
+    const ele = !isFinite(k.ele)
+      ? dem
+      : dem > -1e8 && k.ele > dem + 150 && Math.abs(k.ele * 0.3048 - dem) < 150
+        ? Math.max(k.ele * 0.3048, dem) // height typed in feet as if meters
+        : Math.max(k.ele, dem);
+    if (!(ele > -1e8)) continue;
+    const altOf = (h, dd) => Math.atan2(h - h0 - (dd * dd) / (2 * R_EFF), dd) / D2R_T;
+    const alt = altOf(ele, d);
+    let block = -90;
+    for (let dd = 120; dd < d - 120; dd += dd < 3000 ? 30 : Math.max(60, dd * 0.006)) {
+      const [la, lo] = dest(p.lat, p.lon, az, dd),
+        h = H(la, lo, dd);
+      if (!isNaN(h)) block = Math.max(block, altOf(h, dd));
+    }
+    out.push({ ...k, ele: Math.round(ele), az, alt, km: d / 1000, vis: alt >= block - 0.15 });
+  }
+  return out;
+}
+const D2R_T = Math.PI / 180;
 // The skyline: for each whole degree of azimuth, the highest angle (deg) of the land above the eye's horizontal.
 export async function horizonProfile(p) {
   const key = "sky.hz.v1." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
