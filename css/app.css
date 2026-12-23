@@ -1482,3 +1482,12 @@ html.red .skyline .obj { stroke-width: 2.5; }
 .oread { font-size: 13px; color: var(--soft); min-height: 1.4em; margin-top: 8px; }
 .oread b { color: var(--ink); }
 html.red .ochart .gl { border-top-color: rgba(220, 227, 234, 0.6); }
+/* wind band chart: value lines and crosshair */
+.bandwrap { position: relative; margin-top: 10px; touch-action: pan-y; cursor: crosshair; }
+.bandwrap svg.band { margin-top: 0; }
+.bandwrap .gl { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed rgba(195, 205, 216, 0.25); pointer-events: none; }
+.bandwrap .gl em { position: absolute; left: 2px; top: -15px; font-style: normal; font-size: 11px; color: var(--dim); background: rgba(38, 53, 71, 0.75); padding: 0 3px; border-radius: 3px; }
+.bandwrap .xv { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--ink); pointer-events: none; }
+.bandwrap .xh { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--ink); pointer-events: none; opacity: 0.8; }
+.bandwrap .xd { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent); border: 2px solid #0B1220; pointer-events: none; }
+html.red .bandwrap .gl { border-top-color: rgba(220, 227, 234, 0.6); }

@@ -1,11 +1,11 @@
 // Other section: extra weather views and their maps.
-import { HOUR, RAD, dayOf } from "./astro.js?v=1798047591";
-import { placeLabel, uvCat } from "./data.js?v=1798047591";
-import { $, F, S, clock, dirName, esc, hourOnly, store, today, wkday, zone } from "./core.js?v=1798047591";
-import { uvSummary } from "./forecast.js?v=1798047591";
-import { GRID, grid, inside, rampAt, rampCss } from "./map.js?v=1798047591";
-import { miles } from "./now.js?v=1798047591";
-import { bearing, tzClock } from "./tap.js?v=1798047591";
+import { HOUR, RAD, dayOf } from "./astro.js?v=1798047847";
+import { placeLabel, uvCat } from "./data.js?v=1798047847";
+import { $, F, S, clock, dirName, esc, hourOnly, store, today, wkday, zone } from "./core.js?v=1798047847";
+import { uvSummary } from "./forecast.js?v=1798047847";
+import { GRID, grid, inside, rampAt, rampCss } from "./map.js?v=1798047847";
+import { miles } from "./now.js?v=1798047847";
+import { bearing, tzClock } from "./tap.js?v=1798047847";
 
 // ---------- Other: CAPE, freezing level, pressure, fog, cloud base, wind confidence, tides and waves ----------
 export const OT = { kind: store.get("other", "cape"), cache: {} };
@@ -83,14 +83,51 @@ function readBar(el, clientX) {
     out = document.getElementById(el.dataset.chart + "-r");
   if (out) out.innerHTML = `<b>${wkday(c.t[i])} ${hourOnly(c.t[i])}</b> · ${esc(c.label)} <b>${v == null ? "--" : esc(c.lab(v))}</b>`;
 }
+// Wind band chart with value lines and a tap/drag crosshair (vertical at the time, horizontal at the middle forecast).
+const BANDS = new Map();
+function bandChart(t, stats, cvt, unit, max, W, H, X, Y, band) {
+  const id = "bc" + ++chartSeq;
+  BANDS.set(id, { t, stats, cvt, unit, H, Y });
+  const st = niceStep(max);
+  let grid = "";
+  for (let v = st; v < max * 0.98; v += st)
+    grid += `<span class="gl" style="top:${(((H - (v / max) * (H - 10)) / H) * 100).toFixed(2)}%"><em>${Math.round(v)} ${unit}</em></span>`;
+  const days = [];
+  t.forEach(x => {
+    const dn = dayOf(x, zone());
+    if (!days.length || days[days.length - 1].d !== dn) days.push({ d: dn, n: 0, t: x });
+    days[days.length - 1].n++;
+  });
+  return `<div class="oread" id="${id}-r" aria-live="polite">Tap or drag on the chart to read a value</div>
+    <div class="bandwrap" data-band="${id}">${grid}<svg class="band" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Wind forecast range"><polygon points="${band}" fill="rgba(138,180,255,.35)"/><polyline points="${stats.map((x, i) => `${X(i).toFixed(1)},${Y(x.mid).toFixed(1)}`).join(" ")}" fill="none" stroke="#E9D99A" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+      <span class="xv" hidden></span><span class="xh" hidden></span><span class="xd" hidden></span></div>
+    <div class="oaxis">${days.map(x => `<span style="flex:${x.n}">${x.n / t.length < 0.1 ? "" : x.d === today() ? "Today" : wkday(x.t)}</span>`).join("")}</div>`;
+}
+function readBand(el, clientX) {
+  const c = BANDS.get(el.dataset.band);
+  if (!c) return;
+  const r = el.getBoundingClientRect(),
+    n = c.stats.length,
+    i = Math.max(0, Math.min(n - 1, Math.round(((clientX - r.left) / r.width) * (n - 1)))),
+    s = c.stats[i],
+    xp = (i / (n - 1)) * 100,
+    yp = (c.Y(s.mid) / c.H) * 100;
+  const [v, h, dot] = ["xv", "xh", "xd"].map(k => el.querySelector("." + k));
+  v.hidden = h.hidden = dot.hidden = false;
+  v.style.left = dot.style.left = xp + "%";
+  h.style.top = dot.style.top = yp + "%";
+  const out = document.getElementById(el.dataset.band + "-r");
+  if (out)
+    out.innerHTML = `<b>${wkday(c.t[i])} ${hourOnly(c.t[i])}</b> · wind <b>${Math.round(c.cvt(s.mid))} ${c.unit}</b>, likely ${Math.round(c.cvt(s.lo))}–${Math.round(c.cvt(s.hi))}${s.dirSpread != null ? " · direction ±" + Math.round(s.dirSpread) + "°" : ""}`;
+}
 let dragging = null;
 document.addEventListener("pointerdown", e => {
-  const el = e.target.closest?.(".ochart[data-chart]");
+  const el = e.target.closest?.(".ochart[data-chart], .bandwrap[data-band]");
   if (!el) return;
   dragging = el;
-  readBar(el, e.clientX);
+  (el.dataset.band ? readBand : readBar)(el, e.clientX);
 });
-document.addEventListener("pointermove", e => dragging && readBar(dragging, e.clientX));
+document.addEventListener("pointermove", e => dragging && (dragging.dataset.band ? readBand : readBar)(dragging, e.clientX));
 ["pointerup", "pointercancel"].forEach(k => document.addEventListener(k, () => (dragging = null)));
 export const ft = m => (m == null ? "--" : F() ? Math.round(m * 3.281).toLocaleString() + " ft" : Math.round(m).toLocaleString() + " m");
 export const nowIdx = t =>
@@ -142,7 +179,7 @@ export async function renderOther() {
           .join(" ");
       const later = [6, 12, 24, 36].map(n => i0 + n).filter(i => stats[i]);
       box.innerHTML = `<div class="onow"><b>${conf(s0)} confidence</b><span>now: ${Math.round(cvt(s0.mid))} ${unit}, likely ${Math.round(cvt(s0.lo))}–${Math.round(cvt(s0.hi))}${s0.dirSpread != null ? " · direction ±" + Math.round(s0.dirSpread) + "°" : ""}</span></div>
-        <svg class="band" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Wind forecast range"><polygon points="${band}" fill="rgba(138,180,255,.35)"/><polyline points="${stats.map((x, i) => `${X(i).toFixed(1)},${Y(x.mid).toFixed(1)}`).join(" ")}" fill="none" stroke="#E9D99A" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+        ${bandChart(d.t, stats, cvt, unit, max, W, H, X, Y, band)}
         <table class="otable"><tr><th>When</th><th>Wind</th><th>Likely range</th><th>Direction ±</th><th>Confidence</th></tr>${later.map(i => `<tr><td>${wkday(d.t[i])} ${hourOnly(d.t[i])}</td><td>${Math.round(cvt(stats[i].mid))} ${unit}</td><td>${Math.round(cvt(stats[i].lo))}–${Math.round(cvt(stats[i].hi))}</td><td>${stats[i].dirSpread != null ? Math.round(stats[i].dirSpread) + "°" : "--"}</td><td>${conf(stats[i])}</td></tr>`).join("")}</table>
         <p class="note">From ${members.length} versions of NOAA's GFS forecast (an ensemble). Gold line = middle forecast; blue band = where 80% of them land. A wide band or a big direction ± means the wind forecast is uncertain.</p>`;
     } else if (k === "sea") {
