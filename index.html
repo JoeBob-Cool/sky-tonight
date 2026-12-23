@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=1797996417">
+<link rel="stylesheet" href="css/app.css?v=1797996627">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -29,10 +29,10 @@
     <feColorMatrix in="sum" result="mask" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 4 0"/>
     <feComposite in="SourceGraphic" in2="mask" operator="in"/>
   </filter>
-  <!-- Night vision: brightness goes into the red channel only; the curve keeps dark panels near black and text readable. -->
+  <!-- Night vision: brightness goes into the red channel only. The curve keeps panels near black, lifts muted text and outlines so they stay readable. -->
   <filter id="redmode" color-interpolation-filters="sRGB">
     <feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/>
-    <feComponentTransfer><feFuncR type="gamma" amplitude="0.9" exponent="1.8" offset="0"/></feComponentTransfer>
+    <feComponentTransfer><feFuncR type="table" tableValues="0 0.06 0.6 0.9 1"/></feComponentTransfer>
   </filter>
 </svg>
 <header id="top">
@@ -183,6 +183,6 @@
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script type="module" src="js/app.js?v=1797996417"></script>
+<script type="module" src="js/app.js?v=1797996627"></script>
 </body>
 </html>
