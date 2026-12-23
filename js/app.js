@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797996627";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797996627";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797997832";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797997832";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -932,6 +932,16 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
     if (b.dataset.save != null) { const p = found[+b.dataset.save]; if (!S.saved.some(x => x.lat === p.lat && x.lon === p.lon)) { S.saved.push(p.id === "gps" ? { ...p, id: "s" + Date.now() } : p); store.set("saved", S.saved); } b.textContent = "★ Saved"; renderSaved(); }
   });
   $("srcSel").addEventListener("change", async e => { S.src = e.target.value; store.set("src", S.src); status("Updating…"); const errs = []; await loadSource(errs); render(); status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0); });
+  // Layout: Auto picks from the window width (3 columns from 960 px, 2 columns from 700 px); the button can force one.
+  const LAYOUTS = ["auto", "desk", "desk2", "phone"], NAMES = { auto: "Auto", desk: "Desktop (3 columns)", desk2: "Wide (2 columns)", phone: "Phone (1 column)" };
+  const applyLayout = () => { const pref = store.get("layout", "auto"), w = window.innerWidth;
+    const use = pref !== "auto" ? pref : w >= 960 ? "desk" : w >= 700 ? "desk2" : "phone";
+    document.documentElement.classList.toggle("desk", use === "desk"); document.documentElement.classList.toggle("desk2", use === "desk2");
+    $("layoutBtn").textContent = "Layout: " + NAMES[pref]; $("layoutInfo").textContent = `Screen ${w} px wide · showing ${NAMES[use].toLowerCase()}`;
+    setTimeout(() => { MAP.map?.invalidateSize(); OM.map?.invalidateSize(); AUR.map?.invalidateSize(); }, 50); };
+  $("layoutBtn").addEventListener("click", () => { const i = LAYOUTS.indexOf(store.get("layout", "auto")); store.set("layout", LAYOUTS[(i + 1) % LAYOUTS.length]); applyLayout(); });
+  addEventListener("resize", () => { clearTimeout(S.rz); S.rz = setTimeout(applyLayout, 150); });
+  applyLayout();
   const setRed = on => { document.documentElement.classList.toggle("red", on); $("redBtn").classList.toggle("on", on); $("redBtn").setAttribute("aria-pressed", on);
     document.querySelector('meta[name="theme-color"]').content = on ? "#000000" : "#1B2633"; store.set("red", on); };
   setRed(store.get("red", false));
