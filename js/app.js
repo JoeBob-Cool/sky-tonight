@@ -1,8 +1,8 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798011500";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798011500";
-import { drawMoon } from "./moon3d.js?v=1798011500";
-import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798011500";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798011632";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798011632";
+import { drawMoon } from "./moon3d.js?v=1798011632";
+import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798011632";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -56,8 +56,6 @@ const moonSvg = m => {
   return `<svg viewBox="0 0 100 100" role="img" aria-label="${esc(m.name)}, ${Math.round(m.lit * 100)}% lit"><circle cx="${c}" cy="${c}" r="${r}" fill="#2C3A4E"/><path d="${path}" fill="#F1E6B8" ${m.waxing ? "" : `transform="translate(100 0) scale(-1 1)"`}/><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="#5E7590" stroke-width="1"/></svg>`;
 };
 const rateBox = r => (r == null ? "" : `<span class="rate${r <= 3 ? " lo3" : ""}" aria-label="Rating ${r} of 10 here">${r}<small>/10</small></span>`);
-// Both ratings on the right of a row: the main one, and the one that also counts fog and wind (needs the forecast).
-const rateBoxes = R => (R ? `<span class="rates">${rateBox(R.score)}<span class="rate r2${R.score2 != null && R.score2 <= 3 ? " lo3" : ""}" aria-label="${R.score2 == null ? "Fog and wind rating needs the forecast" : "With fog and wind " + R.score2 + " of 10"}">${R.score2 ?? "–"}<small>fog·wind</small></span></span>` : "");
 // ---------- location-based ratings (js/rating.js) ----------
 const evKey = e => e.d + e.n;
 const locRate = e => S.rate?.get(evKey(e)) ?? null;
@@ -121,22 +119,29 @@ const tagsHtml = (R, open) => (R?.flags?.length ? `<div class="tags${open ? " fu
   return open ? `<span class="tag tg-${f.k}">${tagSvg(k)}${esc(f.t)}</span>` : `<span class="tag mini tg-${f.k}" title="${esc(f.t)}" role="img" aria-label="${esc(f.t)}">${tagSvg(k)}</span>`; }).join("")}</div>` : "");
 // The opened event: headline tiles, weather for the key time, sky details, sun and moon, then the sheet's facts.
 function tilesHtml(R) {
-  const T = [], tile = (k, v, sub) => T.push(`<div class="fact"><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`);
-  tile("Rating here", `${R.score}<small>/10</small>`, "sky, clouds and haze");
-  if (R.sky != null) tile("Sky score", `${R.sky}<small>/10</small>`, "before any weather");
+  const T = [], tile = (k, v, sub, cls = "") => T.push(`<div class="fact${cls}"><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`);
+  const confTxt = { high: "forecast, next 3 days", mid: "long-range forecast", low: "typical year only", none: "no weather data" }[R.conf] ?? "";
+  const skyT = () => R.skyPure != null && tile("Sky score", `${R.skyPure}<small>/10</small>`, "geometry, moon, darkness", " t-sky");
+  const condT = () => R.cond2 != null && tile("Conditions score", `${R.cond2}<small>/10</small>`, `clouds, haze, fog · ${confTxt}`, " t-cond c-" + (R.conf || "none"));
+  tile("Rating here", `${R.score}<small>/10</small>`, "");
+  let extra = null;
   if (R.kind === "meteor" && R.best) {
     tile("Visible rate", `${Math.round(R.best.vr)}<small>/hr</small>`, `best at ${clock(R.best.ms)}`);
+    skyT(); condT();
     tile("Good window", R.win ? `${R.win.hrs.toFixed(1)} h` : "none", R.win ? `${clock(R.win.start)}–${clock(R.win.end)}` : "");
   } else if ((R.kind === "lunar" || R.kind === "solar") && R.contacts?.length) {
     const mx = R.contacts.find(c => /Maximum/.test(c.label));
     tile("Eclipse", esc(R.eclKind), R.kind === "solar" ? `${pct(R.obscuration)} of the sun covered` : `${pct(R.visFrac)} visible here`);
+    skyT(); condT();
     tile("Maximum", clock(mx.ms), mx.alt > 0 ? posTxt(mx.alt, mx.az) : "below the horizon");
   } else if (R.kind === "moon" && R.pick) {
     tile(R.pick.what, clock(R.pick.ms), `${Math.round(R.pick.az)}° ${compassOf(R.pick.az)}`);
+    skyT(); condT();
     tile("Moon lit", pct(R.lit ?? 1), `${Math.abs(Math.round(R.pick.gap))} min from ${R.pick.what === "Moonrise" ? "sunset" : "sunrise"}`);
   } else if (R.kind === "season" && R.sun) {
     R.sun.slice(0, 2).forEach(x => tile(x.what, clock(x.ms), `${Math.round(x.az)}° ${compassOf(x.az)}`));
-  }
+    condT();
+  } else { skyT(); condT(); }
   if (!R.note) tile("Clouds", R.clear == null ? "--" : pct(R.clear) + "<small> clear</small>", R.src === "forecast" ? "forecast" : R.src === "typical" ? "typical year" : "no data yet");
   return `<div class="facts mini evtiles">${T.join("")}</div>`;
 }

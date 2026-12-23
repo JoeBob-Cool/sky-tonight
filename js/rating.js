@@ -97,11 +97,15 @@ function flagsFrom(cond, extra = []) {
   }
   return f;
 }
-// Second score: also takes off for fog and wind (haze already counts in the main rating).
+// Conditions score: the rating here, less a fog penalty when the forecast covers it (wind is only a flag).
 function conditionScore(score, cond) {
-  if (!cond) return null;
-  const mph = cond.gust * 2.237, windPen = mph > 15 ? Math.min(1.5, (mph - 15) / 10) : 0;
-  return r1(clamp(score - 1.5 * cond.fog - windPen, 1, 10));
+  if (!cond) return score;
+  return r1(clamp(score - 1.5 * cond.fog, 1, 10));
+}
+// How far to trust the weather part: forecast within 3 days, forecast further out, or typical year only.
+function confOf(src, ms) {
+  if (src === "forecast") return ms - Date.now() <= 3 * DAY ? "high" : "mid";
+  return src === "typical" ? "low" : "none";
 }
 const withWeather = (sky, clear) => (clear == null ? sky : 1 + (sky - 1) * clear);
 
@@ -123,10 +127,13 @@ function rateMeteor(e, k, p, env) {
     const act = zhr * Math.pow(10, -0.301 * Math.abs(ms - peak) / (hw * HOUR));
     const dim = rad.alt > 0 ? Math.pow(r, -kx * (airmass(90 - rad.alt) - 1)) : 0;
     const vr = rad.alt > 0 ? act * Math.sin(rad.alt * D2R) * Math.pow(r, lm - 6.5) * dim : 0;
-    (cur ??= { s: [] }).s.push({ ms, vr, rad, moon, sun: sun.alt, sb, lm, act, aod });
+    // The same with typical haze, for the weather-free sky score.
+    const k0 = extinction(null), sb0 = magOf(fluxOf(siteSB) + fluxOf(moonSky(moon.alt, moonPhaseAngle(ms), k0)) + fluxOf(twilightSky(sun.alt)));
+    const vr0 = rad.alt > 0 ? act * Math.sin(rad.alt * D2R) * Math.pow(r, Math.min(6.5, limitingMag(sb0)) - 6.5) * Math.pow(r, -k0 * (airmass(90 - rad.alt) - 1)) : 0;
+    (cur ??= { s: [] }).s.push({ ms, vr, vr0, rad, moon, sun: sun.alt, sb, lm, act, aod });
   }
   if (cur) nights.push(cur);
-  if (!nights.length) return { kind: "meteor", sky: 1, score: 1, score2: null, note: "No true dark near the peak at this place.", flags: [] };
+  if (!nights.length) return { kind: "meteor", sky: 1, score: 1, cond2: null, note: "No true dark near the peak at this place.", flags: [] };
   for (const n of nights) n.sum = n.s.reduce((a, x) => a + x.vr, 0);
   const night = nights.reduce((a, b) => (b.sum > a.sum ? b : a));
   const best = night.s.reduce((a, b) => (b.vr > a.vr ? b : a));
@@ -137,6 +144,9 @@ function rateMeteor(e, k, p, env) {
   // A long window only helps when there's something to see.
   const bonus = raw > 0 ? raw * clamp((base - 1) / 3, 0, 1) : raw;
   const sky = r1(clamp(base + bonus, 1, 10));
+  const best0 = night.s.reduce((a, b) => (b.vr0 > a.vr0 ? b : a)), good0 = night.s.filter(x => x.vr0 >= 0.5 * best0.vr0 && best0.vr0 > 0), hrs0 = good0.length * STEP / HOUR;
+  const base0 = 1 + 4.3 * Math.log10(Math.max(best0.vr0, 1)), raw0 = good0.length ? clamp((hrs0 - 2.5) / 1.5, -1, 1) : -1;
+  const skyPure = r1(clamp(base0 + (raw0 > 0 ? raw0 * clamp((base0 - 1) / 3, 0, 1) : raw0), 1, 10));
   // Weather over the good window.
   const cl = good.map(x => clearAt(env, x.ms)), known = cl.filter(x => x.c != null);
   const clear = known.length ? known.reduce((a, x) => a + x.c, 0) / known.length : null;
@@ -149,7 +159,7 @@ function rateMeteor(e, k, p, env) {
   const mRise = riseSet("Moon", +1, n0 - HOUR, obs, (n1 - n0) / DAY + 0.1), mSet = riseSet("Moon", -1, n0 - HOUR, obs, (n1 - n0) / DAY + 0.1);
   const upAll = night.s.every(x => x.moon.alt > 0), downAll = night.s.every(x => x.moon.alt <= 0);
   return {
-    kind: "meteor", sky, score, score2: conditionScore(score, cond), clear, src, flags: flagsFrom(cond, extra),
+    kind: "meteor", sky, skyPure, score, cond2: conditionScore(score, cond), conf: confOf(src, good.length ? good[0].ms : peak), clear, src, flags: flagsFrom(cond, extra),
     night: { start: n0, end: n1 }, win: good.length ? { start: good[0].ms, end: good[good.length - 1].ms, hrs } : null,
     best: { ms: best.ms, vr: best.vr, alt: best.rad.alt, az: best.rad.az, lm: best.lm, sb: best.sb, actPct: best.act / zhr },
     moon: { lit: moonLit(best.ms), upAll, downAll, rise: mRise && mRise < n1 ? mRise : null, set: mSet && mSet < n1 ? mSet : null },
@@ -176,7 +186,7 @@ function rateLunar(e, p, env) {
   if (ecl.sd_total) contacts.push(at("Total ends", pk + ecl.sd_total * 60e3));
   if (ecl.sd_partial) contacts.push(at("Partial ends", pk + ecl.sd_partial * 60e3));
   contacts.push(at("Penumbra ends", pk + ecl.sd_penum * 60e3));
-  return { kind: "lunar", sky, score, score2: conditionScore(score, cond), clear: c.c, src: c.src, flags: flagsFrom(cond), eclKind: ecl.kind, visFrac, contacts, peak: pk };
+  return { kind: "lunar", sky, skyPure: sky, score, cond2: conditionScore(score, cond), conf: confOf(c.src, pk), clear: c.c, src: c.src, flags: flagsFrom(cond), eclKind: ecl.kind, visFrac, contacts, peak: pk };
 }
 
 // ---------- solar eclipses ----------
@@ -184,13 +194,13 @@ function rateSolar(e, p, env) {
   const A = AE(), peak = peakOf(e); if (peak == null) return null;
   const obs = observer(p);
   let ecl; try { ecl = A.SearchLocalSolarEclipse(A.MakeTime(new Date(peak - 2 * DAY)), obs); } catch { ecl = null; }
-  if (!ecl || Math.abs(ecl.peak.time.date.getTime() - peak) > DAY) return { kind: "solar", sky: 1, score: 1, score2: null, note: "This eclipse can't be seen from here.", flags: [], contacts: [] };
+  if (!ecl || Math.abs(ecl.peak.time.date.getTime() - peak) > DAY) return { kind: "solar", sky: 1, score: 1, cond2: null, note: "This eclipse can't be seen from here.", flags: [], contacts: [] };
   const pk = ecl.peak.time.date.getTime(), sunUp = ecl.peak.altitude > 0;
   const sky = r1(sunUp ? clamp(1 + 9 * Math.pow(ecl.obscuration, 0.7), 1, 10) : 1);
   const c = clearAt(env, pk), score = r1(clamp(withWeather(sky, c.c), 1, 10)), cond = conditions(env, [pk]);
   const at = (label, ev) => ev && ({ label, ms: ev.time.date.getTime(), ...altAz("Sun", ev.time.date.getTime(), obs) });
   const contacts = [at("Partial begins", ecl.partial_begin), at("Total begins", ecl.total_begin), at("Maximum", ecl.peak), at("Total ends", ecl.total_end), at("Partial ends", ecl.partial_end)].filter(Boolean);
-  return { kind: "solar", sky, score, score2: conditionScore(score, cond), clear: c.c, src: c.src, flags: flagsFrom(cond), eclKind: ecl.kind, obscuration: ecl.obscuration, contacts, peak: pk };
+  return { kind: "solar", sky, skyPure: sky, score, cond2: conditionScore(score, cond), conf: confOf(c.src, pk), clear: c.c, src: c.src, flags: flagsFrom(cond), eclKind: ecl.kind, obscuration: ecl.obscuration, contacts, peak: pk };
 }
 
 // ---------- full moons ----------
@@ -208,13 +218,13 @@ function rateMoon(e, p, env) {
     const sr = riseSet("Sun", +1, ms_ - 12 * HOUR, obs, 1); if (sr) opts.push({ what: "Moonset", ms: ms_, gap: (ms_ - sr) / 60e3, sunMs: sr, az: altAz("Moon", ms_, obs).az });
     t = ms_ + HOUR;
   }
-  if (!opts.length) return { kind: "moon", sky: 1, score: 1, score2: null, note: "The moon doesn't rise or set near the peak here.", flags: [] };
+  if (!opts.length) return { kind: "moon", sky: 1, score: 1, cond2: null, note: "The moon doesn't rise or set near the peak here.", flags: [] };
   // Closest to twilight, with a small nudge toward the moment nearest the peak (2 min per hour away).
   const cost = o => Math.abs(o.gap) + 2 * Math.abs(o.ms - peak) / HOUR;
   const pick = opts.reduce((a, b) => (cost(b) < cost(a) ? b : a)), g = Math.abs(pick.gap);
   const sky = g <= 30 ? 9 : g <= 60 ? 8 : g <= 120 ? 6 : 4;
   const c = clearAt(env, pick.ms), score = r1(clamp(withWeather(sky, c.c), 1, 10)), cond = conditions(env, [pick.ms]);
-  return { kind: "moon", sky, score, score2: conditionScore(score, cond), clear: c.c, src: c.src, flags: flagsFrom(cond), pick, peak, lit: moonLit(peak) };
+  return { kind: "moon", sky, skyPure: sky, score, cond2: conditionScore(score, cond), conf: confOf(c.src, pick.ms), clear: c.c, src: c.src, flags: flagsFrom(cond), pick, peak, lit: moonLit(peak) };
 }
 
 // ---------- equinox / solstice: weather only ----------
@@ -225,7 +235,7 @@ function rateSeason(e, p, env) {
   const cs = [sr && { what: "Sunrise", ms: sr, ...clearAt(env, sr), az: altAz("Sun", sr, obs).az }, ss && { what: "Sunset", ms: ss, ...clearAt(env, ss), az: altAz("Sun", ss, obs).az }].filter(Boolean);
   const known = cs.filter(x => x.c != null), pick = known.length ? known.reduce((a, b) => (b.c > a.c ? b : a)) : cs[0];
   const score = r1(pick && pick.c != null ? clamp(1 + 9 * pick.c, 1, 10) : 5), cond = pick ? conditions(env, [pick.ms]) : null;
-  return { kind: "season", sky: null, score, score2: conditionScore(score, cond), clear: pick?.c ?? null, src: pick?.src ?? "none", flags: flagsFrom(cond), sun: cs, peak };
+  return { kind: "season", sky: null, skyPure: null, score, cond2: conditionScore(score, cond), conf: confOf(pick?.src, pick?.ms ?? peak), clear: pick?.c ?? null, src: pick?.src ?? "none", flags: flagsFrom(cond), sun: cs, peak };
 }
 
 // ---------- rarity: last and next time it happens (not counted in the score) ----------

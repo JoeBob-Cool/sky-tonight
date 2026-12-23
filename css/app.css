@@ -305,3 +305,8 @@ html.red body { background: #000; }
 .rate.r2.lo3 { color: var(--ink); box-shadow: inset 0 0 0 2px var(--track); background: transparent; }
 .rate.r2.lo3 small { color: var(--dim) !important; }
 .next .rates { grid-column: 2; grid-row: 1 / span 3; }
+/* sky and conditions tiles */
+.evtiles .t-sky { box-shadow: inset 0 0 0 2px var(--accent); }
+.evtiles .t-cond.c-high { background: #1D9E75; } .evtiles .t-cond.c-high span, .evtiles .t-cond.c-high small, .evtiles .t-cond.c-high b small { color: #E1F5EE !important; } .evtiles .t-cond.c-high b { color: #fff; }
+.evtiles .t-cond.c-mid { background: transparent; box-shadow: inset 0 0 0 2px #5DCAA5; } .evtiles .t-cond.c-mid b { color: #9FE1CB; }
+.evtiles .t-cond.c-low, .evtiles .t-cond.c-none { background: transparent; box-shadow: inset 0 0 0 2px var(--track); }
