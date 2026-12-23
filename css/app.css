@@ -279,3 +279,11 @@ html.red body { background: #000; }
 .flag.fl-fog, .flag.fl-wind, .flag.fl-dew, .flag.fl-burst { display: inline-block; padding: 1px 7px; border-radius: 9px; background: #3A2E12; color: #F4D35E; margin: 1px 2px 1px 0; font-size: 12px; }
 .flag.fl-burst { background: #2A2350; color: #C9B8FF; }
 .rate { min-width: 2.6em; }
+/* bookmark tags under each event */
+.ev .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 10px 70px; }
+.tag { position: relative; display: inline-block; padding: 3px 14px 3px 8px; font-size: 12px; font-weight: 600; line-height: 1.3; color: #0B1220;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 50%, 100% 100%, 0 100%); border-radius: 3px 0 0 3px; }
+.tg-fog { background: #B8C4D2; }
+.tg-wind { background: #5FD3C6; }
+.tg-dew { background: #8EC9FF; }
+.tg-burst { background: #C9B8FF; }

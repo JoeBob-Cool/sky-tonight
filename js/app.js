@@ -1,8 +1,8 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798009183";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798009183";
-import { drawMoon } from "./moon3d.js?v=1798009183";
-import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798009183";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798009342";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798009342";
+import { drawMoon } from "./moon3d.js?v=1798009342";
+import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798009342";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -79,6 +79,8 @@ function clearTxt(R) {
   if (R.clear == null) return "No cloud data yet";
   return R.src === "forecast" ? `${pct(R.clear)} clear (forecast)` : `${pct(R.clear)} clear on a typical year (10-year history)`;
 }
+// Bookmark-style tags along the bottom of an event row: the event's current flags.
+const tagsHtml = R => (R?.flags?.length ? `<div class="tags">${R.flags.map(f => `<span class="tag tg-${f.k}">${esc(f.t)}</span>`).join("")}</div>` : "");
 function rateHtml(e, R) {
   if (!R) return window.Astronomy ? "" : '<p class="note">Sky math library didn\'t load; ratings unavailable.</p>';
   const rows = [];
@@ -339,7 +341,7 @@ function renderEvents() {
       .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
     const wx = nightWx(e), n = e.d - t;
     return `<div class="ev${e.d < t ? " past" : ""}${open ? " open" : ""}" id="ev-${e.d}"><button aria-expanded="${open}" data-key="${esc(key)}"><span class="date"><b>${new Date(e.d * DAY).getUTCMonth() + 1}/${new Date(e.d * DAY).getUTCDate()}</b><small>${new Date(e.d * DAY).getUTCFullYear()}</small></span>
-      <span class="nm">${esc(e.n)}<small>${esc(sayDay(e.d))}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(R ? R.score : null)}</button>
+      <span class="nm">${esc(e.n)}<small>${esc(sayDay(e.d))}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(R ? R.score : null)}</button>${tagsHtml(R)}
       <div class="evd"><dl>${rows}</dl>${open ? rateHtml(e, R) : ""}${wx ? `<div class="wx">Weather for ${esc(placeLabel(S.place))}: ${wx}</div>` : ""}${open ? evSky(e) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
 }
 
