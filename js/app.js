@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797631598";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797631598";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797996417";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797996417";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -932,6 +932,10 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
     if (b.dataset.save != null) { const p = found[+b.dataset.save]; if (!S.saved.some(x => x.lat === p.lat && x.lon === p.lon)) { S.saved.push(p.id === "gps" ? { ...p, id: "s" + Date.now() } : p); store.set("saved", S.saved); } b.textContent = "★ Saved"; renderSaved(); }
   });
   $("srcSel").addEventListener("change", async e => { S.src = e.target.value; store.set("src", S.src); status("Updating…"); const errs = []; await loadSource(errs); render(); status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0); });
+  const setRed = on => { document.documentElement.classList.toggle("red", on); $("redBtn").classList.toggle("on", on); $("redBtn").setAttribute("aria-pressed", on);
+    document.querySelector('meta[name="theme-color"]').content = on ? "#000000" : "#1B2633"; store.set("red", on); };
+  setRed(store.get("red", false));
+  $("redBtn").addEventListener("click", () => setRed(!document.documentElement.classList.contains("red")));
   $("unitBtn").addEventListener("click", () => { S.unit = F() ? "C" : "F"; store.set("unit", S.unit); render(); });
   $("refreshBtn").addEventListener("click", loadAll);
   $("otherSel").addEventListener("change", e => { OT.kind = e.target.value; store.set("other", OT.kind); renderOther(); });

@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="css/app.css?v=1797631598">
+<link rel="stylesheet" href="css/app.css?v=1797996417">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -29,6 +29,11 @@
     <feColorMatrix in="sum" result="mask" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 4 0"/>
     <feComposite in="SourceGraphic" in2="mask" operator="in"/>
   </filter>
+  <!-- Night vision: brightness goes into the red channel only; the curve keeps dark panels near black and text readable. -->
+  <filter id="redmode" color-interpolation-filters="sRGB">
+    <feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/>
+    <feComponentTransfer><feFuncR type="gamma" amplitude="0.9" exponent="1.8" offset="0"/></feComponentTransfer>
+  </filter>
 </svg>
 <header id="top">
   <button id="placeBtn" class="place" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 18s6-5.6 6-10a6 6 0 1 0-12 0c0 4.4 6 10 6 10z"/><circle cx="10" cy="8" r="2.2"/></svg><span id="placeName">Johnson City, TN</span></button>
@@ -38,6 +43,7 @@
       <option value="model">Open-Meteo</option>
       <option value="st">Station</option>
     </select>
+    <button id="redBtn" class="chip icon" aria-label="Night vision red mode" aria-pressed="false"><svg viewBox="0 0 20 20"><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.4"/></svg></button>
     <button id="unitBtn" class="chip" aria-label="Switch units">°F</button>
     <button id="refreshBtn" class="chip icon" aria-label="Refresh"><svg viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v3.5h-3.5"/></svg></button>
   </div>
@@ -177,6 +183,6 @@
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script type="module" src="js/app.js?v=1797631598"></script>
+<script type="module" src="js/app.js?v=1797996417"></script>
 </body>
 </html>
