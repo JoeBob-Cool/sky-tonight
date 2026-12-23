@@ -103,6 +103,12 @@ export async function sightPeaks(p, h0, list) {
     const h = d < 15000 ? fine(la, lo) : coarse(la, lo);
     return isNaN(h) ? coarse(la, lo) : h;
   };
+  // Eye height: the passed skyline value when known, else the ground under the place (same rule as the skyline).
+  if (!(h0 > -500)) {
+    const g = fine(p.lat, p.lon);
+    h0 = Math.max(isNaN(g) ? -1e9 : g, p.elev ?? -1e9) + EYE_M;
+  }
+  if (!(h0 > -500)) throw new Error("no ground height here");
   const out = [];
   for (const k of list) {
     const f1 = p.lat * D2R_T,
