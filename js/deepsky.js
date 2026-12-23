@@ -1,14 +1,14 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798066413";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798066413";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798066413";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798066413";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798066413";
-import { declination } from "./vendor/geomag.min.js?v=1798066413";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798066413";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798066413";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798066413";
+import { HOUR } from "./astro.js?v=1798066602";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798066602";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798066602";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798066602";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798066602";
+import { declination } from "./vendor/geomag.min.js?v=1798066602";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798066602";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798066602";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798066602";
 
 const TYPE = {
   G: "Galaxy",
@@ -67,7 +67,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798066413");
+    const r = await fetch("data/messier.json?v=1798066602");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -298,7 +298,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798066413")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798066602")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -314,7 +314,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798066413")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798066602")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -482,7 +482,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798066413")).json(),
+    const d = await (await fetch("data/stars.json?v=1798066602")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -704,8 +704,9 @@ function render3dView(N) {
     <input id="s3d" type="search" placeholder="Add: planet, M13, comet, meteor shower, Moon…" value="${esc(S.ds3dQ ?? "")}" autocomplete="off" aria-label="Add an object" />
     <div id="s3dres">${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b></span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>`;
   $("deepView").innerHTML =
-    `<div id="sky3d"><div class="head"><button class="chip icon" data-close3d>‹ Back</button><h2>3D · tonight <small class="wiptag">WIP</small></h2><select id="hzmode" class="hzsel" aria-label="Skyline detail"><option value="std"${store.get("hzPrecise", false) ? "" : " selected"}>Standard skyline</option><option value="precise"${store.get("hzPrecise", false) ? " selected" : ""}>Precise skyline</option></select>${optionsHtml(tab)}
+    `<div id="sky3d"><div class="head"><button class="chip icon" data-close3d>‹ Back</button><h2>3D <small class="wiptag">WIP</small></h2>
       <div class="tools seg"><button data-tab3="sky" aria-pressed="${tab === "sky"}">Sky</button><button data-tab3="earth" aria-pressed="${tab === "earth"}">Earth</button></div></div>
+    <div class="bar3">${tab === "sky" ? `<select id="hzmode" class="hzsel" aria-label="Skyline detail"><option value="std"${store.get("hzPrecise", false) ? "" : " selected"}>Skyline: standard</option><option value="precise"${store.get("hzPrecise", false) ? " selected" : ""}>Skyline: precise</option></select>` : "<span></span>"}${optionsHtml(tab)}</div>
     ${
       tab === "earth"
         ? earthHtml(N, inNight, picker)

@@ -2406,3 +2406,19 @@ html.deep main {
   opacity: 0.5;
   cursor: default;
 }
+#sky3d .head h2 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.bar3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.hzsel {
+  max-width: none;
+}
