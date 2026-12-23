@@ -1,8 +1,8 @@
 // Aurora view (NOAA SWPC).
-import { HOUR, dayOf } from "./astro.js?v=1798048760";
-import { loadAurora, ovAt } from "./data.js?v=1798048760";
-import { $, S, clock, esc, today, wkday, zone } from "./core.js?v=1798048760";
-import { renderTonight } from "./tonight.js?v=1798048760";
+import { HOUR, dayOf } from "./astro.js?v=1798048864";
+import { loadAurora, ovAt } from "./data.js?v=1798048864";
+import { $, S, clock, esc, today, wkday, zone } from "./core.js?v=1798048864";
+import { renderTonight } from "./tonight.js?v=1798048864";
 
 // ---------- aurora (NOAA SWPC) ----------
 export const AUR = { data: null, at: 0, map: null, overlay: null };
@@ -107,15 +107,16 @@ export function drawOval() {
     p = S.place;
   if (!d?.ov || !L) return;
   AUR.map?.remove();
+  // Paint the whole globe (both auroral zones, all 360° of longitude) so the map wraps when zoomed out.
   const north = p.lat >= 0,
-    s0 = north ? 10 : -84,
-    n0 = north ? 84 : -10,
-    w0 = p.lon - 170,
-    e0 = p.lon + 170;
+    s0 = -84,
+    n0 = 84,
+    w0 = p.lon - 180,
+    e0 = p.lon + 180;
   // Frame your place at the bottom and the auroral zone above it, centered on your longitude.
   const top = north ? Math.min(78, Math.max(p.lat + 20, 68)) : Math.max(-78, Math.min(p.lat - 20, -68)),
     bot = north ? p.lat - 6 : p.lat + 6;
-  AUR.map = L.map("ovalMap", { zoomControl: true, attributionControl: true, scrollWheelZoom: false, zoomSnap: 0.25 }).fitBounds([
+  AUR.map = L.map("ovalMap", { zoomControl: true, attributionControl: true, scrollWheelZoom: false, zoomSnap: 0.25, worldCopyJump: true }).fitBounds([
     [Math.min(top, bot), p.lon - 35],
     [Math.max(top, bot), p.lon + 35],
   ]);
@@ -125,8 +126,8 @@ export function drawOval() {
     attribution: "© OpenStreetMap contributors · NOAA SWPC",
   }).addTo(AUR.map);
   // Paint the probability grid in Mercator rows so it lines up with the map.
-  const W = 520,
-    H = 260,
+  const W = 720,
+    H = 480,
     cv = document.createElement("canvas");
   cv.width = W;
   cv.height = H;
@@ -147,14 +148,17 @@ export function drawOval() {
     }
   }
   g.putImageData(img, 0, 0);
-  L.imageOverlay(
-    cv.toDataURL(),
-    [
-      [s0, w0],
-      [n0, e0],
-    ],
-    { opacity: 0.85 },
-  ).addTo(AUR.map);
+  // One copy per world the map can show side by side.
+  const url = cv.toDataURL();
+  for (const k of [-360, 0, 360])
+    L.imageOverlay(
+      url,
+      [
+        [s0, w0 + k],
+        [n0, e0 + k],
+      ],
+      { opacity: 0.85 },
+    ).addTo(AUR.map);
   L.circleMarker([p.lat, p.lon], { radius: 6, color: "#1B2633", weight: 2, fillColor: "#E9D99A", fillOpacity: 1 }).addTo(AUR.map);
   AUR.map.on("click", e =>
     L.popup()
