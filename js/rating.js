@@ -1,4 +1,4 @@
-import { horizonProfile, horizonAt } from "./terrain.js?v=1798044181";
+import { horizonProfile, horizonAt } from "./terrain.js?v=1798044613";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -101,15 +101,30 @@ function hourIdx(series, ms) {
   return clamp(i, 0, series.t.length - 1);
 }
 // Clouds that block stars: low and mid fully, high (thin cirrus) counts 40%.
-function clearAt(env, ms) {
+// How much each cloud layer blocks, by how bright the target is: faint (stars, meteors), the moon, or the sun.
+// Low cloud blocks everything; a bright moon or sun shows through thinner mid cloud and nearly all thin high cloud.
+const CLOUD_W = { faint: [1, 1, 0.4], moon: [1, 0.5, 0.1], sun: [1, 0.7, 0.15] };
+function clearAt(env, ms, mode = "faint") {
   const i = hourIdx(env.wx, ms);
   if (i >= 0) {
     const w = env.wx,
-      eff = Math.max(w.ccl[i] ?? w.cc[i], w.ccm[i] ?? 0, 0.4 * (w.cch[i] ?? 0));
+      [wl, wm, wh] = CLOUD_W[mode] ?? CLOUD_W.faint,
+      eff = Math.max(wl * (w.ccl[i] ?? w.cc[i]), wm * (w.ccm[i] ?? 0), wh * (w.cch[i] ?? 0));
     return { c: 1 - clamp(eff, 0, 100) / 100, src: "forecast" };
   }
   const c = env.clim ? env.clim(ms) : null;
   return c == null ? { c: null, src: "none" } : { c, src: "typical" };
+}
+// Average clear chance over a set of times (an eclipse's phases, the hours the moon is up).
+function clearOver(env, times, mode) {
+  const cs = times.map(t => clearAt(env, t, mode)),
+    known = cs.filter(x => x.c != null);
+  if (!known.length) return { c: null, src: "none", hrs: 0 };
+  return {
+    c: known.reduce((a, x) => a + x.c, 0) / known.length,
+    src: known.some(x => x.src === "forecast") ? "forecast" : "typical",
+    hrs: times.length > 1 ? (times[times.length - 1] - times[0]) / HOUR : 0,
+  };
 }
 const aodAt = (env, ms) => {
   const i = hourIdx(env.aod, ms);
@@ -251,6 +266,10 @@ function rateMeteor(e, k, p, env) {
       : null,
     path: night.s.filter((_, i) => i % 2 === 0).map(x => ({ ms: x.ms, az: x.rad.az, alt: x.rad.alt })),
     pathName: "Radiant",
+    radUp: (() => {
+      const up = night.s.filter(x => x.rad.alt > (x.hzA ?? 0));
+      return up.length ? { start: up[0].ms, end: up[up.length - 1].ms, hrs: (up.length * STEP) / HOUR } : null;
+    })(),
     sky,
     skyPure,
     score,
@@ -282,17 +301,22 @@ function rateLunar(e, p, env) {
   const half = (ecl.sd_total || ecl.sd_partial || ecl.sd_penum) * 60e3;
   let vis = 0,
     n = 0;
+  const seenTimes = [];
   for (let ms = pk - half; ms <= pk + half; ms += 5 * 60e3) {
     n++;
     const mo = altAz("Moon", ms, obs);
-    if (mo.alt > terrainAt(env, mo.az) && altAz("Sun", ms, obs).alt < -6) vis++;
+    if (mo.alt > terrainAt(env, mo.az) && altAz("Sun", ms, obs).alt < -6) {
+      vis++;
+      seenTimes.push(ms);
+    }
   }
   const visFrac = n ? vis / n : 0;
   const depth = ecl.kind === "total" ? 10 : ecl.kind === "partial" ? 4 + 4 * (ecl.obscuration ?? 0.5) : 3;
   const sky = r1(clamp(1 + (depth - 1) * visFrac, 1, 10));
-  const c = clearAt(env, pk),
+  // Clouds averaged over the part of the eclipse you can see; a totally eclipsed moon is dim, so clouds count as for faint objects.
+  const c = seenTimes.length ? clearOver(env, seenTimes, ecl.kind === "total" ? "faint" : "moon") : { ...clearAt(env, pk, "moon"), hrs: 0 },
     score = r1(clamp(withWeather(sky, c.c), 1, 10)),
-    cond = conditions(env, [pk - HOUR, pk, pk + HOUR]);
+    cond = conditions(env, seenTimes.length ? seenTimes.filter((_, i) => i % 6 === 0) : [pk]);
   const at = (label, ms) => {
     const a = altAz("Moon", ms, obs);
     return { label, ms, ...a, hz: env.hz ? terrainAt(env, a.az) : null };
@@ -306,6 +330,7 @@ function rateLunar(e, p, env) {
   contacts.push(at("Penumbra ends", pk + ecl.sd_penum * 60e3));
   return {
     kind: "lunar",
+    clearHrs: c.hrs,
     path: pathOf("Moon", contacts[0].ms, contacts[contacts.length - 1].ms, 15 * 60e3, obs),
     pathName: "Moon",
     terrain: env.hz ? {} : null,
@@ -342,9 +367,15 @@ function rateSolar(e, p, env) {
     sunPk = altAz("Sun", pk, obs),
     sunUp = ecl.peak.altitude > 0 && sunPk.alt > terrainAt(env, sunPk.az);
   const sky = r1(sunUp ? clamp(1 + 9 * Math.pow(ecl.obscuration, 0.7), 1, 10) : 1);
-  const c = clearAt(env, pk),
+  // Clouds averaged over the partial phases while the sun is above the skyline (bright target: lighter weighting).
+  const seenTimes = [];
+  for (let t = ecl.partial_begin.time.date.getTime(); t <= ecl.partial_end.time.date.getTime(); t += 10 * 60e3) {
+    const su = altAz("Sun", t, obs);
+    if (su.alt > terrainAt(env, su.az)) seenTimes.push(t);
+  }
+  const c = seenTimes.length ? clearOver(env, seenTimes, "sun") : { ...clearAt(env, pk, "sun"), hrs: 0 },
     score = r1(clamp(withWeather(sky, c.c), 1, 10)),
-    cond = conditions(env, [pk]);
+    cond = conditions(env, seenTimes.length ? seenTimes.filter((_, i) => i % 6 === 0) : [pk]);
   const at = (label, ev) => {
     if (!ev) return null;
     const t = ev.time.date.getTime(),
@@ -360,6 +391,7 @@ function rateSolar(e, p, env) {
   ].filter(Boolean);
   return {
     kind: "solar",
+    clearHrs: c.hrs,
     path: pathOf("Sun", contacts[0].ms, contacts[contacts.length - 1].ms, 10 * 60e3, obs),
     pathName: "Sun",
     terrain: env.hz ? {} : null,
@@ -409,11 +441,32 @@ function rateMoon(e, p, env) {
   const clear = env.hz ? clearsTerrain("Moon", pick0.ms, pick0.what === "Moonrise" ? 2 * 60e3 : -2 * 60e3, 4 * HOUR, obs, env) : null;
   const pick = { ...pick0, clear, gap: clear ? pick0.gap + (clear - pick0.ms) / 60e3 : pick0.gap },
     g = Math.abs(pick.gap);
-  const sky = g <= 30 ? 9 : g <= 60 ? 8 : g <= 120 ? 6 : 4;
-  const seenAt = pick.clear ?? pick.ms,
-    c = clearAt(env, seenAt),
+  // Visibility over the whole night nearest the peak: every 30 min while the sun is down (below -6°) and the moon is
+  // above the skyline. No extra weight for moonrise or moonset; their times are shown for information only.
+  const sunsets = [riseSet("Sun", -1, peak - DAY, obs, 1), riseSet("Sun", -1, peak, obs, 1)].filter(Boolean);
+  const nightStart = sunsets.reduce(
+    (a, b) => (Math.abs(b + 6 * HOUR - peak) < Math.abs(a + 6 * HOUR - peak) ? b : a),
+    sunsets[0] ?? peak - 6 * HOUR,
+  );
+  const nightEnd = riseSet("Sun", +1, nightStart, obs, 1) ?? nightStart + 12 * HOUR;
+  const seenTimes = [];
+  let maxAlt = -90;
+  for (let t = nightStart; t <= nightEnd; t += 30 * 60e3) {
+    const mo = altAz("Moon", t, obs);
+    if (altAz("Sun", t, obs).alt < -6 && mo.alt > terrainAt(env, mo.az)) {
+      seenTimes.push(t);
+      maxAlt = Math.max(maxAlt, mo.alt);
+    }
+  }
+  const upHrs = (seenTimes.length * 30) / 60;
+  // Sky: hours the moon is up in the dark (8 h or more = full marks), a little less if it never gets above 15°.
+  const sky = r1(clamp(1 + 8 * Math.min(1, upHrs / 8) * (maxAlt < 15 ? 0.8 : 1), 1, 10));
+  const c = seenTimes.length ? clearOver(env, seenTimes, "moon") : { c: null, src: "none", hrs: 0 },
     score = r1(clamp(withWeather(sky, c.c), 1, 10)),
-    cond = conditions(env, [seenAt]);
+    cond = conditions(
+      env,
+      seenTimes.filter((_, i) => i % 4 === 0),
+    );
   const rise = pick.what === "Moonrise";
   return {
     kind: "moon",
@@ -424,13 +477,16 @@ function rateMoon(e, p, env) {
     skyPure: sky,
     score,
     cond2: conditionScore(score, cond),
-    conf: confOf(c.src, pick.ms),
+    conf: confOf(c.src, seenTimes[0] ?? pick.ms),
     clear: c.c,
     src: c.src,
     flags: flagsFrom(cond),
     pick,
     peak,
     lit: moonLit(peak),
+    upHrs,
+    maxAlt,
+    clearHrs: c.hrs,
   };
 }
 
@@ -447,8 +503,8 @@ function rateSeason(e, p, env) {
   const srC = seen(sr, 1),
     ssC = seen(ss, -1);
   const cs = [
-    sr && { what: "Sunrise", ms: sr, clear: srC, ...clearAt(env, srC ?? sr), az: altAz("Sun", sr, obs).az },
-    ss && { what: "Sunset", ms: ss, clear: ssC, ...clearAt(env, ssC ?? ss), az: altAz("Sun", ss, obs).az },
+    sr && { what: "Sunrise", ms: sr, clear: srC, ...clearAt(env, srC ?? sr, "sun"), az: altAz("Sun", sr, obs).az },
+    ss && { what: "Sunset", ms: ss, clear: ssC, ...clearAt(env, ssC ?? ss, "sun"), az: altAz("Sun", ss, obs).az },
   ].filter(Boolean);
   const known = cs.filter(x => x.c != null),
     pick = known.length ? known.reduce((a, b) => (b.c > a.c ? b : a)) : cs[0];
@@ -468,7 +524,11 @@ function rateSeason(e, p, env) {
     peak,
     terrain: env.hz ? {} : null,
     // Sunset and sunrise can fall on different days: two short pieces, split by null.
-    path: [...(ss ? pathOf("Sun", ss - 3 * HOUR, ss + 30 * 60e3, 10 * 60e3, obs) : []), null, ...(sr ? pathOf("Sun", sr - 30 * 60e3, sr + 3 * HOUR, 10 * 60e3, obs) : [])],
+    path: [
+      ...(ss ? pathOf("Sun", ss - 3 * HOUR, ss + 30 * 60e3, 10 * 60e3, obs) : []),
+      null,
+      ...(sr ? pathOf("Sun", sr - 30 * 60e3, sr + 3 * HOUR, 10 * 60e3, obs) : []),
+    ],
     pathName: "Sun",
   };
 }

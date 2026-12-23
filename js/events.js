@@ -1,6 +1,6 @@
 // Astro events list and the location-based ratings shown with each event (math in rating.js).
-import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798044181";
-import { HOME, lpAt } from "./data.js?v=1798044181";
+import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798044613";
+import { HOME, lpAt } from "./data.js?v=1798044613";
 import {
   $,
   CODES,
@@ -19,11 +19,11 @@ import {
   spd,
   today,
   zone,
-} from "./core.js?v=1798044181";
-import { drawMoonCopy } from "./moon3d.js?v=1798044181";
-import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798044181";
-import { horizonAt } from "./terrain.js?v=1798044181";
-import { darkHtml, sky, twHtml } from "./tonight.js?v=1798044181";
+} from "./core.js?v=1798044613";
+import { drawMoonCopy } from "./moon3d.js?v=1798044613";
+import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798044613";
+import { horizonAt } from "./terrain.js?v=1798044613";
+import { darkHtml, sky, twHtml } from "./tonight.js?v=1798044613";
 
 // ---------- location-based ratings (js/rating.js) ----------
 export const evKey = e => e.d + e.n;
@@ -152,7 +152,11 @@ export function tilesHtml(R) {
     tile(R.pick.what, clock(R.pick.ms), `${Math.round(R.pick.az)}° ${compassOf(R.pick.az)}`);
     skyT();
     condT();
-    tile("Moon lit", pct(R.lit ?? 1), `${Math.abs(Math.round(R.pick.gap))} min from ${R.pick.what === "Moonrise" ? "sunset" : "sunrise"}`);
+    tile(
+      "Moon lit",
+      pct(R.lit ?? 1),
+      R.upHrs != null ? `up ${R.upHrs.toFixed(1)} h in the dark, ${Math.round(Math.max(0, R.maxAlt))}° at its highest` : "",
+    );
   } else if (R.kind === "season" && R.sun) {
     R.sun.slice(0, 2).forEach(x => tile(x.what, clock(x.ms), `${Math.round(x.az)}° ${compassOf(x.az)}`));
     condT();
@@ -164,7 +168,8 @@ export function tilesHtml(R) {
     tile(
       "Clouds",
       R.clear == null ? "--" : pct(R.clear) + "<small> clear</small>",
-      R.src === "forecast" ? "forecast" : R.src === "typical" ? "typical year" : "no data yet",
+      (R.src === "forecast" ? "forecast" : R.src === "typical" ? "typical year" : "no data yet") +
+        (R.clearHrs >= 1 ? ` · averaged over ${R.clearHrs.toFixed(1)} h` : ""),
     );
   return `<div class="facts mini evtiles">${T.join("")}</div>`;
 }
@@ -375,6 +380,14 @@ function drawEventMoons() {
     }),
   );
 }
+// Small note at the bottom of a meteor shower: how long the radiant is up in the dark on the best night, and the active period.
+function meteorFoot(e, R) {
+  const u = R.radUp;
+  const up = u
+    ? `Radiant up in the dark ${clock(u.start)}–${clock(u.end)} (${u.hrs.toFixed(1)} h) on the best night`
+    : "Radiant not up in the dark on the best night";
+  return `<p class="evfoot">${up}${e.x.win ? ` · shower active ${esc(e.x.win)}` : ""}.</p>`;
+}
 export function evDetail(e, R, M, wx, skyDay) {
   const pk = Date.parse(e.peakU || "");
   const about = [
@@ -388,7 +401,7 @@ export function evDetail(e, R, M, wx, skyDay) {
     .join("");
   const top = R ? tilesHtml(R) : window.Astronomy ? "" : '<p class="note">Sky math library didn\'t load; ratings unavailable.</p>';
   const wxBox = wx ? `<div class="wx"><b>Weather${M ? " · " + esc(M.what.toLowerCase()) : ""}</b><br>${wx}</div>` : "";
-  return `${top}${wxBox}${R ? moonHtml(R) : ""}${R ? skyRows(R) : ""}${evSky(e, skyDay)}<h3 class="sub">About</h3><dl>${about}</dl>`;
+  return `${top}${wxBox}${R ? moonHtml(R) : ""}${R ? skyRows(R) : ""}${evSky(e, skyDay)}<h3 class="sub">About</h3><dl>${about}</dl>${R?.kind === "meteor" ? meteorFoot(e, R) : ""}`;
 }
 
 // ---------- events ----------
