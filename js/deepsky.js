@@ -1,9 +1,9 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798055459";
-import { $, S, clock, esc, midnightOf, store, today } from "./core.js?v=1798055459";
-import { compassOf, deepNight } from "./rating.js?v=1798055459";
-import { skylineSvg } from "./events.js?v=1798055459";
+import { HOUR } from "./astro.js?v=1798055719";
+import { $, S, clock, esc, midnightOf, store, today } from "./core.js?v=1798055719";
+import { compassOf, deepNight } from "./rating.js?v=1798055719";
+import { skylineSvg } from "./events.js?v=1798055719";
 
 const TYPE = {
   G: "Galaxy",
@@ -27,7 +27,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798055459");
+    const r = await fetch("data/messier.json?v=1798055719");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -129,21 +129,25 @@ function renderObject(N, m) {
   tile("Best time", b ? clock(b.ms) : "--", b ? `${Math.round(b.alt)}° high, ${Math.round(b.az)}° ${compassOf(b.az)}` : "");
   tile("Highest", R.peakPt ? `${Math.round(R.peakPt.alt)}°` : "--", R.peakPt ? `at ${clock(R.peakPt.ms)}, ${compassOf(R.peakPt.az)}` : "below your skyline tonight");
   tile("Up", upTxt(R), "above your skyline, sunset to sunrise");
-  const rows = [
-    ["Type", esc(TYPE[o.t] ?? o.t)],
-    ["Constellation", esc(CON[o.con] ?? o.con)],
-    ["Brightness", `magnitude ${o.mag.toFixed(1)} <small>(total light; lower = brighter)</small>`],
-    ["Size", o.maj >= 1.5 ? `${Math.round(o.maj)}′ × ${Math.round(o.min)}′ <small>(full moon ≈ 31′)</small>` : "star-like"],
-    ["Catalog", esc(o.id || "Messier only")],
-  ];
-  if (b)
-    rows.push(
-      [
-        "Why this chance",
-        `faintest stars mag ${b.lm.toFixed(1)} at best time · object dims to ${b.mExt.toFixed(1)} through the air${b.pen > 0.005 ? ` · its size makes it look ${b.pen.toFixed(1)} mag fainter` : ""} · clouds ${b.clear == null ? "unknown" : pct(1 - b.clear)} (${b.src === "forecast" ? "forecast" : "typical year"})`,
-      ],
-    );
-  if (o.note) rows.push(["Note", esc(o.note)]);
+  // About: quick facts as small tiles.
+  const A = [],
+    fact = (k, v, sub) => A.push(`<div class="fact"><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`);
+  fact("Type", esc(TYPE[o.t] ?? o.t));
+  fact("Constellation", esc(CON[o.con] ?? o.con));
+  fact("Brightness", `mag ${o.mag.toFixed(1)}`, "lower = brighter");
+  fact("Size", o.maj >= 1.5 ? `${Math.round(o.maj)}′ × ${Math.round(o.min)}′` : "star-like", o.maj >= 1.5 ? `full moon ≈ 31′` : "");
+  fact("Catalog", esc(o.id || "Messier only"));
+  // Why this chance: the steps of the estimate at the best time, top to bottom.
+  const W = [],
+    step = (k, v, sub) => W.push(`<div class="dsstep"><span>${k}${sub ? `<small>${sub}</small>` : ""}</span><b>${v}</b></div>`);
+  if (b) {
+    step("Faintest stars you can see", `mag ${b.lm.toFixed(1)}`, "light pollution, moon, twilight");
+    step("Object after the air dims it", `mag ${b.mExt.toFixed(1)}`, `at ${Math.round(b.alt)}° high`);
+    if (b.pen > 0.005) step("Spread-out light", `+${b.pen.toFixed(1)} mag`, "large objects look fainter");
+    step("Chance with a clear sky", pct(b.sky));
+    step("Clouds", b.clear == null ? "unknown" : pct(1 - b.clear), b.src === "forecast" ? "forecast" : "typical year");
+    W.push(`<div class="dsstep total"><span>Chance to see</span><b>${pct(b.chance)}</b></div>`);
+  }
   const sky = envNow()?.hz
     ? skylineSvg(R, envNow().hz)
     : '<p class="note">The skyline appears once the terrain for this place has loaded.</p>';
@@ -151,7 +155,8 @@ function renderObject(N, m) {
     <h2 class="dstitle">${esc(label(o))}</h2><p class="note">${esc(TYPE[o.t] ?? o.t)} in ${esc(CON[o.con] ?? o.con)}${o.names?.[1] ? ` · also "${esc(o.names[1])}"` : ""}</p>
     <div class="facts mini evtiles">${T.join("")}</div>
     <h3 class="sub">Path tonight</h3>${sky}
-    <h3 class="sub">About</h3><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <h3 class="sub">About</h3><div class="facts mini evtiles">${A.join("")}</div>${o.note ? `<p class="note">${esc(o.note)}</p>` : ""}
+    ${W.length ? `<h3 class="sub">Why this chance <small>at ${clock(b.ms)}</small></h3><div class="dssteps">${W.join("")}</div>` : ""}
     <p class="evfoot">Naked-eye estimate. Positions are computed for this place; the chance is fitted to the Bortle scale's naked-eye notes.</p>`;
 }
 document.addEventListener("input", e => {

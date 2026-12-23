@@ -1542,3 +1542,11 @@ html.deep main { grid-template-columns: minmax(0, 1fr) !important; grid-template
 .dsrow small { color: var(--dim); font-size: 13px; }
 .dsodds { color: var(--accent); font-weight: 700; font-size: 17px; white-space: nowrap; }
 .dstitle { margin: 6px 0 2px; }
+.dssteps { background: var(--box2); border-radius: 12px; padding: 4px 12px; }
+.dsstep { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--track); }
+.dsstep span { color: var(--soft); }
+.dsstep small { display: block; color: var(--dim); font-size: 12px; }
+.dsstep b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.dsstep.total { border-bottom: 0; }
+.dsstep.total span, .dsstep.total b { color: var(--accent); font-weight: 700; }
+#deepView h3.sub small { color: var(--dim); font-weight: 400; }
