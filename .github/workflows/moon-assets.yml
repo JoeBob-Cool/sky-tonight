@@ -1,0 +1,24 @@
+name: Moon pictures (one time)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download NASA SVS CGI Moon Kit maps (credit NASA's Scientific Visualization Studio)
+        run: |
+          mkdir -p assets
+          base=https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720
+          curl -fsSL "$base/lroc_color_2k.jpg" -o assets/moon-color.jpg
+          curl -fsSL "$base/ldem_3_8bit.jpg" -o assets/moon-height.jpg
+          ls -la assets
+          file assets/*
+      - name: Save
+        run: |
+          git config user.name "moon-bot"
+          git config user.email "moon-bot@users.noreply.github.com"
+          git add assets
+          git diff --cached --quiet || (git commit -m "Add NASA moon maps" && git push)
