@@ -271,3 +271,5 @@ html.red { filter: url(#redmode); background: #000; }
 html.red body { background: #000; }
 #redBtn.on { background: #5A0000; border-color: #FF3B30; color: #FF6B60; }
 html.desk2 .twrows { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+#layoutBtn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+#layoutInfo { font-size: 12px; }

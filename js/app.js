@@ -1,6 +1,6 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797997832";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797997832";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797998112";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR } from "./data.js?v=1797998112";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -932,10 +932,12 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
     if (b.dataset.save != null) { const p = found[+b.dataset.save]; if (!S.saved.some(x => x.lat === p.lat && x.lon === p.lon)) { S.saved.push(p.id === "gps" ? { ...p, id: "s" + Date.now() } : p); store.set("saved", S.saved); } b.textContent = "★ Saved"; renderSaved(); }
   });
   $("srcSel").addEventListener("change", async e => { S.src = e.target.value; store.set("src", S.src); status("Updating…"); const errs = []; await loadSource(errs); render(); status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0); });
-  // Layout: Auto picks from the window width (3 columns from 960 px, 2 columns from 700 px); the button can force one.
+  // Layout: Auto uses one column on touch screens, and on a computer 3 columns from 960 px or 2 from 700 px; the button can force one.
   const LAYOUTS = ["auto", "desk", "desk2", "phone"], NAMES = { auto: "Auto", desk: "Desktop (3 columns)", desk2: "Wide (2 columns)", phone: "Phone (1 column)" };
   const applyLayout = () => { const pref = store.get("layout", "auto"), w = window.innerWidth;
-    const use = pref !== "auto" ? pref : w >= 960 ? "desk" : w >= 700 ? "desk2" : "phone";
+    // Auto: touch screens (phones, Folds, tablets) open in one column; a computer with a mouse gets the wide layouts.
+    const computer = matchMedia("(hover: hover) and (pointer: fine)").matches;
+    const use = pref !== "auto" ? pref : !computer ? "phone" : w >= 960 ? "desk" : w >= 700 ? "desk2" : "phone";
     document.documentElement.classList.toggle("desk", use === "desk"); document.documentElement.classList.toggle("desk2", use === "desk2");
     $("layoutBtn").textContent = "Layout: " + NAMES[pref]; $("layoutInfo").textContent = `Screen ${w} px wide · showing ${NAMES[use].toLowerCase()}`;
     setTimeout(() => { MAP.map?.invalidateSize(); OM.map?.invalidateSize(); AUR.map?.invalidateSize(); }, 50); };
