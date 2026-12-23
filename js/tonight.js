@@ -1,9 +1,9 @@
 // Tonight's sky: twilight chart, dark window, moon.
-import { DAY, HOUR, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798049519";
-import { lpAt } from "./data.js?v=1798049519";
-import { $, S, clock, midnightOf, span, today } from "./core.js?v=1798049519";
-import { coreUpAt } from "./rating.js?v=1798049519";
-import { bars } from "./other.js?v=1798049519";
+import { DAY, HOUR, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798051104";
+import { lpAt } from "./data.js?v=1798051104";
+import { $, S, clock, midnightOf, span, today } from "./core.js?v=1798051104";
+import { coreStateAt } from "./rating.js?v=1798051104";
+import { bars } from "./other.js?v=1798051104";
 
 // ---------- tonight ----------
 export const ZONES = [
@@ -49,13 +49,15 @@ export function sky(day) {
 export const pctOf = (X, n) => ((n / X.total) * 100).toFixed(3) + "%";
 export const posOf = (X, t) => (t == null ? null : Math.max(0, Math.min(100, ((t - X.start) / X.len) * 100)));
 export const axis = '<div class="twaxis"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>';
-// Milky Way core bar: when the core is above the skyline in moon-free true dark (10-minute steps).
+// Milky Way core bar (10-minute steps): dark purple while the core is above the skyline, light purple when that is
+// also moon-free true dark.
+const CORE_COL = ["transparent", "#56398A", "#C9A0FF"];
 function coreSegs(X) {
   if (!window.Astronomy) return null;
   const step = 10 * 60000,
     segs = [];
   for (let t = X.start; t < X.end; t += step) {
-    const up = coreUpAt(t + step / 2, S.place, S.rateEnv?.hz);
+    const up = coreStateAt(t + step / 2, S.place, S.rateEnv?.hz);
     const l = segs[segs.length - 1];
     if (l && l.up === up) l.n++;
     else segs.push({ up, n: 1 });
@@ -71,10 +73,10 @@ export function twOne(X, now) {
       const cs = coreSegs(X);
       if (cs == null) return "";
       const tot = cs.reduce((a, x) => a + x.n, 0) || 1;
-      return `<div class="moonline coreline">${cs.map(s => `<i style="width:${((s.n / tot) * 100).toFixed(3)}%;background:${s.up ? "#B07CFF" : "transparent"}"></i>`).join("")}</div>`;
+      return `<div class="moonline coreline">${cs.map(s => `<i style="width:${((s.n / tot) * 100).toFixed(3)}%;background:${CORE_COL[s.up]}"></i>`).join("")}</div>`;
     })()}
     ${showNow ? `<span class="nowmark" style="left:calc(${nowPct.toFixed(2)}% - 1px)"></span>` : ""}${axis}
-    <div class="legend">${ZONES.map(([n, col]) => `<span><i style="background:${col};${n === "True dark" ? "outline:1px solid var(--track)" : ""}"></i>${n}</span>`).join("")}<span><i style="background:var(--accent)"></i>Moon up</span><span><i style="background:#B07CFF"></i>Milky Way core up (true dark, no moon)</span></div></div>
+    <div class="legend">${ZONES.map(([n, col]) => `<span><i style="background:${col};${n === "True dark" ? "outline:1px solid var(--track)" : ""}"></i>${n}</span>`).join("")}<span><i style="background:var(--accent)"></i>Moon up</span><span><i style="background:${CORE_COL[1]}"></i>Milky Way core up</span><span><i style="background:${CORE_COL[2]}"></i>Core up in true dark, no moon</span></div></div>
     <div class="twrows"><div><h3>Morning</h3>${[
       ["True dark ends", X.a.astro.up],
       ["Nautical dawn", X.a.nautical.up],

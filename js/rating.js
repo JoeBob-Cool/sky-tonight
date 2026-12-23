@@ -1,4 +1,4 @@
-import { horizonProfile, horizonAt } from "./terrain.js?v=1798049519";
+import { horizonProfile, horizonAt } from "./terrain.js?v=1798051104";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -830,6 +830,14 @@ export function coreUpAt(ms, p, hz) {
   if (c.alt <= (hz ? Math.max(0, horizonAt(hz, c.az)) : 0) + 2) return false;
   if (altAz("Sun", ms, obs).alt >= -18) return false;
   return altAz("Moon", ms, obs).alt <= 0;
+}
+// 0 = core below the skyline, 1 = above the skyline (any sky), 2 = above it in moon-free true dark.
+export function coreStateAt(ms, p, hz) {
+  const obs = observer(p),
+    c = starAltAz(CORE.ra, CORE.dec, ms, obs);
+  if (c.alt <= (hz ? Math.max(0, horizonAt(hz, c.az)) : 0) + 2) return 0;
+  if (altAz("Sun", ms, obs).alt >= -18) return 1;
+  return altAz("Moon", ms, obs).alt <= 0 ? 2 : 1;
 }
 // One night's core rating, sunset after `noonMs` to the next sunrise, in the same shape as event results so the
 // skyline view can draw it.
