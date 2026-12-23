@@ -1,8 +1,8 @@
 // Current conditions panel (Now).
-import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798048864";
-import { placeLabel } from "./data.js?v=1798048864";
-import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, today, zone } from "./core.js?v=1798048864";
-import { drawMoon } from "./moon3d.js?v=1798048864";
+import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798049306";
+import { placeLabel } from "./data.js?v=1798049306";
+import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, today, zone } from "./core.js?v=1798049306";
+import { drawMoon } from "./moon3d.js?v=1798049306";
 
 // ---------- current conditions ----------
 // NWS wind chill formula (°F, mph), used when a source gives temperature and wind but no feels-like.
@@ -79,11 +79,9 @@ export function renderNow() {
       ? (c.feel < c.t && c.w > 4.8 ? "Wind chill " : "Feels like ") + deg(c.feel)
       : "";
   const uvNow = S.w?.now?.uv;
-  $("nowFeel").innerHTML =
-    esc(feels) +
-    (uvNow != null
-      ? `${feels ? " &nbsp;·&nbsp; " : ""}<span class="uvchip${uvNow >= 8 ? " uvhot" : ""}">UV ${Math.round(uvNow)}</span>`
-      : "");
+  $("nowFeel").textContent = feels;
+  // UV sits to the right of the big temperature (gray; red when very high).
+  $("nowUv").innerHTML = uvNow != null ? `<span class="uvchip${uvNow >= 8 ? " uvhot" : ""}">UV ${Math.round(uvNow)}</span>` : "";
   const hl = hiLoToday();
   $("nowHiLo").innerHTML = `<span class="hi">H ${deg(hl.hi)}</span> &nbsp;<span class="lo">L ${deg(hl.lo)}</span>`;
   const m = moonAt(Date.now(), zone());
