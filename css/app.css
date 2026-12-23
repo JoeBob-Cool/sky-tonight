@@ -2281,3 +2281,10 @@ html.deep main {
   margin-left: 0;
   white-space: nowrap;
 }
+#cv3e {
+  display: block;
+  width: 100%;
+  height: min(58vh, 460px);
+  border-radius: 12px;
+  background: #05080f;
+}

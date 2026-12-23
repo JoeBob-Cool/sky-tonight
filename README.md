@@ -16,7 +16,8 @@ Weather, sun and moon times, twilight, radar, infrared clouds, air quality and a
 - `js/rating.js` also holds the Milky Way core night (`coreNight`) and the deep-sky naked-eye model (`deepNight`).
 - `js/milkyway.js` — Milky Way view in Tonight's sky; `js/terrain.js` — terrain skyline from elevation tiles.
 - `js/deepsky.js` — Deep Sky tab (Messier list, search, object pages, ISS and comet sections).
-- `js/orbits.js` — ISS pass prediction (SGP4) and comet positions/brightness.
+- `js/orbits.js` — ISS pass prediction (SGP4), ISS ground track, comet positions/brightness.
+- `js/sky3d.js` — 3D sky view (draggable dome); `js/earth3d.js` — 3D Earth globe; `data/land.json` — Natural Earth 1:110m land (public domain).
 - `js/astro.js` — sun/moon math; `js/data.js` — data loaders; `js/moon3d.js` — realistic moon.
 - `js/vendor/astronomy.min.js` — Astronomy Engine (MIT); `js/vendor/satellite.min.js` — satellite.js SGP4 (MIT).
 - `scripts/orbits.py` — daily ISS and comet orbit download (GitHub job "Orbits (daily)").

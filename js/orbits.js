@@ -1,7 +1,7 @@
 // ISS passes (SGP4 from CelesTrak elements, data/iss.json) and comets (Minor Planet Center orbits, data/comets.txt),
 // both refreshed daily by the "Orbits (daily)" GitHub job. Everything is computed on the phone for the selected place.
-import { twoline2satrec, propagate, gstime, eciToEcf, ecfToLookAngles } from "./vendor/satellite.min.js?v=1798057922";
-import { clearAt, limitingMag, observer, terrainAt } from "./rating.js?v=1798057922";
+import { twoline2satrec, propagate, gstime, eciToEcf, ecfToLookAngles, eciToGeodetic } from "./vendor/satellite.min.js?v=1798058185";
+import { clearAt, limitingMag, observer, terrainAt } from "./rating.js?v=1798058185";
 
 const AE = () => globalThis.Astronomy,
   D2R = Math.PI / 180,
@@ -109,6 +109,21 @@ export function issPasses(p, env, days = 3) {
       },
     };
   });
+}
+
+// ISS ground track for the globe: latitude/longitude (degrees) every `step` ms from `from` to `to`.
+export function issTrack(from, to, step = 30e3) {
+  if (!ISS) return [];
+  const rec = twoline2satrec(ISS.l1, ISS.l2),
+    out = [];
+  for (let ms = from; ms <= to; ms += step) {
+    const d = new Date(ms),
+      pv = propagate(rec, d);
+    if (!pv || !pv.position) continue;
+    const g = eciToGeodetic(pv.position, gstime(d));
+    out.push({ ms, lat: g.latitude / D2R, lon: ((((g.longitude / D2R + 180) % 360) + 360) % 360) - 180, km: g.height });
+  }
+  return out;
 }
 
 // ---------- comets ----------

@@ -1,11 +1,12 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798057922";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798057922";
-import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798057922";
-import { pct, skylineSvg } from "./events.js?v=1798057922";
-import { makeView } from "./sky3d.js?v=1798057922";
-import { cometNeeds, cometsTonight, issAge, issPasses, loadOrbits } from "./orbits.js?v=1798057922";
+import { HOUR } from "./astro.js?v=1798058185";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798058185";
+import { compassOf, deepNight, starAltAz, observer } from "./rating.js?v=1798058185";
+import { pct, skylineSvg } from "./events.js?v=1798058185";
+import { makeView } from "./sky3d.js?v=1798058185";
+import { loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798058185";
+import { cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798058185";
 
 const TYPE = {
   G: "Galaxy",
@@ -64,7 +65,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798057922");
+    const r = await fetch("data/messier.json?v=1798058185");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -210,7 +211,42 @@ function moonPath(N) {
   for (let ms = N.start; ms <= N.end; ms += 15 * 60e3) out.push({ ms, ...N.moon.posAt(ms) });
   return out;
 }
-let VIEW = null;
+let VIEW = null,
+  GLOBE = null;
+// Earth tab: globe with day and night, your spot, and the ISS at the chosen time with its ground track.
+function earthHtml(N, inNight) {
+  const t = S.ds3dT,
+    tr = issTrack(t, t, 60e3)[0];
+  const next = N.iss.find(R => R.end >= Date.now());
+  const card = tr
+    ? `<div class="card3"><div><b>ISS at ${clock(t)}</b><small>over ${Math.abs(tr.lat).toFixed(0)}°${tr.lat >= 0 ? "N" : "S"} ${Math.abs(tr.lon).toFixed(0)}°${tr.lon >= 0 ? "E" : "W"}, ${Math.round(tr.km)} km up${next ? ` · next visible pass ${dayClock(next.start)}` : ""}</small></div></div>`
+    : `<p class="note">ISS orbit data hasn't downloaded yet.</p>`;
+  return `<div class="cvwrap"><canvas id="cv3e" aria-label="3D Earth: drag to spin, pinch to zoom"></canvas>
+      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button></div></div>
+    <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${t}" aria-label="Time" /><span id="t3dl">${clock(t)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
+    ${card}
+    <p class="evfoot">Drag to spin, pinch or use + and − to zoom; the time slider matches the Sky view. Dashed purple = where the ISS passes over for the next orbit and a half from the chosen time. Night side shaded from the Sun's true position, with a soft edge for twilight. Land outlines: Natural Earth (public domain).</p>`;
+}
+async function startGlobe(N) {
+  await loadLand();
+  const cv = $("cv3e");
+  if (!cv) return;
+  const state = () => {
+    const t = S.ds3dT;
+    return {
+      t,
+      home: { lat: S.place.lat, lon: S.place.lon },
+      sun: subsolar(t),
+      track: issTrack(t - 10 * 60e3, t + 140 * 60e3, 30e3),
+      now: issTrack(t, t, 60e3)[0] ?? null,
+    };
+  };
+  const keep = GLOBE
+    ? { lon: GLOBE.lon, lat: GLOBE.lat, zoom: GLOBE.zoom }
+    : { lon: S.place.lon, lat: Math.max(-60, Math.min(60, S.place.lat)) };
+  GLOBE = makeGlobe(cv, { ...keep, state });
+  GLOBE.resize();
+}
 function render3dView(N) {
   const sel = sel3d();
   if (!sel.size) {
@@ -263,7 +299,7 @@ function render3dView(N) {
       <div class="tools seg"><button data-tab3="sky" aria-pressed="${tab === "sky"}">Sky</button><button data-tab3="earth" aria-pressed="${tab === "earth"}">Earth</button></div></div>
     ${
       tab === "earth"
-        ? '<p class="note">The 3D Earth (globe with the ISS orbit, your spot and day and night) is next on the list.</p>'
+        ? earthHtml(N, inNight)
         : `<div class="cvwrap"><canvas id="cv3d" aria-label="3D sky view: drag to look around, pinch to zoom, tap an object to select it"></canvas>
       <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
@@ -273,6 +309,7 @@ function render3dView(N) {
     <div id="s3dres">${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b></span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>
     <p class="evfoot">Drag to look around, pinch or use + and − to zoom, slide the time, tap an object to select it. Your real skyline is in green. Positions are computed for this place; the ISS shows only during its passes.</p>`
     }</div>`;
+  if (tab === "earth") return startGlobe(N);
   if (tab !== "sky") return;
   const cv = $("cv3d"),
     obs = observer(S.place),
@@ -307,6 +344,7 @@ document.addEventListener("input", e => {
     S.ds3dT = +e.target.value;
     $("t3dl").textContent = clock(S.ds3dT);
     VIEW?.draw();
+    if (S.ds3dTab === "earth") GLOBE?.draw();
   }
   if (e.target.id === "s3d") {
     S.ds3dQ = e.target.value;
@@ -340,10 +378,10 @@ document.addEventListener("click", e => {
   )
     return;
   if (g("[data-tab3]", b => ((S.ds3dTab = b.dataset.tab3), renderDeep()))) return;
-  if (g("[data-zoom3]", b => VIEW?.zoom(+b.dataset.zoom3))) return;
+  if (g("[data-zoom3]", b => (S.ds3dTab === "earth" ? GLOBE?.zoomBy(+b.dataset.zoom3) : VIEW?.zoom(+b.dataset.zoom3)))) return;
   g("[data-now3]", () => ((S.ds3dT = Date.now()), renderDeep()));
 });
-window.addEventListener("resize", () => VIEW?.resize());
+window.addEventListener("resize", () => (S.ds3dTab === "earth" ? GLOBE?.resize() : VIEW?.resize()));
 
 // ---------- ISS and comets ----------
 // "Tonight 6:42 PM" / "Tomorrow …" / "Fri …", in the place's time zone.
