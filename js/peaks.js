@@ -4,18 +4,23 @@
 const R_EFF = 6371000 / (1 - 0.13),
   D2R = Math.PI / 180;
 const MEM = new Map();
-export async function loadPeaks(p, radiusKm = 40) {
+export async function loadPeaks(p, radiusKm = 35) {
   const key = "sky.peaks.v1." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
   if (MEM.has(key)) return MEM.get(key);
   try {
     const hit = JSON.parse(localStorage.getItem(key) || "null");
     if (hit && Date.now() - hit.at < 30 * 86400e3) return MEM.set(key, hit.list).get(key);
   } catch {}
-  const q = `[out:json][timeout:25];node["natural"="peak"]["name"](around:${radiusKm * 1000},${p.lat},${p.lon});out body;`;
+  const q = `[out:json][timeout:20];node["natural"="peak"]["name"](around:${radiusKm * 1000},${p.lat},${p.lon});out body;`;
+  // Two public Overpass servers; whichever answers first wins.
+  const ask = url =>
+    fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), signal: AbortSignal.timeout(25000) }).then(r => {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    });
   try {
-    const r = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q) });
-    if (!r.ok) throw new Error(r.status);
-    const list = (await r.json()).elements
+    const j = await Promise.any([ask("https://overpass-api.de/api/interpreter"), ask("https://overpass.kumi.systems/api/interpreter")]);
+    const list = j.elements
       .map(e => ({ name: e.tags.name, lat: e.lat, lon: e.lon, ele: parseFloat(String(e.tags.ele ?? "").replace(",", ".")) }))
       .filter(x => x.name && isFinite(x.ele));
     try {

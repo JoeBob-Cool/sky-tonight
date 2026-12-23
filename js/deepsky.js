@@ -1,13 +1,13 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798064619";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798064619";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798064619";
-import { pct, skylineSvg } from "./events.js?v=1798064619";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798064619";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798064619";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798064619";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798064619";
+import { HOUR } from "./astro.js?v=1798065199";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798065199";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798065199";
+import { pct, skylineSvg } from "./events.js?v=1798065199";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798065199";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798065199";
+import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798065199";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798065199";
 
 const TYPE = {
   G: "Galaxy",
@@ -66,7 +66,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798064619");
+    const r = await fetch("data/messier.json?v=1798065199");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -304,7 +304,8 @@ function zoomUi(fov) {
   zin?.classList.toggle("lit", fov < 59.5);
   zout?.classList.toggle("lit", fov > 60.5);
 }
-const PEAKS = new Map(),
+const PEAKLOAD = new Set(),
+  PEAKS = new Map(),
   placeKey = () => S.place.lat.toFixed(3) + "," + S.place.lon.toFixed(3);
 let VIEW = null,
   GLOBE = null,
@@ -313,7 +314,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798064619")).json(),
+    const d = await (await fetch("data/stars.json?v=1798065199")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -357,7 +358,7 @@ function starsAt(N, t) {
   return out;
 }
 // Earth tab: globe with day and night, your spot, and the ISS at the chosen time with its ground track.
-function earthHtml(N, inNight) {
+function earthHtml(N, inNight, picker) {
   const t = S.ds3dT,
     tr = issTrack(t, t, 60e3)[0];
   const next = N.iss.find(R => R.end >= Date.now());
@@ -368,13 +369,14 @@ function earthHtml(N, inNight) {
       <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${t}" aria-label="Time" /><span id="t3dl">${clock(t)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
     ${card}
-    <p class="evfoot">Drag to spin, pinch or use + and − to zoom; the time slider matches the Sky view. Behind the globe: stars, the Sun and Moon, your chosen objects and the Milky Way band at their true directions, plus faint dashed lines for the Sun's path over the year (gold) and the Moon's path over the month (pale). Dashed purple = where the ISS passes over for the next orbit and a half from the chosen time. Night side shaded from the Sun's true position, with a soft edge for twilight. Land outlines: Natural Earth (public domain).</p>`;
+    ${picker}
+    <p class="evfoot">Drag to spin, pinch or use + and − to zoom; the time slider matches the Sky view. Objects you add here or in the Sky view show in both. Behind the globe: stars, the Sun and Moon, your chosen objects and the Milky Way band at their true directions, plus faint dashed lines for the Sun's path over the year (gold) and the Moon's path over the month (pale). Dashed purple = where the ISS passes over for the next orbit and a half from the chosen time. Night side shaded from the Sun's true position, with a soft edge for twilight. Land outlines: Natural Earth (public domain).</p>`;
 }
 // What the globe's background shows: stars to magnitude 5 (no light pollution in space), the Sun, the Moon,
 // and the objects chosen for the 3D sky, all as true directions at time t.
 let skyCache = null;
 function globeSky(N, t, noStars) {
-  const key = t + "|" + [...sel3d()].join(",") + "|" + !!noStars + "|" + !!STARS;
+  const key = t + "|" + [...sel3d()].join(",") + "|" + !!noStars + "|" + !!STARS + "|" + S.ds3dHi;
   if (skyCache?.key === key) return skyCache.list;
   const A = window.Astronomy,
     tm = A.MakeTime(new Date(t)),
@@ -403,7 +405,7 @@ function globeSky(N, t, noStars) {
     if (v)
       out.push({
         d: eqjToEcef(v, t),
-        r: R.kind === "planet" ? 4 : 3.5,
+        r: (R.kind === "planet" ? 4 : 3.5) + (R.key === S.ds3dHi ? 2 : 0),
         col: R.kind === "mw" ? "#c9a0ff" : R.kind === "planet" ? "#ffd9a0" : R.kind === "radiant" ? "#7fd3ff" : "#ffffff",
         label: shortOf(R),
         big: true,
@@ -432,8 +434,9 @@ function globeLines(t) {
   }
   if (lineCache?.t === t) return lineCache.list;
   const list = [
-    { pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(200,190,255,.13)", w: 22 },
-    { pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(200,190,255,.2)", w: 7 },
+    { pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(200,190,255,.16)", w: 34 },
+    { pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(210,200,255,.24)", w: 14 },
+    { pts: lineVecs.gal.map(v => eqjToEcef(v, t)), col: "rgba(225,215,255,.28)", w: 4 },
     { pts: lineVecs.sun.map(v => eqjToEcef(v, t)), col: "rgba(255,200,87,.35)", w: 1, dash: [4, 5] },
     { pts: lineVecs.moon.map(v => eqjToEcef(v, t)), col: "rgba(233,217,154,.3)", w: 1, dash: [2, 4] },
   ];
@@ -541,31 +544,35 @@ function render3dView(N) {
             : "";
     card = `<div class="card3"><div><b>${esc(longOf(hi))}</b><small>${where}${hi.best ? ` · best ${clock(hi.best.ms)}` : ""}</small></div><span class="dsodds">${right}</span></div>`;
   }
+  // Shared by both tabs: chosen objects (tap to select, × to remove) and a search box to add more.
+  const picker = `<div class="chips3">${chips || '<span class="note">Nothing chosen yet. Add objects below or with “+ 3D” in the list.</span>'}</div>
+    <input id="s3d" type="search" placeholder="Add: planet, M13, comet, meteor shower, Moon…" value="${esc(S.ds3dQ ?? "")}" autocomplete="off" aria-label="Add an object" />
+    <div id="s3dres">${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b></span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>`;
   $("deepView").innerHTML =
     `<div id="sky3d"><div class="head"><button class="chip icon" data-close3d>‹ Back</button><h2>3D · tonight <small class="wiptag">WIP</small></h2>
       <div class="tools seg"><button data-tab3="sky" aria-pressed="${tab === "sky"}">Sky</button><button data-tab3="earth" aria-pressed="${tab === "earth"}">Earth</button></div></div>
     ${
       tab === "earth"
-        ? earthHtml(N, inNight)
+        ? earthHtml(N, inNight, picker)
         : `<div class="cvwrap"><canvas id="cv3d" aria-label="3D sky view: drag to look around, pinch to zoom, tap an object to select it"></canvas>
       <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button><button class="startog" data-detail3 aria-pressed="${store.get("ds3dDetail", false)}" aria-label="Detailed mode: peak names and bearings">⛰</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
     ${card}
-    <div class="chips3">${chips || '<span class="note">Nothing chosen yet. Add objects below or with “+ 3D” in the list.</span>'}</div>
-    <input id="s3d" type="search" placeholder="Add an object: M13, comet, Moon…" value="${esc(S.ds3dQ ?? "")}" autocomplete="off" aria-label="Add an object" />
-    <div id="s3dres">${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b></span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>
+    ${picker}
     <p class="evfoot">Drag to look around, pinch or use + and − to zoom, slide the time, tap an object to select it. <span id="peaknote"></span> Your real skyline is in green; the faint dashed line is the true level horizon (0°). ⛰ turns on detailed mode: named peaks (from OpenStreetMap, placed by their real elevation and distance), bearings every 10° and altitude labels. Stars (★ to hide) are the ones you could actually see at that time from here: fainter ones are left out for light pollution, moonlight, twilight and haze. Positions are computed for this place; the ISS shows only during its passes. Stars: Yale Bright Star Catalogue.</p>`
     }</div>`;
   if (tab === "earth") return startGlobe(N);
   if (tab !== "sky") return;
   if (!STARS && store.get("ds3dStars", true)) loadStars().then(() => VIEW?.draw());
-  if (store.get("ds3dDetail", false) && !PEAKS.has(placeKey()))
+  if (store.get("ds3dDetail", false) && !PEAKS.has(placeKey()) && !PEAKLOAD.has(placeKey())) {
+    const k = placeKey();
+    PEAKLOAD.add(k);
     loadPeaks(S.place).then(list => {
-      PEAKS.set(placeKey(), list);
+      PEAKLOAD.delete(k);
+      PEAKS.set(k, list);
       VIEW?.draw();
-      const n = $("peaknote");
-      if (n) n.textContent = list ? "" : "Peak names couldn't load (OpenStreetMap). Try again later.";
     });
+  }
   const cv = $("cv3d"),
     obs = observer(S.place),
     A = window.Astronomy;
@@ -586,8 +593,17 @@ function render3dView(N) {
     const band = sel3d().has("mw") ? galacticPlane().map(g => starAltAz(g.ra, g.dec, t, obs)) : null;
     const stars = store.get("ds3dStars", true) ? starsAt(N, t) : null,
       detail = store.get("ds3dDetail", false),
-      peaks = detail ? peaksInView(S.place, PEAKS.get(placeKey()), envNow()?.hz) : null;
-    return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt, band, stars, starLm: starCache?.lm, detail, peaks };
+      peaks = detail ? peaksInView(S.place, PEAKS.get(placeKey()), envNow()?.hz) : null,
+      peakStatus = !detail
+        ? ""
+        : PEAKLOAD.has(placeKey())
+          ? "Finding peak names…"
+          : PEAKS.get(placeKey()) === null
+            ? "Peak names couldn't load — try again later"
+            : PEAKS.has(placeKey())
+              ? `${peaks.length} named peak${peaks.length === 1 ? "" : "s"} on your skyline`
+              : "";
+    return { items: its, hi: S.ds3dHi, t, hz: envNow()?.hz ?? null, sunAlt, band, stars, starLm: starCache?.lm, detail, peaks, peakStatus };
   };
   const keep = VIEW ? { az: VIEW.az, alt: VIEW.alt, fov: VIEW.fov } : {};
   VIEW = makeView(cv, { ...keep, state, onZoom: zoomUi, onPick: k => ((S.ds3dHi = k), renderDeep()) });

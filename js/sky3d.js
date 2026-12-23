@@ -318,6 +318,16 @@ export function makeView(canvas, opts) {
       ctx.fillText(it.short, p[0] + (sunI ? 13 : moon ? 11 : 8), p[1] - 6);
       V.hits.push({ key: it.key, x: p[0], y: p[1] });
     }
+    // Detailed mode status (finding peak names / how many found), top left.
+    if (S.peakStatus) {
+      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      const w = ctx.measureText(S.peakStatus).width + 16;
+      ctx.fillStyle = "rgba(15,22,34,.8)";
+      ctx.fillRect(8, 8, w, 24);
+      ctx.fillStyle = S.peakStatus.startsWith("Finding") ? "#e9d99a" : "#c3cdd8";
+      ctx.fillText(S.peakStatus, 16, 24);
+    }
     ctx.font = "12px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillStyle = "rgba(233,217,154,.95)";
