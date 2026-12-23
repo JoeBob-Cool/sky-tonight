@@ -1,5 +1,5 @@
 // Data loaders. Weather comes back in Celsius and km/h; the screens convert.
-import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1798010190";
+import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1798010292";
 
 export const SHEET = "https://docs.google.com/spreadsheets/d/1JIB8_D0bfzETF40m1bwZYjDbKVsWinMlfiZvPdXuIfk/gviz/tq?tqx=out:csv&headers=1&sheet=Sheet1";
 export const SHEET_VIEW = "https://docs.google.com/spreadsheets/d/1JIB8_D0bfzETF40m1bwZYjDbKVsWinMlfiZvPdXuIfk/edit";
@@ -93,7 +93,7 @@ export async function nameSpot(lat, lon) {
 const OLD_SHEET = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/gviz/tq?tqx=out:csv&headers=1";
 // Reads the Claude-linked sheet; falls back to the original sheet if it can't be read.
 export async function loadEvents() {
-  for (const url of [SHEET, OLD_SHEET]) { try { const r = await fetch(url); if (!r.ok) continue; const ev = readSheet(await r.text()); if (ev.length) return ev; } catch {} }
+  for (const url of [SHEET, OLD_SHEET]) { try { const r = await fetch(url); if (!r.ok) continue; const ev = readSheet(await r.text()); if (ev.length) { ev.fallback = url === OLD_SHEET; return ev; } } catch {} }
   throw new Error("Couldn't read the events sheet");
 }
 

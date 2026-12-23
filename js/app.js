@@ -1,8 +1,8 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798010190";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798010190";
-import { drawMoon } from "./moon3d.js?v=1798010190";
-import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798010190";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798010292";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798010292";
+import { drawMoon } from "./moon3d.js?v=1798010292";
+import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798010292";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -378,7 +378,8 @@ function renderEvents() {
   const t = today(), list = [...S.ev].sort((a, b) => evDay(a) - evDay(b)).filter(e => (S.evMode === "up" ? evDay(e) >= t : S.evMode === "past" ? evDay(e) < t : true));
   if (S.evMode === "past") list.reverse();
   if (!S.ev.length) { $("evList").innerHTML = '<p class="note">No events loaded. The sheet must be shared as "Anyone with the link can view".</p>'; return; }
-  $("evList").innerHTML = list.map(e => {
+  const warn = S.ev.fallback ? '<p class="note flag">Couldn\'t read the "AstroEvents -- Claude Linked" sheet, so these come from the original ASTRO sheet without ratings. Share the Claude-linked sheet as "Anyone with the link can view".</p>' : "";
+  $("evList").innerHTML = warn + list.map(e => {
     const key = e.d + e.n, open = S.open.has(key), R = locRate(e), dd = evDay(e);
     const M = keyMoment(R), wx = R ? liveWx(M) : nightWx(e), n = dd - t, skyDay = R?.night ? dayOf(R.night.start, zone()) : M ? dayOf(M.start, zone()) : e.d;
     return `<div class="ev${dd < t ? " past" : ""}${open ? " open" : ""}" id="ev-${e.d}"><button aria-expanded="${open}" data-key="${esc(key)}"><span class="date"><b>${new Date(dd * DAY).getUTCMonth() + 1}/${new Date(dd * DAY).getUTCDate()}</b><small>${new Date(dd * DAY).getUTCFullYear()}</small></span>
