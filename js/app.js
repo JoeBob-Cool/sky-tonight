@@ -1,8 +1,8 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798010292";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798010292";
-import { drawMoon } from "./moon3d.js?v=1798010292";
-import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798010292";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798010616";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798010616";
+import { drawMoon } from "./moon3d.js?v=1798010616";
+import { rateEvent, ratingEnv, compassOf } from "./rating.js?v=1798010616";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -104,8 +104,19 @@ function liveWx(m) {
   const spread = Math.min(...ix.map(i => w.temp[i] - w.td[i]));
   return `Clouds <b>${avg("ccl")}% low · ${avg("ccm")}% mid · ${avg("cch")}% high</b> · ${deg(mn("temp")) === deg(mx("temp")) ? deg(mn("temp")) : deg(mn("temp")) + " to " + deg(mx("temp"))} · dew-point gap ${F() ? Math.round(spread * 1.8) : spread.toFixed(1)}° · gusts to ${spd(mx("gust") * 3.6)} · visibility ${Math.round(mn("vis") / 1000)} km`;
 }
-// Bookmark-style tags along the bottom of an event row: the event's current flags.
-const tagsHtml = R => (R?.flags?.length ? `<div class="tags">${R.flags.map(f => `<span class="tag tg-${f.k}">${esc(f.t)}</span>`).join("")}</div>` : "");
+// Bookmark tags (pointing down) along the bottom of an event row: tiny icons when closed, icon + words when opened.
+const TAG_ICON = {
+  fog: '<path d="M3 6h14M1 10h16M4 14h12" />',
+  wind: '<path d="M2 7h10a3 3 0 1 0-3-3M2 11h14a3 3 0 1 1-3 3M2 15h6" />',
+  dew: '<path d="M10 2c3 4.5 5 7.5 5 10a5 5 0 0 1-10 0c0-2.5 2-5.5 5-10z" />',
+  frost: '<path d="M10 1v18M2.2 5.5l15.6 9M2.2 14.5l15.6-9M7 2.5l3 2 3-2M7 17.5l3-2 3 2" />',
+  burst: '<path d="M10 1l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />',
+  rare: '<path d="M5 2h10M5 18h10M6 2c0 5 8 5 8 8s-8 3-8 8M14 2c0 5-8 5-8 8s8 3 8 8" />'
+};
+const tagKind = f => (f.k === "dew" && /frost/i.test(f.t) ? "frost" : f.k);
+const tagSvg = k => `<svg viewBox="0 0 20 20" aria-hidden="true">${TAG_ICON[k] ?? ""}</svg>`;
+const tagsHtml = (R, open) => (R?.flags?.length ? `<div class="tags${open ? " full" : ""}">${R.flags.map(f => { const k = tagKind(f);
+  return open ? `<span class="tag tg-${f.k}">${tagSvg(k)}${esc(f.t)}</span>` : `<span class="tag mini tg-${f.k}" title="${esc(f.t)}" role="img" aria-label="${esc(f.t)}">${tagSvg(k)}</span>`; }).join("")}</div>` : "");
 // The opened event: headline tiles, weather for the key time, sky details, sun and moon, then the sheet's facts.
 function tilesHtml(R) {
   const T = [], tile = (k, v, sub) => T.push(`<div class="fact"><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div>`);
@@ -383,7 +394,7 @@ function renderEvents() {
     const key = e.d + e.n, open = S.open.has(key), R = locRate(e), dd = evDay(e);
     const M = keyMoment(R), wx = R ? liveWx(M) : nightWx(e), n = dd - t, skyDay = R?.night ? dayOf(R.night.start, zone()) : M ? dayOf(M.start, zone()) : e.d;
     return `<div class="ev${dd < t ? " past" : ""}${open ? " open" : ""}" id="ev-${e.d}"><button aria-expanded="${open}" data-key="${esc(key)}"><span class="date"><b>${new Date(dd * DAY).getUTCMonth() + 1}/${new Date(dd * DAY).getUTCDate()}</b><small>${new Date(dd * DAY).getUTCFullYear()}</small></span>
-      <span class="nm">${esc(e.n)}<small>${esc(sayDay(dd))}${R?.night ? " night" : ""}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(R ? R.score : null)}</button>${tagsHtml(R)}
+      <span class="nm">${esc(e.n)}<small>${esc(sayDay(dd))}${R?.night ? " night" : ""}${n >= 0 ? " · " + (n === 0 ? "today" : n === 1 ? "tomorrow" : "in " + n + " days") : ""}</small></span>${rateBox(R ? R.score : null)}</button>${tagsHtml(R, open)}
       <div class="evd">${open ? evDetail(e, R, M, wx, skyDay) : ""}</div></div>`; }).join("") || '<p class="note">Nothing here.</p>';
 }
 
