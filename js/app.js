@@ -1,7 +1,7 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798000044";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798000044";
-import { drawMoon } from "./moon3d.js?v=1798000044";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798000266";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798000266";
+import { drawMoon } from "./moon3d.js?v=1798000266";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -237,22 +237,21 @@ function monitorHtml() {
   return `<h3 class="sub">Measured now</h3><div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(top[1].aqi)}</div><div><b>${name}</b>
     <p>${esc(m.name)} monitor · ${m.d.toFixed(0)} mi away · ${isNaN(t) ? "" : clock(t)}</p><p>${Object.entries(m.p).map(([k, v]) => NAMES[k] + " AQI " + v.aqi).join(" · ")}</p></div></div><h3 class="sub">Forecast model</h3>`;
 }
-function uvHtml() {
+// UV summary for the Other section: now, today's peak, and the hours that need sun protection.
+function uvSummary() {
   const w = S.w; if (!w || w.now?.uv == null) return "";
   const u = w.now.uv, [name, bg, ink] = uvCat(u), d0 = w.days?.[0], hrs = w.hr.slice(0, 24), peak = hrs.reduce((m, h) => ((h.uv ?? -1) > (m.uv ?? -1) ? h : m), hrs[0] ?? {});
   const sunUp = hrs.filter(h => (h.uv ?? 0) >= 3);
-  return `<h3 class="sub">UV index</h3><div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(u)}</div><div><b>${name}</b>
+  return `<div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(u)}</div><div><b>${name} UV now</b>
     <p>Today's peak ${d0?.uvMax != null ? Math.round(d0.uvMax) + " (" + uvCat(d0.uvMax)[0].toLowerCase() + ")" : "--"}${peak?.uv != null && peak.uv > 0 ? " around " + hourOnly(peak.t) : ""}</p>
-    <p>${sunUp.length ? "UV 3 or higher from " + hourOnly(sunUp[0].t) + " to " + hourOnly(sunUp[sunUp.length - 1].t + HOUR) + ": use sun protection" : "No sun protection needed in the next 24 hours"}</p></div></div>
-    <div class="aqbars" aria-label="UV index, next 24 hours">${hrs.map(h => `<i style="height:${Math.min(100, (h.uv ?? 0) / 11 * 100)}%;background:${uvCat(h.uv ?? 0)[1]}" title="${hourOnly(h.t)}: UV ${h.uv ?? "--"}"></i>`).join("")}</div>
-    <p class="note">UV index for the next 24 hours, from the forecast model (clouds included). Snow and high elevation like Roan raise it.</p>`;
+    <p>${sunUp.length ? "UV 3 or higher from " + hourOnly(sunUp[0].t) + " to " + hourOnly(sunUp[sunUp.length - 1].t + HOUR) + ": use sun protection" : "No sun protection needed in the next 24 hours"}</p></div></div>`;
 }
 function renderAir() {
   const a = S.aq; if (!a || a.aqi == null) { $("airBox").innerHTML = monitorHtml() + '<p class="note">The model forecast is unavailable right now.</p>'; return; }
   const [name, bg, ink] = aqiCat(a.aqi);
   $("airBox").innerHTML = monitorHtml() + `<div class="aqi"><div class="num" style="background:${bg};color:${ink}">${Math.round(a.aqi)}</div><div><b>${name}</b><p>PM2.5 ${a.pm25 != null ? a.pm25.toFixed(1) : "--"} µg/m³ · PM10 ${a.pm10 != null ? Math.round(a.pm10) : "--"} µg/m³</p><p>Smoke and haze: ${a.aod != null ? hazeOf(a.aod) + " (aerosol depth " + a.aod.toFixed(2) + ")" : "--"}</p></div></div>
     <div class="aqbars" aria-label="US AQI, next 24 hours">${a.hr.map(h => { const [, c] = aqiCat(h.a ?? 0); return `<i style="height:${Math.min(100, (h.a ?? 0) / 1.5)}%;background:${c}" title="${hourOnly(h.t)}: AQI ${h.a ?? "--"}"></i>`; }).join("")}</div>
-    <p class="note">US AQI for the next 24 hours. Global model, about 45 km grid. Haze above 0.2 dims faint stars.</p>` + uvHtml();
+    <p class="note">US AQI for the next 24 hours. Global model, about 45 km grid. Haze above 0.2 dims faint stars.</p>`;
 }
 
 // ---------- events ----------
@@ -777,9 +776,10 @@ async function renderOther() {
       const d = await otherData("wx"), h = d.h, i0 = nowIdx(d.t);
       if (k === "uv") {
         const v = h.uv_index, peak = v.reduce((m, x, i) => ((x ?? -1) > (v[m] ?? -1) ? i : m), i0);
-        box.innerHTML = `<div class="onow"><b>UV ${Math.round(v[i0] ?? 0)}</b><span>${uvCat(v[i0] ?? 0)[0]} now · peak ${Math.round(v[peak] ?? 0)} (${uvCat(v[peak] ?? 0)[0].toLowerCase()}) ${wkday(d.t[peak])} ${hourOnly(d.t[peak])}</span></div>
+        box.innerHTML = (uvSummary() || `<div class="onow"><b>UV ${Math.round(v[i0] ?? 0)}</b><span>${uvCat(v[i0] ?? 0)[0]} now</span></div>`) + `
+          <h3 class="sub">Next 48 hours · peak ${Math.round(v[peak] ?? 0)} (${uvCat(v[peak] ?? 0)[0].toLowerCase()}) ${wkday(d.t[peak])} ${hourOnly(d.t[peak])}</h3>
           ${bars(d.t, v, 11, x => uvCat(x ?? 0)[1], "UV index")}
-          <p class="note">UV index: 0–2 low, 3–5 moderate, 6–7 high, 8–10 very high, 11+ extreme. Use sun protection at 3 and above.</p>`;
+          <p class="note">UV index: 0–2 low, 3–5 moderate, 6–7 high, 8–10 very high, 11+ extreme. Use sun protection at 3 and above. Includes clouds; snow and high elevation like Roan raise it.</p>`;
       } else if (k === "cape") {
         const v = h.cape, lab = x => (x == null ? "--" : x < 300 ? "Very little" : x < 1000 ? "Weak" : x < 2500 ? "Moderate" : x < 4000 ? "Strong" : "Extreme"), col = x => (x < 300 ? "#5CD67A" : x < 1000 ? "#F4D35E" : x < 2500 ? "#FF8A3D" : "#E5383B");
         const peak = v.reduce((m, x, i) => (x > v[m] ? i : m), i0);
@@ -956,12 +956,18 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
   });
   $("srcSel").addEventListener("change", async e => { S.src = e.target.value; store.set("src", S.src); status("Updating…"); const errs = []; await loadSource(errs); render(); status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0); });
   // Desktop layout only on wide screens (1100 px and up); everything narrower keeps the single column.
-  const applyLayout = () => { const desk = window.innerWidth >= 1100;
+  // Width comes from the page's own layout width, and is re-checked shortly after launch, because a Home screen app on a
+  // Fold can report a wrong (desktop-sized) width for a moment while it opens.
+  const applyLayout = () => { const w = Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999, window.visualViewport?.width || 9999), desk = w >= 1100;
     if (document.documentElement.classList.contains("desk") === desk) return;
     document.documentElement.classList.toggle("desk", desk); document.documentElement.classList.remove("desk2");
     setTimeout(() => { MAP.map?.invalidateSize(); OM.map?.invalidateSize(); AUR.map?.invalidateSize(); }, 50); };
   addEventListener("resize", () => { clearTimeout(S.rz); S.rz = setTimeout(applyLayout, 150); });
-  applyLayout();
+  window.visualViewport?.addEventListener("resize", () => { clearTimeout(S.rz); S.rz = setTimeout(applyLayout, 150); });
+  addEventListener("orientationchange", () => setTimeout(applyLayout, 300));
+  addEventListener("load", applyLayout); addEventListener("pageshow", applyLayout);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(applyLayout, 100); });
+  applyLayout(); for (const ms of [250, 800, 2000]) setTimeout(applyLayout, ms);
   // Red mode also goes fully fullscreen (hiding the status and navigation bars). Browsers only allow that right after a tap,
   // so turning red mode on does it; if the app reopens already in red mode, the first tap does it.
   const goFull = () => { if (!document.documentElement.classList.contains("red") || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
