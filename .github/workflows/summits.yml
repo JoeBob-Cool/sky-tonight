@@ -1,0 +1,24 @@
+name: Summits (monthly)
+on:
+  schedule:
+    - cron: "23 7 3 * *"
+  push:
+    paths:
+      - scripts/summits.py
+      - .github/workflows/summits.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: summits
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/summits.py
+      - name: Save if changed
+        run: |
+          git config user.name "summit-bot"
+          git config user.email "summit-bot@users.noreply.github.com"
+          git add data/summits.json
+          git diff --cached --quiet || (git commit -m "Monthly USGS summit names" && git pull --rebase && git push)
