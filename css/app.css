@@ -1518,5 +1518,3 @@ html:not(.desk) #auroraBtn, html:not(.desk) #mwBtn, html:not(.desk) #twMode { pa
 /* big temperature with the UV badge to its right */
 .temprow { display: flex; align-items: center; gap: 14px; }
 .temprow .uvchip { font-size: 15px; padding: 2px 10px; }
-/* Desktop layout: use the wider screen (three columns need more than the phone's 760 px) */
-html.desk main { max-width: 1400px; }
