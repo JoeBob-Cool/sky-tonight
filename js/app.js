@@ -1,7 +1,7 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798000359";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798000359";
-import { drawMoon } from "./moon3d.js?v=1798000359";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798000409";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798000409";
+import { drawMoon } from "./moon3d.js?v=1798000409";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -961,8 +961,11 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
   // Chrome's "Desktop site" mode (on by default for big screens like an unfolded Fold) lays the page out ~1000 px wide and
   // shrinks it to fit, making everything tiny. On touch screens, scale the app back up to the screen's real width.
   const fitDesktopSite = () => { const el = document.documentElement; el.style.zoom = "";
-    const lay = el.clientWidth, real = screen.width; if (!real || !matchMedia("(pointer: coarse)").matches) return 1;
-    const z = lay > real * 1.08 ? lay / real : 1; if (z > 1) el.style.zoom = z.toFixed(3); return z; };
+    if (!matchMedia("(pointer: coarse)").matches) return 1;
+    // Two signs of a shrunk page: Chrome zoomed the view out to fit (scale under 1), or the layout is wider than the screen.
+    const sc = window.visualViewport?.scale ?? 1, lay = el.clientWidth, real = screen.width;
+    const z = Math.max(sc < 0.95 ? 1 / sc : 1, real && lay > real * 1.08 ? lay / real : 1);
+    if (z > 1.05) { el.style.zoom = z.toFixed(3); return z; } return 1; };
   const applyLayout = () => { const z = fitDesktopSite(), w = Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999, window.visualViewport?.width || 9999) / z, desk = w >= 1100;
     if (document.documentElement.classList.contains("desk") === desk) return;
     document.documentElement.classList.toggle("desk", desk); document.documentElement.classList.remove("desk2");
@@ -970,6 +973,7 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
   addEventListener("resize", () => { clearTimeout(S.rz); S.rz = setTimeout(applyLayout, 150); });
   window.visualViewport?.addEventListener("resize", () => { clearTimeout(S.rz); S.rz = setTimeout(applyLayout, 150); });
   addEventListener("orientationchange", () => setTimeout(applyLayout, 300));
+  document.addEventListener("fullscreenchange", () => { for (const ms of [100, 400, 1000]) setTimeout(applyLayout, ms); });
   addEventListener("load", applyLayout); addEventListener("pageshow", applyLayout);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(applyLayout, 100); });
   applyLayout(); for (const ms of [250, 800, 2000]) setTimeout(applyLayout, ms);

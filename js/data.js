@@ -1,5 +1,5 @@
 // Data loaders. Weather comes back in Celsius and km/h; the screens convert.
-import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1798000359";
+import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1798000409";
 
 export const SHEET = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/gviz/tq?tqx=out:csv&headers=1";
 export const SHEET_VIEW = "https://docs.google.com/spreadsheets/d/1R_2qJ8rxaCcktgMAxTlnjt4kFB8NKQO4iEQ1eaXlHsk/edit";
