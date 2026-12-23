@@ -1526,3 +1526,19 @@ html:not(.desk) #auroraBtn, html:not(.desk) #mwBtn, html:not(.desk) #twMode { pa
 .lpscale { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin-bottom: 8px; }
 .lpscale span:nth-child(odd) { color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lpscale span.here { color: var(--accent); font-weight: 600; }
+/* Bottom bar: Weather / Deep sky */
+#modebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; display: flex; justify-content: center; gap: 8px; background: var(--ground); border-top: 1px solid var(--track); padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); }
+#modebar button { flex: 0 1 200px; display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; color: var(--dim); font: inherit; font-size: 12px; padding: 4px 0; cursor: pointer; }
+#modebar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#modebar button[aria-pressed="true"] { color: var(--accent); }
+body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+#deepView { display: none; }
+html.deep #deepView { display: block; }
+html.deep main > :not(#deepView):not(footer), html.deep .tabs { display: none !important; }
+html.deep main { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: none !important; max-width: 760px; }
+#dsSearch { width: 100%; box-sizing: border-box; margin: 4px 0 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--track); background: var(--box2); color: var(--ink); font: inherit; }
+.dsrow { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; background: var(--box2); border: 0; border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; color: var(--soft); font: inherit; cursor: pointer; }
+.dsrow b { display: block; color: var(--ink); font-weight: 600; }
+.dsrow small { color: var(--dim); font-size: 13px; }
+.dsodds { color: var(--accent); font-weight: 700; font-size: 17px; white-space: nowrap; }
+.dstitle { margin: 6px 0 2px; }

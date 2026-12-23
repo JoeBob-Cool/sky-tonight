@@ -1,4 +1,4 @@
-import { horizonProfile, horizonAt } from "./terrain.js?v=1798053172";
+import { horizonProfile, horizonAt } from "./terrain.js?v=1798055459";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -911,4 +911,82 @@ export function coreNight(p, env, noonMs) {
     best: { ms: best.ms, alt: best.c.alt, az: best.c.az, lm: best.lm },
     hrs,
   };
+}
+
+// ---------- Deep sky (Messier) ----------
+// Naked-eye chance to see an object, from how bright and how spread out it is against the sky's darkness.
+// d = (faintest star you can see) − (object magnitude after haze dimming) − (size penalty); chance = logistic(d).
+// The size penalty (0.56·log10(size/14′), none under 14′) and the 0.3 mag spread were fitted to Bortle's own
+// naked-eye notes: M33 a difficult averted-vision object in class 4 skies, M31's core barely seen in class 7–8,
+// M4/M5/M15/M22 naked-eye in class 3, the Pleiades the only Messier object in class 9.
+export const DS_SIZE0 = 14,
+  DS_SIZE_K = 0.56,
+  DS_W = 0.3;
+const dsPenalty = o => DS_SIZE_K * Math.log10(Math.max(1, Math.sqrt(o.maj * o.min) / DS_SIZE0));
+const dsChance = d => 1 / (1 + Math.exp(-d / DS_W));
+// One night (sunset after `noonMs` to the next sunrise), every object in `cat`, 10-minute steps.
+export function deepNight(p, env, noonMs, cat) {
+  if (!AE()) return null;
+  const obs = observer(p),
+    ss = riseSet("Sun", -1, noonMs, obs, 1) ?? noonMs + 6 * HOUR,
+    sr = riseSet("Sun", +1, ss, obs, 1) ?? ss + 12 * HOUR,
+    siteSB = env.sqm ?? 21.9,
+    S10 = 10 * 60e3,
+    steps = [];
+  for (let ms = ss; ms <= sr; ms += S10) {
+    const sun = altAz("Sun", ms, obs).alt,
+      moon = altAz("Moon", ms, obs),
+      k = extinction(aodAt(env, ms)),
+      sb = magOf(fluxOf(siteSB) + fluxOf(moonSky(moon.alt, moonPhaseAngle(ms), k)) + fluxOf(twilightSky(sun))),
+      cl = clearAt(env, ms, "faint");
+    steps.push({ ms, sun, moon: moon.alt, k, sb, lm: limitingMag(sb), clear: cl.c, src: cl.src });
+  }
+  const objs = cat.map(o => {
+    const pen = dsPenalty(o),
+      path = [];
+    let best = null,
+      bestSky = null,
+      hi = null,
+      first = null,
+      last = null;
+    for (const s of steps) {
+      const a = starAltAz(o.ra, o.dec, s.ms, obs),
+        hzA = terrainAt(env, a.az),
+        up = a.alt > hzA,
+        pt = { ms: s.ms, az: a.az, alt: a.alt };
+      path.push(pt);
+      if (up) {
+        first ??= s.ms;
+        last = s.ms;
+        if (!hi || a.alt > hi.alt) hi = pt;
+      }
+      // Counted only once the sun is 12° down and the object is 3° clear of the skyline.
+      if (!up || a.alt < hzA + 3 || s.sun > -12) continue;
+      const mExt = o.mag + s.k * (airmass(90 - a.alt) - 1),
+        d = s.lm - mExt - pen,
+        sky = dsChance(d),
+        ch = sky * (s.clear ?? 1),
+        r = { ms: s.ms, az: a.az, alt: a.alt, sky, chance: ch, clear: s.clear, src: s.src, lm: s.lm, mExt, pen, d };
+      if (!best || ch > best.chance + 1e-6) best = r;
+      if (!bestSky || sky > bestSky.sky + 1e-6) bestSky = r;
+    }
+    return {
+      o,
+      kind: "deep",
+      rad: { ra: o.ra, dec: o.dec },
+      path,
+      pathName: "M" + o.m,
+      peakPt: hi,
+      best,
+      bestSky,
+      chance: best ? best.chance : 0,
+      first,
+      last,
+      allNight: first === steps[0]?.ms && last === steps[steps.length - 1]?.ms,
+      night: { start: ss, end: sr },
+      terrain: env.hz ? {} : null,
+      flags: [],
+    };
+  });
+  return { start: ss, end: sr, steps, objs };
 }

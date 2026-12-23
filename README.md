@@ -16,3 +16,11 @@ Weather, sun and moon times, twilight, radar, infrared clouds, air quality and a
 - `js/astro.js` — sun/moon math; `js/data.js` — data loaders; `js/moon3d.js` — realistic moon.
 - `js/vendor/astronomy.min.js` — Astronomy Engine (MIT).
 - `scripts/bump.sh` — run before each deploy so phones load the new code.
+
+## Deep sky catalog
+
+`data/messier.json` holds the 110 Messier objects (position, type, V magnitude, size) taken from
+[OpenNGC](https://github.com/mattiaverga/OpenNGC), licensed CC-BY-SA-4.0; this file is shared under the same license.
+M35's V magnitude (5.3) is from Wikipedia because OpenNGC lists only its B magnitude. M102 is not assigned in
+OpenNGC; it is entered as NGC 5866, the usual identification. `js/deepsky.js` draws the tab; the naked-eye chance is
+`deepNight` in `js/rating.js`.

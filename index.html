@@ -6,13 +6,13 @@
     <title>Sky Tonight</title>
     <meta name="description" content="Weather, sun and moon times, twilight, radar, clouds and astrophotography events for any place." />
     <meta name="theme-color" content="#1B2633" />
-    <link rel="manifest" href="manifest.json?v=1798053172" />
+    <link rel="manifest" href="manifest.json?v=1798055459" />
     <link rel="icon" href="icons/icon-192.png" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-    <link rel="stylesheet" href="css/app.css?v=1798053172" />
+    <link rel="stylesheet" href="css/app.css?v=1798055459" />
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -235,11 +235,21 @@
         <p class="note" id="omNote"></p>
       </section>
 
+      <section id="deepView" class="card" aria-label="Deep sky"></section>
+
       <footer>
         Weather: National Weather Service and Open-Meteo. Sun and moon times are calculated for a flat horizon; ridges can shift them by
         minutes. Moon maps: NASA's Scientific Visualization Studio (LRO).
       </footer>
     </main>
+    <nav id="modebar" aria-label="Mode">
+      <button type="button" data-mode="weather" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z" /></svg><span>Weather</span>
+      </button>
+      <button type="button" data-mode="deep" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="3.6" transform="rotate(-25 12 12)" /><circle cx="12" cy="12" r="2.2" /></svg><span>Deep sky</span>
+      </button>
+    </nav>
 
     <dialog id="placeDlg">
       <form method="dialog" class="dlg" id="placeForm">
@@ -258,6 +268,6 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="js/vendor/astronomy.min.js"></script>
-    <script type="module" src="js/app.js?v=1798053172"></script>
+    <script type="module" src="js/app.js?v=1798055459"></script>
   </body>
 </html>
