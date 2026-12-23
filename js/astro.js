@@ -25,11 +25,6 @@ const dayOf = (when, zone) => {
 const sayDay = (day, locale, options = { weekday: "short", month: "short", day: "numeric" }) =>
   formatOf(locale, { ...options, timeZone: "UTC" }).format(new Date(day * DAY));
 const daysUntil = (when, now, zone) => dayOf(when, zone) - dayOf(now, zone);
-const midnights = (now, n = 3) =>
-  Array.from({ length: n }, (_, i) => {
-    const d = new Date(now);
-    return { at: new Date(d.getFullYear(), d.getMonth(), d.getDate() + i + 1).getTime() + 1000, state: {} };
-  });
 const moonPhase = k => {
   const T = k / 1236.85,
     E = 1 - 0.002516 * T,

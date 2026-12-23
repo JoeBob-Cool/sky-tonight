@@ -1,10 +1,10 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798056315";
-import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798056315";
-import { compassOf, deepNight } from "./rating.js?v=1798056315";
-import { skylineSvg } from "./events.js?v=1798056315";
-import { cometNeeds, cometsTonight, issAge, issPasses, loadOrbits } from "./orbits.js?v=1798056315";
+import { HOUR } from "./astro.js?v=1798057206";
+import { $, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798057206";
+import { compassOf, deepNight } from "./rating.js?v=1798057206";
+import { pct, skylineSvg } from "./events.js?v=1798057206";
+import { cometNeeds, cometsTonight, issAge, issPasses, loadOrbits } from "./orbits.js?v=1798057206";
 
 const TYPE = {
   G: "Galaxy",
@@ -20,15 +20,50 @@ const TYPE = {
   Other: "Asterism",
   "**": "Double star",
 };
-const CON = { And: "Andromeda", Aqr: "Aquarius", Aql: "Aquila", Aur: "Auriga", Cnc: "Cancer", CVn: "Canes Venatici", CMa: "Canis Major", Cap: "Capricornus", Cas: "Cassiopeia", Cet: "Cetus", Com: "Coma Berenices", Cyg: "Cygnus", Dra: "Draco", Gem: "Gemini", Her: "Hercules", Hya: "Hydra", Leo: "Leo", Lep: "Lepus", Lyr: "Lyra", Mon: "Monoceros", Oph: "Ophiuchus", Ori: "Orion", Peg: "Pegasus", Per: "Perseus", Pup: "Puppis", Sge: "Sagitta", Sgr: "Sagittarius", Sco: "Scorpius", Sct: "Scutum", Ser: "Serpens", Tau: "Taurus", Tri: "Triangulum", UMa: "Ursa Major", Vir: "Virgo", Vul: "Vulpecula" };
-const pct = v => Math.round(v * 100) + "%";
+const CON = {
+  And: "Andromeda",
+  Aqr: "Aquarius",
+  Aql: "Aquila",
+  Aur: "Auriga",
+  Cnc: "Cancer",
+  CVn: "Canes Venatici",
+  CMa: "Canis Major",
+  Cap: "Capricornus",
+  Cas: "Cassiopeia",
+  Cet: "Cetus",
+  Com: "Coma Berenices",
+  Cyg: "Cygnus",
+  Dra: "Draco",
+  Gem: "Gemini",
+  Her: "Hercules",
+  Hya: "Hydra",
+  Leo: "Leo",
+  Lep: "Lepus",
+  Lyr: "Lyra",
+  Mon: "Monoceros",
+  Oph: "Ophiuchus",
+  Ori: "Orion",
+  Peg: "Pegasus",
+  Per: "Perseus",
+  Pup: "Puppis",
+  Sge: "Sagitta",
+  Sgr: "Sagittarius",
+  Sco: "Scorpius",
+  Sct: "Scutum",
+  Ser: "Serpens",
+  Tau: "Taurus",
+  Tri: "Triangulum",
+  UMa: "Ursa Major",
+  Vir: "Virgo",
+  Vul: "Vulpecula",
+};
 let CAT = null,
   catTried = false;
 async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798056315");
+    const r = await fetch("data/messier.json?v=1798057206");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -41,7 +76,7 @@ const label = o => `M${o.m}${nameOf(o) ? " " + nameOf(o) : ""}`;
 // The weather, haze and terrain for the place now selected (none while a new place is still loading).
 const envNow = () => (S.rateEnv && S.rateEnvTag === S.place.lat + "," + S.place.lon ? S.rateEnv : null);
 function night() {
-  const key = `${S.place.lat.toFixed(3)},${S.place.lon.toFixed(3)}|${today()}|${envNow() ? S.rateEnvStamp ?? 1 : 0}`;
+  const key = `${S.place.lat.toFixed(3)},${S.place.lon.toFixed(3)}|${today()}|${envNow() ? (S.rateEnvStamp ?? 1) : 0}`;
   if (S.dsNight && S.dsKey === key) return S.dsNight;
   const N = deepNight(S.place, envNow() ?? {}, midnightOf(today()) + 12 * HOUR, CAT);
   if (!N) return null;
@@ -59,7 +94,9 @@ export function showDeep(on) {
   S.deep = on;
   store.set("mode", on ? "deep" : "weather");
   document.documentElement.classList.toggle("deep", on);
-  document.querySelectorAll("#modebar [data-mode]").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.mode === "deep") === on)));
+  document
+    .querySelectorAll("#modebar [data-mode]")
+    .forEach(b => b.setAttribute("aria-pressed", String((b.dataset.mode === "deep") === on)));
   if (on) {
     renderDeep();
     window.scrollTo(0, 0);
@@ -96,7 +133,7 @@ export async function renderDeep() {
   const N = night();
   if (S.dsSel) return typeof S.dsSel === "string" ? renderOrbit(N, S.dsSel) : renderObject(N, S.dsSel);
   const q = (S.dsQ ?? "").trim().toLowerCase();
-  const head = `<div class="head"><h2>Deep sky · tonight</h2></div>
+  const head = `<div class="head"><h2>Deep sky · tonight <small class="wiptag">WIP</small></h2></div>
     <input id="dsSearch" type="search" placeholder="Search: M42, Orion, galaxy…" value="${esc(S.dsQ ?? "")}" autocomplete="off" aria-label="Search objects" />`;
   let body;
   if (q) {
@@ -113,7 +150,9 @@ export async function renderDeep() {
       issHtml(N) +
       cometsHtml(N) +
       `<h3 class="sub">Best tonight</h3>` +
-      (top.length ? top.map(rowHtml).join("") : '<p class="note">Nothing is likely to be visible to the naked eye tonight (clouds, moonlight or a bright sky).</p>') +
+      (top.length
+        ? top.map(rowHtml).join("")
+        : '<p class="note">Nothing is likely to be visible to the naked eye tonight (clouds, moonlight or a bright sky).</p>') +
       `<h3 class="sub">All Messier objects</h3>` +
       N.objs.map(rowHtml).join("");
   }
@@ -131,8 +170,10 @@ const dayClock = ms => {
 const passKind = R => (R.peakPt.alt >= 40 ? "High pass" : R.peakPt.alt >= 25 ? "Medium" : "Low");
 function issHtml(N) {
   const age = issAge();
-  if (!S.dsOrb?.iss) return `<h3 class="sub">ISS passes</h3><p class="note">ISS orbit data hasn't downloaded yet; it updates once a day.</p>`;
-  const stale = age > 4 ? `<p class="note">The ISS orbit data is ${Math.round(age)} days old, so times may be off by a few minutes.</p>` : "";
+  if (!S.dsOrb?.iss)
+    return `<h3 class="sub">ISS passes</h3><p class="note">ISS orbit data hasn't downloaded yet; it updates once a day.</p>`;
+  const stale =
+    age > 4 ? `<p class="note">The ISS orbit data is ${Math.round(age)} days old, so times may be off by a few minutes.</p>` : "";
   const rows = N.iss
     .map(
       R =>
@@ -165,28 +206,49 @@ function renderOrbit(N, key) {
     sub = "International Space Station";
     tile("Appears", clock(R.start), `${compassOf(R.startPt.az)}, ${Math.round(R.startPt.alt)}° high`);
     tile("Highest", `${Math.round(R.peakPt.alt)}°`, `at ${clock(R.peakPt.ms)}, ${compassOf(R.peakPt.az)}`);
-    tile("Disappears", clock(R.end), `${compassOf(R.endPt.az)}, ${Math.round(R.endPt.alt)}° high${R.fades ? " (fades into Earth's shadow)" : ""}`);
-    tile("Clouds", R.clear == null ? "--" : pct(1 - R.clear), R.src === "forecast" ? "forecast at the highest point" : R.src === "typical" ? "typical year" : "no data yet");
+    tile(
+      "Disappears",
+      clock(R.end),
+      `${compassOf(R.endPt.az)}, ${Math.round(R.endPt.alt)}° high${R.fades ? " (fades into Earth's shadow)" : ""}`,
+    );
+    tile(
+      "Clouds",
+      R.clear == null ? "--" : pct(1 - R.clear),
+      R.src === "forecast" ? "forecast at the highest point" : R.src === "typical" ? "typical year" : "no data yet",
+    );
     about = [
       ["Visible", `${Math.max(1, Math.round((R.end - R.start) / 60e3))} min while sunlit, at least 10° up, sun 6°+ below the horizon`],
       ["Distance at highest", `${Math.round(R.peakPt.km).toLocaleString()} km`],
       ["Orbit data", `CelesTrak, ${S.dsOrb?.iss ? `${issAge().toFixed(1)} days old` : "not loaded"}`],
     ];
-    foot = "Times are good to about a minute for a few days ahead; the station sometimes boosts its orbit, which the daily data update catches.";
+    foot =
+      "Times are good to about a minute for a few days ahead; the station sometimes boosts its orbit, which the daily data update catches.";
   } else {
     title = R.c.name;
     sub = `Comet in ${R.con}`;
     tile("Brightness", `mag ${R.mag.toFixed(1)}`, "uncertain: comets often differ from forecasts");
-    tile("Best time", R.best ? clock(R.best.ms) : "--", R.best ? `${Math.round(R.best.alt)}° high, ${compassOf(R.best.az)}` : "not up in a dark sky tonight");
-    tile("Highest", R.peakPt ? `${Math.round(R.peakPt.alt)}°` : "--", R.peakPt ? `at ${clock(R.peakPt.ms)}, ${compassOf(R.peakPt.az)}` : "below your skyline tonight");
+    tile(
+      "Best time",
+      R.best ? clock(R.best.ms) : "--",
+      R.best ? `${Math.round(R.best.alt)}° high, ${compassOf(R.best.az)}` : "not up in a dark sky tonight",
+    );
+    tile(
+      "Highest",
+      R.peakPt ? `${Math.round(R.peakPt.alt)}°` : "--",
+      R.peakPt ? `at ${clock(R.peakPt.ms)}, ${compassOf(R.peakPt.az)}` : "below your skyline tonight",
+    );
     tile("You'll need", cometNeeds(R), R.best ? `faintest stars mag ${R.best.lm.toFixed(1)} at best time` : "");
     about = [
       ["Distance from Earth", `${R.delta.toFixed(2)} AU (${Math.round(R.delta * 149.6)} million km)`],
       ["Distance from the sun", `${R.r.toFixed(2)} AU`],
-      ["Closest to the sun", `${new Date(R.c.T).toLocaleDateString([], { month: "numeric", day: "numeric", year: "numeric" })} at ${R.c.q.toFixed(2)} AU`],
+      [
+        "Closest to the sun",
+        `${new Date(R.c.T).toLocaleDateString([], { month: "numeric", day: "numeric", year: "numeric" })} at ${R.c.q.toFixed(2)} AU`,
+      ],
       ["Orbit data", "Minor Planet Center, updated daily"],
     ];
-    foot = "Position is computed from the orbit and is reliable; the brightness uses the standard comet formula, which is often off by a magnitude or more.";
+    foot =
+      "Position is computed from the orbit and is reliable; the brightness uses the standard comet formula, which is often off by a magnitude or more.";
   }
   const sky = envNow()?.hz
     ? skylineSvg(R, envNow().hz)
@@ -214,7 +276,11 @@ function renderObject(N, m) {
     b ? (b.clear == null ? "no cloud data yet" : `${pct(R.bestSky.sky)} before clouds`) : "not in a dark sky tonight",
   );
   tile("Best time", b ? clock(b.ms) : "--", b ? `${Math.round(b.alt)}° high, ${Math.round(b.az)}° ${compassOf(b.az)}` : "");
-  tile("Highest", R.peakPt ? `${Math.round(R.peakPt.alt)}°` : "--", R.peakPt ? `at ${clock(R.peakPt.ms)}, ${compassOf(R.peakPt.az)}` : "below your skyline tonight");
+  tile(
+    "Highest",
+    R.peakPt ? `${Math.round(R.peakPt.alt)}°` : "--",
+    R.peakPt ? `at ${clock(R.peakPt.ms)}, ${compassOf(R.peakPt.az)}` : "below your skyline tonight",
+  );
   tile("Up", upTxt(R), "above your skyline, sunset to sunrise");
   // About: quick facts as small tiles.
   const A = [],

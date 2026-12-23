@@ -1,7 +1,7 @@
 // ISS passes (SGP4 from CelesTrak elements, data/iss.json) and comets (Minor Planet Center orbits, data/comets.txt),
 // both refreshed daily by the "Orbits (daily)" GitHub job. Everything is computed on the phone for the selected place.
-import { twoline2satrec, propagate, gstime, eciToEcf, ecfToLookAngles } from "./vendor/satellite.min.js?v=1798056315";
-import { clearAt, limitingMag, observer, terrainAt } from "./rating.js?v=1798056315";
+import { twoline2satrec, propagate, gstime, eciToEcf, ecfToLookAngles } from "./vendor/satellite.min.js?v=1798057206";
+import { clearAt, limitingMag, observer, terrainAt } from "./rating.js?v=1798057206";
 
 const AE = () => globalThis.Astronomy,
   D2R = Math.PI / 180,
@@ -48,7 +48,7 @@ function lookAt(rec, gd, ms) {
     pv = propagate(rec, d);
   if (!pv || !pv.position) return null;
   const la = ecfToLookAngles(gd, eciToEcf(pv.position, gstime(d)));
-  return { alt: la.elevation / D2R, az: ((la.azimuth / D2R) % 360 + 360) % 360, km: la.rangeSat, pos: pv.position };
+  return { alt: la.elevation / D2R, az: (((la.azimuth / D2R) % 360) + 360) % 360, km: la.rangeSat, pos: pv.position };
 }
 export function issAge() {
   if (!ISS) return null;
@@ -62,8 +62,8 @@ export function issPasses(p, env, days = 3) {
   const rec = twoline2satrec(ISS.l1, ISS.l2),
     gd = { latitude: p.lat * D2R, longitude: p.lon * D2R, height: (p.elev ?? 0) / 1000 },
     obs = observer(p),
-    STEP = 20e3,
-    t0 = Date.now() - 10 * MIN,
+    STEP = 10e3,
+    t0 = Math.floor((Date.now() - 10 * MIN) / STEP) * STEP, // a fixed 10 s grid, so results don't shift between reloads
     t1 = t0 + days * 24 * HOUR,
     out = [];
   let cur = null;
@@ -87,7 +87,7 @@ export function issPasses(p, env, days = 3) {
       a = pts[0],
       z = pts[pts.length - 1],
       cl = clearAt(env, hi.ms, "moon");
-    // The path drawn on the skyline: every 20 s while it's visible.
+    // The path drawn on the skyline: every 10 s while it's visible.
     return {
       kind: "iss",
       key: "iss" + i,
@@ -233,7 +233,8 @@ export function cometsTonight(p, env, night, limit = 10) {
         path.push(pt);
         const up = a.alt > terrainAt(env, a.az);
         if (up && (!hi || a.alt > hi.alt)) hi = pt;
-        if (up && a.alt >= terrainAt(env, a.az) + 3 && s.sun < -12 && (!best || a.alt > best.alt)) best = { ...pt, lm: s.lm, clear: s.clear, src: s.src };
+        if (up && a.alt >= terrainAt(env, a.az) + 3 && s.sun < -12 && (!best || a.alt > best.alt))
+          best = { ...pt, lm: s.lm, clear: s.clear, src: s.src };
       }
       const con = AE().Constellation(altAzOf(now.vec, mid, obs).ra, altAzOf(now.vec, mid, obs).dec).name;
       return {

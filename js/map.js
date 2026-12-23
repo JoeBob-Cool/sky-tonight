@@ -1,10 +1,10 @@
 // Main map: radar, satellite, cloud loop and the More maps layers.
-import { DAY, HOUR, dayOf } from "./astro.js?v=1798056315";
-import { LP_YEAR, lpZones, radarFrames } from "./data.js?v=1798056315";
-import { $, S, clock, esc, md, store, today, wkday, zone } from "./core.js?v=1798056315";
-import { pct } from "./events.js?v=1798056315";
-import { OM } from "./other.js?v=1798056315";
-import { tapPoint } from "./tap.js?v=1798056315";
+import { DAY, HOUR, dayOf } from "./astro.js?v=1798057206";
+import { LP_YEAR, lpZones, radarFrames } from "./data.js?v=1798057206";
+import { $, S, clock, esc, md, store, today, wkday, zone } from "./core.js?v=1798057206";
+import { pct } from "./events.js?v=1798057206";
+import { OM } from "./other.js?v=1798057206";
+import { tapPoint } from "./tap.js?v=1798057206";
 
 // ---------- map ----------
 export const MAP = { map: null, radar: [], frame: 0, timer: null, sat: store.get("sat", "geo"), on: { radar: true } };
@@ -293,7 +293,8 @@ export const rampCss = r => "linear-gradient(90deg," + r.map(([, c]) => c).join(
 // One shared forecast grid per data source, reused while the view stays inside it, so Open-Meteo isn't asked over and over.
 // "wx" holds clouds, temperature and wind for both the cloud loop and the forecast maps; "aq" holds smoke.
 export const GRID = { wx: store.get("grid.wx", null), aq: store.get("grid.aq", null), wait: 0 };
-export const inside = (g, bb) => g && bb.getSouth() >= g.b[0] && bb.getNorth() <= g.b[1] && bb.getWest() >= g.b[2] && bb.getEast() <= g.b[3];
+export const inside = (g, bb) =>
+  g && bb.getSouth() >= g.b[0] && bb.getNorth() <= g.b[1] && bb.getWest() >= g.b[2] && bb.getEast() <= g.b[3];
 export async function grid(src, map = MAP.map) {
   const view = map.getBounds(),
     old = GRID[src];
@@ -573,8 +574,6 @@ export async function showExtra() {
   }
 }
 
-export const lpHtml = v =>
-  `<b>${v.mpsas.toFixed(2)} mag/arcsec²</b> <span style="display:inline-block;width:10px;height:10px;background:${v.color};outline:1px solid #888"></span> zone ${v.zone}<br>Artificial light = ${v.ratio < 0.1 ? v.ratio.toFixed(3) : v.ratio.toFixed(2)}× the natural sky<br><small>Sky brightness straight overhead (Lorenz atlas ${LP_YEAR}).</small>`;
 // ---------- cloud loop: past satellite pictures, then the model's forecast cloud cover ----------
 export const LOOP = { hours: store.get("loopH", 6), fc: store.get("loopFc", true), frames: [], i: 0, timer: null, fcLayers: [] };
 export const STEP = { 3: 30, 6: 30, 12: 30 };

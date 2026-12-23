@@ -1,4 +1,4 @@
-import { horizonProfile, horizonAt } from "./terrain.js?v=1798056315";
+import { horizonProfile, horizonAt } from "./terrain.js?v=1798057206";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -68,7 +68,7 @@ function eqjToEqd(ms) {
   }
   return r;
 }
-export function starAltAz(raDeg, dec, ms, obs) {
+function starAltAz(raDeg, dec, ms, obs) {
   const A = AE(),
     t = A.MakeTime(new Date(ms)),
     v = A.VectorFromSphere(new A.Spherical(dec, raDeg, 1), t),
@@ -838,13 +838,6 @@ export async function ratingEnv(p, lpAt) {
 // Galactic center (Sagittarius A*, J2000): RA 266.405°, Dec −29.008°. "Core up" = true dark (sun below −18°),
 // moon below the horizon, and the core at least 2° above the terrain skyline.
 export const CORE = { ra: 266.405, dec: -29.008 };
-export function coreUpAt(ms, p, hz) {
-  const obs = observer(p),
-    c = starAltAz(CORE.ra, CORE.dec, ms, obs);
-  if (c.alt <= (hz ? Math.max(0, horizonAt(hz, c.az)) : 0) + 2) return false;
-  if (altAz("Sun", ms, obs).alt >= -18) return false;
-  return altAz("Moon", ms, obs).alt <= 0;
-}
 // 0 = core below the skyline, 1 = above the skyline (any sky), 2 = above it in moon-free true dark.
 export function coreStateAt(ms, p, hz) {
   const obs = observer(p),
@@ -933,7 +926,7 @@ export function coreNight(p, env, noonMs) {
 // The size penalty (0.56·log10(size/14′), none under 14′) and the 0.3 mag spread were fitted to Bortle's own
 // naked-eye notes: M33 a difficult averted-vision object in class 4 skies, M31's core barely seen in class 7–8,
 // M4/M5/M15/M22 naked-eye in class 3, the Pleiades the only Messier object in class 9.
-export const DS_SIZE0 = 14,
+const DS_SIZE0 = 14,
   DS_SIZE_K = 0.56,
   DS_W = 0.3;
 const dsPenalty = o => DS_SIZE_K * Math.log10(Math.max(1, Math.sqrt(o.maj * o.min) / DS_SIZE0));

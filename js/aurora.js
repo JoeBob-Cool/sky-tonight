@@ -1,8 +1,8 @@
 // Aurora view (NOAA SWPC).
-import { HOUR, dayOf } from "./astro.js?v=1798056315";
-import { loadAurora, ovAt } from "./data.js?v=1798056315";
-import { $, S, clock, esc, today, wkday, zone } from "./core.js?v=1798056315";
-import { renderTonight } from "./tonight.js?v=1798056315";
+import { HOUR, dayOf } from "./astro.js?v=1798057206";
+import { loadAurora, ovAt } from "./data.js?v=1798057206";
+import { $, S, clock, esc, today, wkday, zone } from "./core.js?v=1798057206";
+import { renderTonight } from "./tonight.js?v=1798057206";
 
 // ---------- aurora (NOAA SWPC) ----------
 export const AUR = { data: null, at: 0, map: null, overlay: null };
@@ -116,7 +116,13 @@ export function drawOval() {
   // Frame your place at the bottom and the auroral zone above it, centered on your longitude.
   const top = north ? Math.min(78, Math.max(p.lat + 20, 68)) : Math.max(-78, Math.min(p.lat - 20, -68)),
     bot = north ? p.lat - 6 : p.lat + 6;
-  AUR.map = L.map("ovalMap", { zoomControl: true, attributionControl: true, scrollWheelZoom: false, zoomSnap: 0.25, worldCopyJump: true }).fitBounds([
+  AUR.map = L.map("ovalMap", {
+    zoomControl: true,
+    attributionControl: true,
+    scrollWheelZoom: false,
+    zoomSnap: 0.25,
+    worldCopyJump: true,
+  }).fitBounds([
     [Math.min(top, bot), p.lon - 35],
     [Math.max(top, bot), p.lon + 35],
   ]);

@@ -13,8 +13,13 @@ Weather, sun and moon times, twilight, radar, infrared clouds, air quality and a
 - `js/events.js` — astro events list and the per-place rating display.
 - `js/rating.js` — rating engine (visible meteor rate, darkness, eclipses, weather, rarity).
 - `js/map.js`, `js/tap.js`, `js/aurora.js`, `js/other.js` — map and layers, tap-for-details, aurora, Other section.
+- `js/rating.js` also holds the Milky Way core night (`coreNight`) and the deep-sky naked-eye model (`deepNight`).
+- `js/milkyway.js` — Milky Way view in Tonight's sky; `js/terrain.js` — terrain skyline from elevation tiles.
+- `js/deepsky.js` — Deep Sky tab (Messier list, search, object pages, ISS and comet sections).
+- `js/orbits.js` — ISS pass prediction (SGP4) and comet positions/brightness.
 - `js/astro.js` — sun/moon math; `js/data.js` — data loaders; `js/moon3d.js` — realistic moon.
-- `js/vendor/astronomy.min.js` — Astronomy Engine (MIT).
+- `js/vendor/astronomy.min.js` — Astronomy Engine (MIT); `js/vendor/satellite.min.js` — satellite.js SGP4 (MIT).
+- `scripts/orbits.py` — daily ISS and comet orbit download (GitHub job "Orbits (daily)").
 - `scripts/bump.sh` — run before each deploy so phones load the new code.
 
 ## Deep sky catalog

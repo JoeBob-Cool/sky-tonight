@@ -1,5 +1,5 @@
 // Data loaders. Weather comes back in Celsius and km/h; the screens convert.
-import { HOUR, dayOf, sunAlt, readSheet } from "./astro.js?v=1798056315";
+import { HOUR, sunAlt, readSheet } from "./astro.js?v=1798057206";
 
 export const SHEET =
   "https://docs.google.com/spreadsheets/d/1JIB8_D0bfzETF40m1bwZYjDbKVsWinMlfiZvPdXuIfk/gviz/tq?tqx=out:csv&headers=1&sheet=Sheet1";
@@ -340,7 +340,6 @@ export async function radarFrames() {
   const j = await getJSON("https://api.rainviewer.com/public/weather-maps.json");
   return { host: j.host, frames: j.radar?.past ?? [] };
 }
-
 
 // Real monitor readings (EPA AirNow), saved once an hour by the repository's GitHub job.
 export async function loadAirNow() {

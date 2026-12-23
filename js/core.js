@@ -1,9 +1,10 @@
 // Shared state, storage, formatting helpers and small drawings used across the app.
-import { DAY, dayOf } from "./astro.js?v=1798056315";
-import { COMPASS, HOME, JANE } from "./data.js?v=1798056315";
+import { DAY, dayOf } from "./astro.js?v=1798057206";
+import { COMPASS, HOME, JANE } from "./data.js?v=1798057206";
 
 export const $ = id => document.getElementById(id);
-export const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const esc = v =>
+  String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const store = {
   get(k, d) {
     try {
@@ -42,7 +43,8 @@ export const F = () => S.unit === "F";
 export const deg = c => (c == null || isNaN(c) ? "--" : Math.round(F() ? c * 1.8 + 32 : c)) + "°";
 export const spd = k => (k == null ? "--" : Math.round(F() ? k / 1.609 : k) + (F() ? " mph" : " km/h"));
 export const zone = () => S.w?.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-export const fmt = (ms, o) => (ms == null || isNaN(ms) ? "--" : new Intl.DateTimeFormat("en-US", { timeZone: zone(), ...o }).format(new Date(ms)));
+export const fmt = (ms, o) =>
+  ms == null || isNaN(ms) ? "--" : new Intl.DateTimeFormat("en-US", { timeZone: zone(), ...o }).format(new Date(ms));
 export const clock = ms => fmt(ms, { hour: "numeric", minute: "2-digit" });
 export const hourOnly = ms => fmt(ms, { hour: "numeric" });
 export const wkday = ms => fmt(ms, { weekday: "short" });

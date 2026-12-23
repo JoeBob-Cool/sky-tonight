@@ -1,9 +1,9 @@
 // Tap any map point for that spot's details.
-import { HOUR, RAD, moonUp, sunAlt } from "./astro.js?v=1798056315";
-import { lpAt, nameSpot } from "./data.js?v=1798056315";
-import { S, clock, deg, dirName, esc, span, spd, store } from "./core.js?v=1798056315";
-import { EX, GRID, LOOP, MAP, SAT } from "./map.js?v=1798056315";
-import { miles } from "./now.js?v=1798056315";
+import { HOUR, RAD, moonUp, sunAlt } from "./astro.js?v=1798057206";
+import { lpAt, nameSpot } from "./data.js?v=1798057206";
+import { S, clock, deg, dirName, esc, span, spd, store } from "./core.js?v=1798057206";
+import { EX, GRID, LOOP, MAP, SAT } from "./map.js?v=1798057206";
+import { miles } from "./now.js?v=1798057206";
 
 // ---------- tap any map for that point's details ----------
 export const PT = { cache: new Map(), last: 0 };
@@ -51,7 +51,8 @@ export async function pointAir(lat, lon) {
   if (!r.ok) throw new Error("air answered " + r.status);
   return (await r.json()).current;
 }
-export const tzClock = (ms, tz) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(ms));
+export const tzClock = (ms, tz) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(ms));
 export function moonFree(lat, lon, from, to) {
   const step = 5 * 60000;
   let free = 0,
