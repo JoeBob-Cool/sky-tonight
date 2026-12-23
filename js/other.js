@@ -1,11 +1,11 @@
 // Other section: extra weather views and their maps.
-import { HOUR, RAD, dayOf } from "./astro.js?v=1798047370";
-import { placeLabel, uvCat } from "./data.js?v=1798047370";
-import { $, F, S, clock, dirName, esc, hourOnly, store, today, wkday, zone } from "./core.js?v=1798047370";
-import { uvSummary } from "./forecast.js?v=1798047370";
-import { GRID, grid, inside, rampAt, rampCss } from "./map.js?v=1798047370";
-import { miles } from "./now.js?v=1798047370";
-import { bearing, tzClock } from "./tap.js?v=1798047370";
+import { HOUR, RAD, dayOf } from "./astro.js?v=1798047591";
+import { placeLabel, uvCat } from "./data.js?v=1798047591";
+import { $, F, S, clock, dirName, esc, hourOnly, store, today, wkday, zone } from "./core.js?v=1798047591";
+import { uvSummary } from "./forecast.js?v=1798047591";
+import { GRID, grid, inside, rampAt, rampCss } from "./map.js?v=1798047591";
+import { miles } from "./now.js?v=1798047591";
+import { bearing, tzClock } from "./tap.js?v=1798047591";
 
 // ---------- Other: CAPE, freezing level, pressure, fog, cloud base, wind confidence, tides and waves ----------
 export const OT = { kind: store.get("other", "cape"), cache: {} };
@@ -40,17 +40,58 @@ export async function otherData(src) {
   const j = await r.json();
   return (OT.cache[key] = { at: Date.now(), h: j.hourly, t: j.hourly.time.map(x => x * 1000), elev: j.elevation });
 }
-// Simple 48-hour bar chart; colorOf picks each bar's color.
-export function bars(t, vals, max, colorOf, label) {
+// 48-hour bar chart; colorOf picks each bar's color. opt.lab turns a bar's value into text (units, offsets);
+// opt.grid = false for category charts. Horizontal lines mark values; tap or drag across the bars to read any hour.
+const CHARTS = new Map();
+let chartSeq = 0;
+function niceStep(max) {
+  const raw = max / 4,
+    p = 10 ** Math.floor(Math.log10(raw)),
+    m = raw / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+}
+export function bars(t, vals, max, colorOf, label, opt = {}) {
+  const lab = opt.lab ?? (v => String(Math.round(v)));
   const days = [];
   t.forEach(x => {
     const dn = dayOf(x, zone());
     if (!days.length || days[days.length - 1].d !== dn) days.push({ d: dn, n: 0, t: x });
     days[days.length - 1].n++;
   });
-  return `<div class="ochart" aria-label="${esc(label)}">${vals.map((v, i) => `<i style="height:${v == null ? 0 : Math.max(1, Math.min(100, (v / max) * 100))}%;background:${colorOf(v)}" title="${wkday(t[i])} ${hourOnly(t[i])}: ${esc(label)} ${v == null ? "--" : Math.round(v)}"></i>`).join("")}</div>
+  const id = "oc" + ++chartSeq;
+  CHARTS.set(id, { t, vals, lab, label });
+  let grid = "";
+  if (opt.grid !== false && max > 0) {
+    const st = opt.step ?? niceStep(max);
+    for (let v = st; v < max * 0.98; v += st)
+      grid += `<span class="gl" style="bottom:${((v / max) * 100).toFixed(2)}%"><em>${esc(lab(v))}</em></span>`;
+  }
+  return `<div class="oread" id="${id}-r" aria-live="polite">Tap or drag on the bars to read a value</div>
+    <div class="ochart" data-chart="${id}" aria-label="${esc(label)}">${grid}${vals.map((v, i) => `<i style="height:${v == null ? 0 : Math.max(1, Math.min(100, (v / max) * 100))}%;background:${colorOf(v)}"></i>`).join("")}</div>
     <div class="oaxis">${days.map(x => `<span style="flex:${x.n}">${x.n / t.length < 0.1 ? "" : x.d === today() ? "Today" : wkday(x.t)}</span>`).join("")}</div>`;
 }
+// Reading a bar: works with a tap, or by dragging sideways (vertical swipes still scroll the page).
+function readBar(el, clientX) {
+  const c = CHARTS.get(el.dataset.chart);
+  if (!c) return;
+  const r = el.getBoundingClientRect(),
+    n = c.vals.length,
+    i = Math.max(0, Math.min(n - 1, Math.floor(((clientX - r.left) / r.width) * n)));
+  el.querySelectorAll("i.on").forEach(b => b.classList.remove("on"));
+  el.querySelectorAll("i")[i]?.classList.add("on");
+  const v = c.vals[i],
+    out = document.getElementById(el.dataset.chart + "-r");
+  if (out) out.innerHTML = `<b>${wkday(c.t[i])} ${hourOnly(c.t[i])}</b> · ${esc(c.label)} <b>${v == null ? "--" : esc(c.lab(v))}</b>`;
+}
+let dragging = null;
+document.addEventListener("pointerdown", e => {
+  const el = e.target.closest?.(".ochart[data-chart]");
+  if (!el) return;
+  dragging = el;
+  readBar(el, e.clientX);
+});
+document.addEventListener("pointermove", e => dragging && readBar(dragging, e.clientX));
+["pointerup", "pointercancel"].forEach(k => document.addEventListener(k, () => (dragging = null)));
 export const ft = m => (m == null ? "--" : F() ? Math.round(m * 3.281).toLocaleString() + " ft" : Math.round(m).toLocaleString() + " m");
 export const nowIdx = t =>
   Math.max(
@@ -122,7 +163,7 @@ export async function renderOther() {
         if (tide[i] < tide[i - 1] && tide[i] <= tide[i + 1]) ex.push(["Low", i]);
       }
       box.innerHTML = `<div class="onow"><b>${m2(h.wave_height?.[i0])}</b><span>waves, every ${h.wave_period?.[i0] != null ? Math.round(h.wave_period[i0]) + " s" : "--"} from ${dirName(h.wave_direction?.[i0])} · swell ${m2(h.swell_wave_height?.[i0])}, ${h.swell_wave_period?.[i0] != null ? Math.round(h.swell_wave_period[i0]) + " s" : "--"}</span></div>
-        <h3 class="sub">Wave height, next 48 hours</h3>${bars(d.t, h.wave_height ?? [], Math.max(1, ...(h.wave_height ?? []).filter(x => x != null)) * 1.1, () => "#4FC3F7", "Wave height")}
+        <h3 class="sub">Wave height, next 48 hours</h3>${bars(d.t, h.wave_height ?? [], Math.max(1, ...(h.wave_height ?? []).filter(x => x != null)) * 1.1, () => "#4FC3F7", "Wave height", { lab: m2 })}
         ${
           tide.some(x => x != null)
             ? `<h3 class="sub">Tide (sea level vs. average)</h3><table class="otable"><tr><th>Tide</th><th>When</th><th>Level</th></tr>${ex
@@ -143,7 +184,7 @@ export async function renderOther() {
           (uvSummary() || `<div class="onow"><b>UV ${Math.round(v[i0] ?? 0)}</b><span>${uvCat(v[i0] ?? 0)[0]} now</span></div>`) +
           `
           <h3 class="sub">Next 48 hours · peak ${Math.round(v[peak] ?? 0)} (${uvCat(v[peak] ?? 0)[0].toLowerCase()}) ${wkday(d.t[peak])} ${hourOnly(d.t[peak])}</h3>
-          ${bars(d.t, v, 11, x => uvCat(x ?? 0)[1], "UV index")}
+          ${bars(d.t, v, 11, x => uvCat(x ?? 0)[1], "UV index", { step: 2 })}
           <p class="note">UV index: 0–2 low, 3–5 moderate, 6–7 high, 8–10 very high, 11+ extreme. Use sun protection at 3 and above. Includes clouds; snow and high elevation like Roan raise it.</p>`;
       } else if (k === "cape") {
         const v = h.cape,
@@ -152,13 +193,13 @@ export async function renderOther() {
           col = x => (x < 300 ? "#5CD67A" : x < 1000 ? "#F4D35E" : x < 2500 ? "#FF8A3D" : "#E5383B");
         const peak = v.reduce((m, x, i) => (x > v[m] ? i : m), i0);
         box.innerHTML = `<div class="onow"><b>${Math.round(v[i0] ?? 0)} J/kg</b><span>${lab(v[i0])} storm energy now · peak ${Math.round(v[peak] ?? 0)} (${lab(v[peak]).toLowerCase()}) ${wkday(d.t[peak])} ${hourOnly(d.t[peak])}</span></div>
-          ${bars(d.t, v, Math.max(1000, ...v.filter(x => x != null)) * 1.05, col, "CAPE J/kg")}
+          ${bars(d.t, v, Math.max(1000, ...v.filter(x => x != null)) * 1.05, col, "CAPE", { lab: x => Math.round(x) + " J/kg" })}
           <p class="note">CAPE is how much energy rising air has. Under 300 means storms are unlikely; over 1,000 means storms can grow strong if something sets them off. It doesn't say whether storms will actually form.</p>`;
       } else if (k === "frz") {
         const v = h.freezing_level_height,
           site = S.place.elev ?? d.elev;
         box.innerHTML = `<div class="onow"><b>${ft(v[i0])}</b><span>freezing level now (above sea level)${site != null ? " · this place is at " + ft(site) : ""}</span></div>
-          ${bars(d.t, v, Math.max(...v.filter(x => x != null), 1) * 1.05, x => (site != null && x <= site ? "#4FC3F7" : "#8FA0B3"), "Freezing level")}
+          ${bars(d.t, v, Math.max(...v.filter(x => x != null), 1) * 1.05, x => (site != null && x <= site ? "#4FC3F7" : "#8FA0B3"), "Freezing level", { lab: ft })}
           <p class="note">The height where the air reaches 32°F (0°C). Blue bars = at or below this place's elevation, so it's freezing here: watch for frost, rime and icy roads up high.</p>`;
       } else if (k === "pres") {
         const msl = h.pressure_msl,
@@ -176,6 +217,7 @@ export async function renderOther() {
             Math.max(...msl.filter(x => x != null)) - mn + 1,
             () => "#B07CFF",
             "Sea-level pressure",
+            { lab: x => p(x + mn) },
           )}
           <p class="note">Sea-level pressure is what weather maps use; the other number is the actual pressure where you stand. Falling pressure usually means clouds and weather moving in; rising usually means clearing.</p>`;
       } else if (k === "fog") {
@@ -196,6 +238,7 @@ export async function renderOther() {
             4,
             x => cols[x - 1],
             "Fog risk",
+            { lab: x => names[x - 1], grid: false },
           )}
           <p class="note">Taller, lighter bars = higher fog risk. Fog forms when the temperature drops to the dew point with light wind; valleys fog first while summits often stay clear above it.</p>`;
       } else if (k === "base") {
@@ -203,7 +246,7 @@ export async function renderOther() {
           v = d.t.map((_, i) => est(i)),
           site = S.place.elev ?? d.elev ?? 0;
         box.innerHTML = `<div class="onow"><b>${ft(v[i0])}</b><span>estimated cloud base above ground${site ? " · about " + ft(v[i0] + site) + " above sea level" : ""} · low clouds ${Math.round(h.cloud_cover_low[i0] ?? 0)}%</span></div>
-          ${bars(d.t, v, Math.max(...v, 500) * 1.05, x => (x < 300 ? "#C3CDD8" : "#4FC3F7"), "Cloud base")}
+          ${bars(d.t, v, Math.max(...v, 500) * 1.05, x => (x < 300 ? "#C3CDD8" : "#4FC3F7"), "Cloud base", { lab: ft })}
           <p class="note">Estimate from the gap between temperature and dew point (about 125 m per °C, or 228 ft per °F, the pilot's rule of thumb). It's the height where rising air would form cloud; it only matters if there are clouds. If it's below a summit's height, that summit is likely in the cloud.</p>`;
       }
     }

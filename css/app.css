@@ -1474,3 +1474,11 @@ html.red .skyline .ridge { stroke: #DCE8E0; stroke-width: 1.5; }
 html.red .skyline .lbl, html.red .skyline .wip { fill: #C3CDD8; }
 html.red .skyline text { fill: #DCE3EA; }
 html.red .skyline .obj { stroke-width: 2.5; }
+/* Other charts: value lines and tap/drag readout */
+.ochart { touch-action: pan-y; cursor: crosshair; }
+.ochart .gl { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed rgba(195, 205, 216, 0.25); pointer-events: none; z-index: 1; }
+.ochart .gl em { position: absolute; left: 2px; top: -15px; font-style: normal; font-size: 11px; color: var(--dim); background: rgba(38, 53, 71, 0.75); padding: 0 3px; border-radius: 3px; }
+.ochart i.on { outline: 2px solid var(--ink); outline-offset: 0; position: relative; z-index: 2; }
+.oread { font-size: 13px; color: var(--soft); min-height: 1.4em; margin-top: 8px; }
+.oread b { color: var(--ink); }
+html.red .ochart .gl { border-top-color: rgba(220, 227, 234, 0.6); }
