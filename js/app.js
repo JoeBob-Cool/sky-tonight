@@ -1,7 +1,7 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797999769";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1797999769";
-import { drawMoon } from "./moon3d.js?v=1797999769";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1797999969";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1797999969";
+import { drawMoon } from "./moon3d.js?v=1797999969";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -955,28 +955,23 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
     if (b.dataset.save != null) { const p = found[+b.dataset.save]; if (!S.saved.some(x => x.lat === p.lat && x.lon === p.lon)) { S.saved.push(p.id === "gps" ? { ...p, id: "s" + Date.now() } : p); store.set("saved", S.saved); } b.textContent = "★ Saved"; renderSaved(); }
   });
   $("srcSel").addEventListener("change", async e => { S.src = e.target.value; store.set("src", S.src); status("Updating…"); const errs = []; await loadSource(errs); render(); status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0); });
-  // Layout: Auto uses one column on touch screens, and on a computer 3 columns from 960 px or 2 from 700 px; the button can force one.
-  const LAYOUTS = ["auto", "desk", "desk2", "phone"], NAMES = { auto: "Auto", desk: "Desktop (3 columns)", desk2: "Wide (2 columns)", phone: "Phone (1 column)" };
-  const applyLayout = () => { const pref = store.get("layout", "auto"), w = window.innerWidth;
-    // Auto: touch screens (phones, Folds, tablets) open in one column; a computer with a mouse gets the wide layouts.
-    const computer = matchMedia("(hover: hover) and (pointer: fine)").matches;
-    const use = pref !== "auto" ? pref : !computer ? "phone" : w >= 960 ? "desk" : w >= 700 ? "desk2" : "phone";
-    document.documentElement.classList.toggle("desk", use === "desk"); document.documentElement.classList.toggle("desk2", use === "desk2");
-    $("layoutBtn").textContent = "Layout: " + NAMES[pref]; $("layoutInfo").textContent = `Screen ${w} px wide · showing ${NAMES[use].toLowerCase()}`;
+  // Desktop layout only on wide screens (1100 px and up); everything narrower keeps the single column.
+  const applyLayout = () => { const desk = window.innerWidth >= 1100;
+    if (document.documentElement.classList.contains("desk") === desk) return;
+    document.documentElement.classList.toggle("desk", desk); document.documentElement.classList.remove("desk2");
     setTimeout(() => { MAP.map?.invalidateSize(); OM.map?.invalidateSize(); AUR.map?.invalidateSize(); }, 50); };
-  $("layoutBtn").addEventListener("click", () => { const i = LAYOUTS.indexOf(store.get("layout", "auto")); store.set("layout", LAYOUTS[(i + 1) % LAYOUTS.length]); applyLayout(); });
   addEventListener("resize", () => { clearTimeout(S.rz); S.rz = setTimeout(applyLayout, 150); });
   applyLayout();
-  // Opened from the Home screen: go fully fullscreen (hiding the status and navigation bars) on the first tap,
-  // since browsers only allow that after a tap. Re-arms when you come back to the app.
-  const installed = () => matchMedia("(display-mode: fullscreen), (display-mode: standalone), (display-mode: minimal-ui)").matches;
-  const goFull = () => { if (!installed() || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  // Red mode also goes fully fullscreen (hiding the status and navigation bars). Browsers only allow that right after a tap,
+  // so turning red mode on does it; if the app reopens already in red mode, the first tap does it.
+  const goFull = () => { if (!document.documentElement.classList.contains("red") || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
     document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {}); };
   addEventListener("pointerup", goFull, { passive: true });
   const setRed = on => { document.documentElement.classList.toggle("red", on); $("redBtn").classList.toggle("on", on); $("redBtn").setAttribute("aria-pressed", on);
     document.querySelector('meta[name="theme-color"]').content = on ? "#000000" : "#1B2633"; store.set("red", on); };
   setRed(store.get("red", false));
-  $("redBtn").addEventListener("click", () => setRed(!document.documentElement.classList.contains("red")));
+  $("redBtn").addEventListener("click", () => { const on = !document.documentElement.classList.contains("red"); setRed(on);
+    if (on) goFull(); else if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); });
   $("unitBtn").addEventListener("click", () => { S.unit = F() ? "C" : "F"; store.set("unit", S.unit); render(); });
   $("refreshBtn").addEventListener("click", loadAll);
   $("otherSel").addEventListener("change", e => { OT.kind = e.target.value; store.set("other", OT.kind); renderOther(); });

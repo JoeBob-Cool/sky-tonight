@@ -4,8 +4,7 @@
   "description": "Weather, sun and moon times, twilight, radar, clouds and astro events.",
   "start_url": "./",
   "scope": "./",
-  "display": "fullscreen",
-  "display_override": ["fullscreen", "standalone"],
+  "display": "standalone",
   "background_color": "#1B2633",
   "theme_color": "#1B2633",
   "icons": [

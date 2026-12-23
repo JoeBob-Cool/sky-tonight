@@ -246,11 +246,8 @@ svg.band { width: 100%; height: 140px; display: block; margin-top: 10px; }
 .hl b { font-size: 20px; text-shadow: 0 0 3px #000; display: block; }
 .hl small { font-size: 10px; color: #fff; text-shadow: 0 0 3px #000; }
 
-/* Wide layouts. The app sets html.desk (3 columns) or html.desk2 (2 columns, e.g. an unfolded Fold) from the screen width,
-   or from the Layout button in the footer. Phones keep the single column above. */
-html.desk main, html.desk2 main { max-width: 1440px; padding: 16px 24px 40px; align-items: start; }
-html.desk main { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "st st st" "now tw tw" "nx tw tw" "hr hr hr" "mp mp dy" "mp mp aq" "ev ot ot" "ft ft ft"; }
-html.desk2 main { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "st st" "now tw" "nx tw" "hr hr" "mp mp" "dy aq" "ev ot" "ft ft"; padding: 12px 16px 32px; }
+/* Desktop layout: the app sets html.desk on screens 1100 px and wider. Narrower screens keep the single column above. */
+html.desk main, html.desk main { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "st st st" "now tw tw" "nx tw tw" "hr hr hr" "mp mp dy" "mp mp aq" "ev ot ot" "ft ft ft"; }
 :is(html.desk, html.desk2) #status { grid-area: st; } :is(html.desk, html.desk2) #now { grid-area: now; } :is(html.desk, html.desk2) #nextEvent { grid-area: nx; }
 :is(html.desk, html.desk2) #tonight { grid-area: tw; } :is(html.desk, html.desk2) #hourly { grid-area: hr; } :is(html.desk, html.desk2) #map { grid-area: mp; }
 :is(html.desk, html.desk2) #daily { grid-area: dy; } :is(html.desk, html.desk2) #air { grid-area: aq; } :is(html.desk, html.desk2) #events { grid-area: ev; }
@@ -259,20 +256,15 @@ html.desk2 main { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-templat
 :is(html.desk, html.desk2) #now .fact { background: var(--box2); }
 :is(html.desk, html.desk2) #now .facts { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 :is(html.desk, html.desk2) .tabs { justify-content: center; }
-html.desk #mapBox { height: 560px; } html.desk2 #mapBox { height: 480px; }
+html.desk #mapBox { height: 560px; } 
 html.desk #omap { height: 420px; }
 html.desk #daily #days { max-height: 520px; overflow-y: auto; }
-html.desk2 #daily #days { max-height: 480px; overflow-y: auto; }
 @media (max-height: 760px) { html.desk #mapBox { height: 460px; } }
-.layoutbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin-top: 10px; }
 
 /* Night vision: everything red on black, dimmed, so it doesn't wreck dark-adapted eyes. */
 html.red { filter: url(#redmode); background: #000; }
 html.red body { background: #000; }
 #redBtn.on { background: #5A0000; border-color: #FF3B30; color: #FF6B60; }
-html.desk2 .twrows { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-#layoutBtn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
-#layoutInfo { font-size: 12px; }
 .moon { position: relative; }
 #moon3d { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .4s; }
 .moon.real #moon3d { opacity: 1; }
