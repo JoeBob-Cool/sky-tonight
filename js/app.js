@@ -1,7 +1,7 @@
 // Sky Tonight web app: screens and state. Math lives in astro.js, data loading in data.js.
-import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798000266";
-import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798000266";
-import { drawMoon } from "./moon3d.js?v=1798000266";
+import { HOUR, DAY, RAD, dayAt, dayOf, moonAt, moonTimes, moonUp, sunAlt, sunDay } from "./astro.js?v=1798000359";
+import { HOME, JANE, COMPASS, placeLabel, loadModel, loadAir, aqiCat, hazeOf, nwsPoint, loadNws, loadStation, searchPlaces, nameSpot, loadEvents, radarFrames, loadAirNow, loadAurora, ovAt, lpAt, lpZones, LP_YEAR, uvCat } from "./data.js?v=1798000359";
+import { drawMoon } from "./moon3d.js?v=1798000359";
 
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -958,7 +958,12 @@ function render() { if (OT.seen) renderOther(); renderNow(); if (S.aur) renderAu
   // Desktop layout only on wide screens (1100 px and up); everything narrower keeps the single column.
   // Width comes from the page's own layout width, and is re-checked shortly after launch, because a Home screen app on a
   // Fold can report a wrong (desktop-sized) width for a moment while it opens.
-  const applyLayout = () => { const w = Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999, window.visualViewport?.width || 9999), desk = w >= 1100;
+  // Chrome's "Desktop site" mode (on by default for big screens like an unfolded Fold) lays the page out ~1000 px wide and
+  // shrinks it to fit, making everything tiny. On touch screens, scale the app back up to the screen's real width.
+  const fitDesktopSite = () => { const el = document.documentElement; el.style.zoom = "";
+    const lay = el.clientWidth, real = screen.width; if (!real || !matchMedia("(pointer: coarse)").matches) return 1;
+    const z = lay > real * 1.08 ? lay / real : 1; if (z > 1) el.style.zoom = z.toFixed(3); return z; };
+  const applyLayout = () => { const z = fitDesktopSite(), w = Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999, window.visualViewport?.width || 9999) / z, desk = w >= 1100;
     if (document.documentElement.classList.contains("desk") === desk) return;
     document.documentElement.classList.toggle("desk", desk); document.documentElement.classList.remove("desk2");
     setTimeout(() => { MAP.map?.invalidateSize(); OM.map?.invalidateSize(); AUR.map?.invalidateSize(); }, 50); };
