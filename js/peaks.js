@@ -18,7 +18,7 @@ let SUMMITS = null;
 async function usgsNear(p, km) {
   // Plus a short hand-checked list for summits the USGS names file lacks (e.g. Buffalo Mountain's Tip Top).
   SUMMITS ??= Promise.all(
-    ["data/summits.json?v=1798068607", "data/peaks-local.json?v=1798068607"].map(u =>
+    ["data/summits.json?v=1798070944", "data/peaks-local.json?v=1798070944"].map(u =>
       fetch(u)
         .then(r => (r.ok ? r.json() : []))
         .catch(() => []),

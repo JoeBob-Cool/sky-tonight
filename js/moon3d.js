@@ -1,7 +1,7 @@
 // Realistic moon: NASA's LRO color map and elevation map on a sphere, lit from the Sun's true direction,
 // turned to the Moon's true orientation (optical libration and position angle of its axis, Meeus ch. 53).
 // Drawn with WebGL on the phone; the two maps (about 0.55 MB) download once and are then cached.
-import { DAY } from "./astro.js?v=1798068607";
+import { DAY } from "./astro.js?v=1798070944";
 
 const RAD = Math.PI / 180,
   sin = x => Math.sin(x * RAD),

@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798068607";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798068607";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798068607";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798068607";
-import { sightPeaks } from "./terrain.js?v=1798068607";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798068607";
-import { declination } from "./vendor/geomag.min.js?v=1798068607";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798068607";
-import { eqjToEcef, loadLand, makeGlobe, subsolar } from "./earth3d.js?v=1798068607";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798068607";
+import { HOUR } from "./astro.js?v=1798070944";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798070944";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798070944";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798070944";
+import { sightPeaks } from "./terrain.js?v=1798070944";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798070944";
+import { declination } from "./vendor/geomag.min.js?v=1798070944";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798070944";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798070944";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798070944";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798068607");
+    const r = await fetch("data/messier.json?v=1798070944");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -262,7 +262,19 @@ export async function renderDeep() {
   if (sc) sc.scrollTop = keepScroll;
 }
 // ---------- 3D options (⚙ menu) ----------
-const OPT_DEF = { faint: false, cons: false, band: true, eStars: true, eBand: true, ePaths: true, eTrack: true };
+const OPT_DEF = {
+  faint: false,
+  cons: false,
+  band: true,
+  eStars: true,
+  eBand: true,
+  ePaths: true,
+  eTrack: true,
+  eImg: true,
+  eLights: true,
+  eClouds: false,
+  dsImg: false,
+};
 const opt = k =>
   k === "stars"
     ? store.get("ds3dStars", true)
@@ -283,14 +295,15 @@ function optionsHtml(tab) {
         box("eBand", "Milky Way band") +
         box("ePaths", "Sun and Moon paths") +
         box("eTrack", "ISS ground track") +
-        box("x1", "City lights at night", "coming with the detailed Earth", true) +
-        box("x2", "Clouds", "coming with the detailed Earth", true)
+        box("eImg", "Satellite picture", "NASA Blue Marble for this month") +
+        box("eLights", "City lights at night", "NASA Black Marble") +
+        box("eClouds", "Clouds", `yesterday's satellite passes${TEX.cloudsDate ? " (" + TEX.cloudsDate + ")" : ""}`)
       : box("stars", "Stars you could see") +
         box("faint", "Binocular stars", "adds stars to magnitude 8; limit +3.5 mag") +
         box("cons", "Constellation lines and names") +
         box("band", "Milky Way band") +
         box("detail", "Peak names, bearings and altitudes") +
-        box("x3", "Deep sky pictures", "planned; off by default", true);
+        box("dsImg", "Deep sky pictures", "real photos (Digitized Sky Survey) at true size and angle");
   return `<details class="opt3"${S.optOpen ? " open" : ""}><summary>⚙ Options</summary><div class="optlist">${rows}</div></details>`;
 }
 // Constellation lines and names (d3-celestial, BSD-3-Clause) and stars fainter than 6.5 to magnitude 8, loaded only when asked for.
@@ -299,7 +312,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798068607")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798070944")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -315,7 +328,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798068607")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798070944")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -483,7 +496,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798068607")).json(),
+    const d = await (await fetch("data/stars.json?v=1798070944")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -621,6 +634,8 @@ async function startGlobe(N) {
   await Promise.all([loadLand(), loadStars()]);
   const cv = $("cv3e");
   if (!cv) return;
+  const want = { day: opt("eImg"), lights: opt("eImg") && opt("eLights"), clouds: opt("eImg") && opt("eClouds") };
+  loadTextures(want, S.ds3dT).then(got => got && GLOBE?.draw());
   const state = () => {
     const t = S.ds3dT;
     return {
@@ -631,6 +646,7 @@ async function startGlobe(N) {
       now: issTrack(t, t, 60e3)[0] ?? null,
       sky: globeSky(N, t, !opt("eStars")),
       lines: globeLines(t).filter(L => (L.kind === "band" ? opt("eBand") : opt("ePaths"))),
+      tex: opt("eImg") ? { day: TEX.day, lights: opt("eLights") ? TEX.lights : null, clouds: opt("eClouds") ? TEX.clouds : null } : null,
     };
   };
   const keep = GLOBE
@@ -656,6 +672,45 @@ async function startGlobe(N) {
     },
   });
   GLOBE.resize();
+}
+// Deep sky pictures: DSS2 colour photos (built by the Imagery job), loaded once when the option is on.
+let DSS = null;
+const DSSIMG = new Map();
+function picsAt(N, t, sunAlt) {
+  if (!opt("dsImg")) return null;
+  if (!DSS) {
+    DSS = {};
+    fetch("data/dss/index.json?v=1798070944")
+      .then(r => r.json())
+      .then(j => ((DSS = j), VIEW?.draw()))
+      .catch(() => {});
+    return null;
+  }
+  // Fade like the real thing: nothing in daylight, rising through twilight, full in true dark.
+  const alpha = Math.max(0, Math.min(1, (-sunAlt - 4) / 12)) * 0.95;
+  if (alpha <= 0) return null;
+  const obs = observer(S.place),
+    out = [];
+  for (const R of N.objs) {
+    const o = R.o,
+      fov = DSS[o.m];
+    if (!fov) continue;
+    const c = starAltAz(o.ra, o.dec, t, obs);
+    if (c.alt < -2) continue;
+    // A point half a picture north (along the hour circle) gives both the scale and the angle on screen.
+    const nd = Math.min(89.99, o.dec + fov / 2),
+      nra = o.dec + fov / 2 > 89.99 ? o.ra + 180 : o.ra,
+      n = starAltAz(nra, nd, t, obs);
+    let img = DSSIMG.get(o.m);
+    if (!img) {
+      img = new Image();
+      img.onload = () => VIEW?.draw();
+      img.src = `data/dss/M${o.m}.jpg?v=1798070944`;
+      DSSIMG.set(o.m, img);
+    }
+    out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
+  }
+  return out;
 }
 // Every named peak found around the place, with why it is or isn't labelled, so the labels can be checked.
 function peakListHtml() {
@@ -831,6 +886,7 @@ function render3dView(N) {
       peakStatus,
       cons,
       binoc: opt("faint"),
+      pics: picsAt(N, t, sunAlt),
       compass: COMPASS.on ? COMPASS.note : "",
     };
   };

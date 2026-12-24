@@ -135,6 +135,27 @@ export function makeView(canvas, opts) {
       }
       ctx.textAlign = "left";
     }
+    // Deep sky pictures (option): each photo placed at the object's position, scaled to its true size on the sky
+    // and turned so its north points to the celestial pole from here. Added as light, so the sky colour shows through;
+    // faded out in twilight like the real objects.
+    if (S.pics?.length) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (const P of S.pics) {
+        if (!P.img.complete || !P.img.naturalWidth) continue;
+        const c = proj(B, P.az, P.alt),
+          n = proj(B, P.nAz, P.nAlt);
+        if (!c || !n) continue;
+        const half = Math.hypot(n[0] - c[0], n[1] - c[1]); // screen px from centre to the picture's top edge
+        if (half < 4 || half > 3 * W) continue;
+        ctx.globalAlpha = P.alpha;
+        ctx.translate(c[0], c[1]);
+        ctx.rotate(Math.atan2(n[0] - c[0], -(n[1] - c[1])));
+        ctx.drawImage(P.img, -half, -half, 2 * half, 2 * half);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      ctx.restore();
+    }
     // Stars: size by brightness, tint by temperature.
     if (S.stars?.length) {
       const zoomK = Math.min(1.6, Math.max(0.8, 100 / V.fov));

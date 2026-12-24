@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 1024×512 longitude–latitude grid
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798068607")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798070944")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -29,6 +29,53 @@ export async function loadLand() {
   MASK = new Uint8Array(1024 * 512);
   for (let i = 0; i < MASK.length; i++) MASK[i] = d[i * 4] > 127 ? 1 : 0;
   return LAND;
+}
+// Detailed Earth pictures (all NASA, public domain), built by the Imagery job on GitHub:
+// Blue Marble for the current month (2048×1024), Black Marble night lights, and yesterday's clouds (1024×512).
+export const TEX = { day: null, lights: null, clouds: null, cloudsDate: "", month: 0 };
+const pix = (url, grey) =>
+  new Promise(res => {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = im.width;
+      c.height = im.height;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      let out = d;
+      if (grey) {
+        out = new Uint8Array(c.width * c.height);
+        for (let i = 0; i < out.length; i++) out[i] = d[i * 4];
+      }
+      res({ w: c.width, h: c.height, d: out });
+    };
+    im.onerror = () => res(null);
+    im.src = url;
+  });
+export async function loadTextures(want, ms) {
+  const m = new Date(ms).getMonth() + 1,
+    jobs = [];
+  if (want.day && (!TEX.day || TEX.month !== m))
+    // This month's picture when the Imagery job has made it, otherwise the year-round Blue Marble.
+    jobs.push(
+      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798070944`)
+        .then(t => t ?? pix("data/earth/day.jpg?v=1798070944"))
+        .then(t => ((TEX.day = t), (TEX.month = m))),
+    );
+  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798070944", true).then(t => (TEX.lights = t)));
+  if (want.clouds && !TEX.clouds) {
+    jobs.push(pix("data/earth/clouds.jpg?v=" + Math.floor(Date.now() / 36e5), true).then(t => (TEX.clouds = t)));
+    jobs.push(
+      fetch("data/earth/clouds.json?v=" + Math.floor(Date.now() / 36e5))
+        .then(r => r.json())
+        .then(j => (TEX.cloudsDate = j.date))
+        .catch(() => {}),
+    );
+  }
+  await Promise.all(jobs);
+  return jobs.length > 0;
 }
 // Where the Sun is straight overhead (subsolar point) at time ms.
 export function subsolar(ms) {
@@ -149,7 +196,11 @@ export function makeGlobe(canvas, opts) {
     // (soft edge across twilight, sun 0° to 18° down). Doing it per pixel avoids polygons that wrap the
     // far side of the globe filling the whole disc.
     // Full detail when still; a quarter of the pixels while you're dragging (sharpens again on release).
-    const N = Math.max(64, Math.round(Math.min(420, 2 * R) * (V.moving ? 0.5 : 1))),
+    const day = S.tex?.day ?? null,
+      lights = S.tex?.lights ?? null,
+      clouds = S.tex?.clouds ?? null;
+    // Pictures need more pixels to look sharp: up to 720 across when still (zoomed in), half while dragging.
+    const N = Math.max(64, Math.round(Math.min(day ? 720 : 420, 2 * R * (day ? Math.min(2, dpr) : 1)) * (V.moving ? 0.5 : 1))),
       sun = S.sun;
     shade.width = shade.height = N;
     const sx = shade.getContext("2d"),
@@ -179,9 +230,44 @@ export function makeGlobe(canvas, opts) {
           f = 1 - 0.78 * night,
           limb = 0.75 + 0.25 * cc; // slightly darker toward the edge, for depth
         const k = (j * N + i) * 4;
-        img.data[k] = (land ? 62 : 22) * f * limb;
-        img.data[k + 1] = (land ? 107 : 54) * f * limb;
-        img.data[k + 2] = (land ? 69 : 92) * f * limb;
+        if (day) {
+          // Satellite picture: daylight from the Sun's height (soft through twilight), city lights on the night side,
+          // clouds white by day and faint grey by night (dimming the lights under them).
+          const u = (lonD + 180) / 360,
+            v = (90 - lat / D2R) / 180;
+          const ti = (Math.min(day.h - 1, Math.floor(v * day.h)) * day.w + Math.min(day.w - 1, Math.floor(u * day.w))) * 4;
+          const cl = clouds
+            ? clouds.d[Math.min(clouds.h - 1, Math.floor(v * clouds.h)) * clouds.w + Math.min(clouds.w - 1, Math.floor(u * clouds.w))] / 255
+            : 0;
+          const lit = d > 0 ? 0.35 + 0.65 * Math.sqrt(d) : Math.max(0, 0.35 * (1 + d / 0.1)), // 0.1 ≈ 6° below
+            dark = Math.min(1, night * 1.2);
+          let r = day.d[ti] * lit,
+            g = day.d[ti + 1] * lit,
+            b = day.d[ti + 2] * lit;
+          r += (255 * lit - r) * cl * 0.85;
+          g += (255 * lit - g) * cl * 0.85;
+          b += (255 * lit - b) * cl * 0.85;
+          r += 18 * cl * dark;
+          g += 20 * cl * dark;
+          b += 26 * cl * dark;
+          if (lights && dark > 0) {
+            const L =
+              (lights.d[Math.min(lights.h - 1, Math.floor(v * lights.h)) * lights.w + Math.min(lights.w - 1, Math.floor(u * lights.w))] /
+                255) *
+              dark *
+              (1 - 0.7 * cl);
+            r += 255 * L;
+            g += 205 * L;
+            b += 120 * L;
+          }
+          img.data[k] = r * limb;
+          img.data[k + 1] = g * limb;
+          img.data[k + 2] = b * limb;
+        } else {
+          img.data[k] = (land ? 62 : 22) * f * limb;
+          img.data[k + 1] = (land ? 107 : 54) * f * limb;
+          img.data[k + 2] = (land ? 69 : 92) * f * limb;
+        }
         img.data[k + 3] = 255;
       }
     sx.putImageData(img, 0, 0);
@@ -211,7 +297,7 @@ export function makeGlobe(canvas, opts) {
     for (let la = -60; la <= 60; la += 30) gl(Array.from({ length: 73 }, (_, i) => [-180 + i * 5, la]));
     for (let lo = -180; lo < 180; lo += 30) gl(Array.from({ length: 37 }, (_, i) => [lo, -90 + i * 5]));
     ctx.strokeStyle = "rgba(140,200,150,.55)";
-    for (const ring of LAND || []) gl(ring.map(([lo, la]) => (Math.abs(lo) >= 179.9 || la <= -89.9 ? [lo, NaN] : [lo, la]))); // break at the map's seam edges
+    if (!day) for (const ring of LAND || []) gl(ring.map(([lo, la]) => (Math.abs(lo) >= 179.9 || la <= -89.9 ? [lo, NaN] : [lo, la]))); // break at the map's seam edges
     // ISS ground track (next orbit and a half) and its position at the chosen time.
     if (S.track?.length) {
       ctx.strokeStyle = "#c9a0ff";
