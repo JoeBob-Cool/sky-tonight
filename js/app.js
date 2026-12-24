@@ -12,13 +12,13 @@ import {
   nwsPoint,
   placeLabel,
   searchPlaces,
-} from "./data.js?v=1798139825";
-import "./extras.js?v=1798139825";
-import { $, F, S, esc, store } from "./core.js?v=1798139825";
-import { showMilkyWay } from "./milkyway.js?v=1798139825";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798139825";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798139825";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798139825";
+} from "./data.js?v=1798140565";
+import "./extras.js?v=1798140565";
+import { $, F, S, esc, store } from "./core.js?v=1798140565";
+import { showMilkyWay } from "./milkyway.js?v=1798140565";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798140565";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798140565";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798140565";
 import {
   EX,
   GRID,
@@ -35,12 +35,12 @@ import {
   showExtra,
   stopLoop,
   toggleLayer,
-} from "./map.js?v=1798139825";
-import { renderNow } from "./now.js?v=1798139825";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798139825";
-import { renderTonight } from "./tonight.js?v=1798139825";
-import "./tap.js?v=1798139825"; // tap-for-details listener
-import { showDeep } from "./deepsky.js?v=1798139825";
+} from "./map.js?v=1798140565";
+import { renderNow } from "./now.js?v=1798140565";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798140565";
+import { renderTonight } from "./tonight.js?v=1798140565";
+import "./tap.js?v=1798140565"; // tap-for-details listener
+import { showDeep } from "./deepsky.js?v=1798140565";
 
 // ---------- loading ----------
 function status(text, err) {
@@ -343,7 +343,7 @@ function render() {
     render();
     status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0);
   });
-  // Desktop layout only on wide screens (1100 px and up); everything narrower keeps the single column.
+  // Wide layout: only when switched on at the bottom of the page, and only on screens 900 px and wider.
   // Width comes from the page's own layout width, and is re-checked shortly after launch, because a Home screen app on a
   // Fold can report a wrong (desktop-sized) width for a moment while it opens.
   // Chrome's "Desktop site" mode (on by default for big screens like an unfolded Fold) lays the page out ~1000 px wide and
@@ -366,7 +366,7 @@ function render() {
   const applyLayout = () => {
     const z = fitDesktopSite(),
       w = Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999, window.visualViewport?.width || 9999) / z,
-      desk = w >= 1100;
+      desk = !!store.get("wide", false) && w >= 900; // wide layout only when switched on (bottom of the page)
     if (document.documentElement.classList.contains("desk") === desk) return;
     document.documentElement.classList.toggle("desk", desk);
     document.documentElement.classList.remove("desk2");
@@ -376,6 +376,18 @@ function render() {
       AUR.map?.invalidateSize();
     }, 50);
   };
+  const syncSw = () => {
+    const on = !!store.get("wide", false);
+    $("layoutSw").setAttribute("aria-pressed", on);
+    $("layoutSw").textContent = on ? "Phone layout" : "Wide layout";
+  };
+  $("layoutSw").addEventListener("click", () => {
+    store.set("wide", !store.get("wide", false));
+    syncSw();
+    applyLayout();
+    if (document.documentElement.classList.contains("desk")) scrollTo({ top: 0 });
+  });
+  syncSw();
   addEventListener("resize", () => {
     clearTimeout(S.rz);
     S.rz = setTimeout(applyLayout, 150);

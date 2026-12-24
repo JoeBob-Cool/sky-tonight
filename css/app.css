@@ -128,7 +128,13 @@ select {
   gap: 6px;
 }
 select {
-  padding-right: 10px;
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23c9d4e0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 11px 8px;
 }
 a.chip {
   color: var(--accent);
@@ -1029,7 +1035,10 @@ svg.aur {
 }
 #srcSel {
   field-sizing: content;
-  max-width: 140px;
+  max-width: 150px;
+  padding-left: 12px;
+  padding-right: 28px;
+  background-position: right 10px center;
 }
 .extra {
   display: flex;
@@ -1196,57 +1205,77 @@ svg.band {
   text-shadow: 0 0 3px #000;
 }
 
-/* Desktop layout: the app sets html.desk on screens 1100 px and wider. Narrower screens keep the single column above. */
-html.desk main,
+/* Wide layout (tablets and computers): off by default, switched on at the bottom of the page; the app then sets
+   html.desk on screens 900 px and wider. One layout serves both: two columns up to 1300 px, three above that. */
 html.desk main {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-areas: "st st st" "now tw tw" "nx tw tw" "hr hr hr" "mp mp dy" "mp mp aq" "ev ot ot" "ft ft ft";
+  max-width: 1480px;
+  padding: 16px 24px 32px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "st st" "now now" "tw nx" "tw hr" "mp mp" "dy aq" "ev ot" "ft ft";
+  align-items: start;
 }
-:is(html.desk, html.desk2) #status {
+@media (min-width: 1300px) {
+  html.desk main {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: "st st st" "now now now" "tw tw nx" "tw tw hr" "mp mp dy" "mp mp aq" "ev ot ot" "ft ft ft";
+  }
+}
+html.desk #status {
   grid-area: st;
 }
-:is(html.desk, html.desk2) #now {
+html.desk #now {
   grid-area: now;
 }
-:is(html.desk, html.desk2) #nextEvent {
+html.desk #nextEvent {
   grid-area: nx;
 }
-:is(html.desk, html.desk2) #tonight {
+html.desk #tonight {
   grid-area: tw;
 }
-:is(html.desk, html.desk2) #hourly {
+html.desk #hourly {
   grid-area: hr;
+  min-width: 0;
 }
-:is(html.desk, html.desk2) #map {
+html.desk #map {
   grid-area: mp;
 }
-:is(html.desk, html.desk2) #daily {
+html.desk #daily {
   grid-area: dy;
 }
-:is(html.desk, html.desk2) #air {
+html.desk #air {
   grid-area: aq;
 }
-:is(html.desk, html.desk2) #events {
+html.desk #events {
   grid-area: ev;
 }
-:is(html.desk, html.desk2) #other {
+html.desk #other {
   grid-area: ot;
 }
-:is(html.desk, html.desk2) main > footer {
+html.desk main > footer {
   grid-area: ft;
 }
-:is(html.desk, html.desk2) #now {
+/* Now: temperature, moon and the six facts in one row across the top. */
+html.desk #now {
   background: var(--box);
   border-radius: var(--r);
-  padding: 16px;
+  padding: 16px 20px;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 28px;
 }
-:is(html.desk, html.desk2) #now .fact {
+html.desk #now .facts {
+  grid-column: 3;
+  grid-row: 1;
+  margin: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+html.desk #now .src {
+  grid-column: 1 / -1;
+}
+html.desk #now .fact {
   background: var(--box2);
 }
-:is(html.desk, html.desk2) #now .facts {
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-}
-:is(html.desk, html.desk2) .tabs {
+html.desk .tabs {
   justify-content: center;
 }
 html.desk #mapBox {
@@ -1255,13 +1284,32 @@ html.desk #mapBox {
 html.desk #omap {
   height: 420px;
 }
-html.desk #daily #days {
-  max-height: 520px;
+/* Long lists scroll inside their card instead of stretching the page. */
+html.desk #daily #days,
+html.desk #evList {
+  max-height: 640px;
   overflow-y: auto;
+}
+/* Deep sky: one wide column, centred. */
+html.desk #deepView {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 1100px;
+  justify-self: center;
 }
 @media (max-height: 760px) {
   html.desk #mapBox {
     height: 460px;
+  }
+}
+/* Layout switch at the very bottom; only shown on screens wide enough to use it. */
+.layoutsw {
+  display: none;
+  margin: 10px auto 0;
+}
+@media (min-width: 900px) {
+  .layoutsw {
+    display: inline-flex;
   }
 }
 
@@ -2682,4 +2730,13 @@ body.pmx-on .pmx {
 }
 .dsitem .in3d {
   flex: 0 0 auto;
+}
+/* Deep sky in the wide layout: drop the weather grid's named areas (they made stray columns) and use a wider column. */
+html.deep main > footer,
+html.deep #deepView {
+  grid-area: auto !important;
+  grid-column: 1 / -1;
+}
+html.desk.deep main {
+  max-width: 1100px !important;
 }
