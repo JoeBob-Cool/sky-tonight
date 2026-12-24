@@ -1,8 +1,19 @@
 // Current conditions panel (Now).
-import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798095381";
-import { placeLabel } from "./data.js?v=1798095381";
-import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, today, zone } from "./core.js?v=1798095381";
-import { drawMoon } from "./moon3d.js?v=1798095381";
+import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798098593";
+import { placeLabel } from "./data.js?v=1798098593";
+import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, today, zone } from "./core.js?v=1798098593";
+// The realistic moon needs the panel on screen to know its size: drawn now, and again whenever the Weather view
+// comes back (the app may have started in Deep sky, where the panel is hidden and the moon would get no size).
+function drawNowMoon() {
+  const cv = $("moon3d");
+  if (!cv) return;
+  drawMoon(cv, Date.now()).then(ok => {
+    $("moonDisc").classList.toggle("real", ok);
+    if (ok) $("moonDisc").dataset.real = "1";
+  });
+}
+window.addEventListener("weather-shown", () => requestAnimationFrame(drawNowMoon));
+import { drawMoon } from "./moon3d.js?v=1798098593";
 
 // ---------- current conditions ----------
 // NWS wind chill formula (°F, mph), used when a source gives temperature and wind but no feels-like.
@@ -90,10 +101,7 @@ export function renderNow() {
   // Realistic moon when the phone can draw it; the simple drawing stays as the fallback underneath.
   if (!$("moonDisc").dataset.real) $("moonDisc").innerHTML = moonSvg(m) + '<canvas id="moon3d" aria-hidden="true"></canvas>';
   else $("moonDisc").querySelector("svg").outerHTML = moonSvg(m);
-  drawMoon($("moon3d"), Date.now()).then(ok => {
-    $("moonDisc").classList.toggle("real", ok);
-    if (ok) $("moonDisc").dataset.real = "1";
-  });
+  drawNowMoon();
   $("moonName").textContent = m.name;
   $("moonLit").textContent = Math.round(m.lit * 100) + "% lit";
   const sd = sunDay(start, p.lat, p.lon),
