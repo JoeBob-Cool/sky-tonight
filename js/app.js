@@ -12,13 +12,13 @@ import {
   nwsPoint,
   placeLabel,
   searchPlaces,
-} from "./data.js?v=1798140565";
-import "./extras.js?v=1798140565";
-import { $, F, S, esc, store } from "./core.js?v=1798140565";
-import { showMilkyWay } from "./milkyway.js?v=1798140565";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798140565";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798140565";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798140565";
+} from "./data.js?v=1798153435";
+import "./extras.js?v=1798153435";
+import { $, F, S, esc, store } from "./core.js?v=1798153435";
+import { showMilkyWay } from "./milkyway.js?v=1798153435";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798153435";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798153435";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798153435";
 import {
   EX,
   GRID,
@@ -35,12 +35,12 @@ import {
   showExtra,
   stopLoop,
   toggleLayer,
-} from "./map.js?v=1798140565";
-import { renderNow } from "./now.js?v=1798140565";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798140565";
-import { renderTonight } from "./tonight.js?v=1798140565";
-import "./tap.js?v=1798140565"; // tap-for-details listener
-import { showDeep } from "./deepsky.js?v=1798140565";
+} from "./map.js?v=1798153435";
+import { renderNow } from "./now.js?v=1798153435";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798153435";
+import { renderTonight } from "./tonight.js?v=1798153435";
+import "./tap.js?v=1798153435"; // tap-for-details listener
+import { showDeep } from "./deepsky.js?v=1798153435";
 
 // ---------- loading ----------
 function status(text, err) {
@@ -363,13 +363,51 @@ function render() {
     }
     return 1;
   };
+  // Wide layout cards go in independent columns (each stacks on its own), so a tall card never leaves a gap beside it.
+  // Columns are chosen to come out roughly the same height. Leaving the wide layout puts every card back in order.
+  const COLS = {
+    2: [
+      ["tonight", "map", "events"],
+      ["nextEvent", "hourly", "daily", "air", "other"],
+    ],
+    3: [
+      ["tonight", "other"],
+      ["map", "events"],
+      ["nextEvent", "hourly", "daily", "air"],
+    ],
+  };
+  const ORDER = [...document.querySelectorAll("main > *")];
+  let COLS_N = 0;
+  const arrangeCols = n => {
+    if (n === COLS_N) return;
+    COLS_N = n;
+    const main = document.querySelector("main");
+    const old = document.querySelector(".dcols");
+    if (old) {
+      const foot = main.querySelector(":scope > footer");
+      for (const el of ORDER) if (el.tagName !== "FOOTER") main.insertBefore(el, foot);
+      old.remove();
+    }
+    if (!n) return;
+    const wrap = document.createElement("div");
+    wrap.className = "dcols c" + n;
+    for (const ids of COLS[n]) {
+      const col = document.createElement("div");
+      col.className = "dcol";
+      for (const id of ids) if ($(id)) col.append($(id));
+      wrap.append(col);
+    }
+    $("now").after(wrap);
+  };
   const applyLayout = () => {
     const z = fitDesktopSite(),
       w = Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999, window.visualViewport?.width || 9999) / z,
       desk = !!store.get("wide", false) && w >= 900; // wide layout only when switched on (bottom of the page)
-    if (document.documentElement.classList.contains("desk") === desk) return;
+    const n = desk ? (w >= 1300 ? 3 : 2) : 0;
+    if (document.documentElement.classList.contains("desk") === desk && n === COLS_N) return;
     document.documentElement.classList.toggle("desk", desk);
     document.documentElement.classList.remove("desk2");
+    arrangeCols(n);
     setTimeout(() => {
       MAP.map?.invalidateSize();
       OM.map?.invalidateSize();

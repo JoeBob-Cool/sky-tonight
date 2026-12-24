@@ -1210,49 +1210,27 @@ svg.band {
 html.desk main {
   max-width: 1480px;
   padding: 16px 24px 32px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-areas: "st st" "now now" "tw nx" "tw hr" "mp mp" "dy aq" "ev ot" "ft ft";
+  grid-template-columns: minmax(0, 1fr);
+}
+.dcols {
+  display: grid;
+  gap: 16px;
   align-items: start;
 }
-@media (min-width: 1300px) {
-  html.desk main {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-areas: "st st st" "now now now" "tw tw nx" "tw tw hr" "mp mp dy" "mp mp aq" "ev ot ot" "ft ft ft";
-  }
+.dcols.c2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-html.desk #status {
-  grid-area: st;
+.dcols.c3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-html.desk #now {
-  grid-area: now;
-}
-html.desk #nextEvent {
-  grid-area: nx;
-}
-html.desk #tonight {
-  grid-area: tw;
-}
-html.desk #hourly {
-  grid-area: hr;
+.dcol {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   min-width: 0;
 }
-html.desk #map {
-  grid-area: mp;
-}
-html.desk #daily {
-  grid-area: dy;
-}
-html.desk #air {
-  grid-area: aq;
-}
-html.desk #events {
-  grid-area: ev;
-}
-html.desk #other {
-  grid-area: ot;
-}
-html.desk main > footer {
-  grid-area: ft;
+.dcol > * {
+  margin: 0;
 }
 /* Now: temperature, moon and the six facts in one row across the top. */
 html.desk #now {

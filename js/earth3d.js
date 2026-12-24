@@ -2,31 +2,31 @@
 // day and night shading from the Sun's true position, your location, and the ISS with its ground track.
 const D2R = Math.PI / 180;
 let LAND = null;
-let MASK = null; // land/water lookup on a 1024×512 longitude–latitude grid
+let MASK = null; // land/water lookup on a 2048×1024 longitude–latitude grid (about 20 km per pixel, sharp enough for big screens)
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798140565")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798153435")).json()).rings;
   } catch {
     LAND = [];
   }
   const c = document.createElement("canvas");
-  c.width = 1024;
-  c.height = 512;
+  c.width = 2048;
+  c.height = 1024;
   const g = c.getContext("2d");
   g.fillStyle = "#fff";
   for (const ring of LAND) {
     g.beginPath();
     ring.forEach(([lo, la], i) => {
-      const x = ((lo + 180) / 360) * 1024,
-        y = ((90 - la) / 180) * 512;
+      const x = ((lo + 180) / 360) * 2048,
+        y = ((90 - la) / 180) * 1024;
       i ? g.lineTo(x, y) : g.moveTo(x, y);
     });
     g.closePath();
     g.fill();
   }
-  const d = g.getImageData(0, 0, 1024, 512).data;
-  MASK = new Uint8Array(1024 * 512);
+  const d = g.getImageData(0, 0, 2048, 1024).data;
+  MASK = new Uint8Array(2048 * 1024);
   for (let i = 0; i < MASK.length; i++) MASK[i] = d[i * 4] > 127 ? 1 : 0;
   return LAND;
 }
@@ -60,11 +60,11 @@ export async function loadTextures(want, ms) {
   if (want.day && (!TEX.day || TEX.month !== m))
     // This month's picture when the Imagery job has made it, otherwise the year-round Blue Marble.
     jobs.push(
-      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798140565`)
-        .then(t => t ?? pix("data/earth/day.jpg?v=1798140565"))
+      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798153435`)
+        .then(t => t ?? pix("data/earth/day.jpg?v=1798153435"))
         .then(t => ((TEX.day = t), (TEX.month = m))),
     );
-  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798140565", true).then(t => (TEX.lights = t)));
+  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798153435", true).then(t => (TEX.lights = t)));
   if (want.clouds && !TEX.clouds) {
     jobs.push(pix("data/earth/clouds.jpg?v=" + Math.floor(Date.now() / 36e5), true).then(t => (TEX.clouds = t)));
     jobs.push(
@@ -130,6 +130,7 @@ export function makeGlobe(canvas, opts) {
   }
   function draw() {
     if (!W) size();
+    if (W < 40 || H < 40) return; // hidden or not laid out yet: nothing to draw
     V.onZoom?.(V.zoom);
     const S = V.state(); // { t, home:{lat,lon}, track:[{lat,lon,ms}], now:{lat,lon}|null, sun:{lat,lon} }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -200,7 +201,10 @@ export function makeGlobe(canvas, opts) {
       lights = S.tex?.lights ?? null,
       clouds = S.tex?.clouds ?? null;
     // Pictures need more pixels to look sharp: up to 720 across when still (zoomed in), half while dragging.
-    const N = Math.max(64, Math.round(Math.min(day ? 720 : 420, 2 * R * (day ? Math.min(2, dpr) : 1)) * (V.moving ? 0.5 : 1))),
+    // "Sharp globe" (big screens): one shaded pixel per screen pixel, up to 1600 across, half while dragging.
+    const N = S.sharp
+        ? Math.max(64, Math.round(Math.min(1600, 2 * R * Math.min(2, dpr)) * (V.moving ? 0.5 : 1)))
+        : Math.max(64, Math.round(Math.min(day ? 720 : 420, 2 * R * (day ? Math.min(2, dpr) : 1)) * (V.moving ? 0.5 : 1))),
       sun = S.sun;
     shade.width = shade.height = N;
     const sx = shade.getContext("2d"),
@@ -222,9 +226,9 @@ export function makeGlobe(canvas, opts) {
           lat = Math.asin(cc * sp0 + (rho ? (y * sc * cp0) / rho : 0)),
           lon = l0 + Math.atan2(x * sc, rho * cp0 * cc - y * sp0 * sc);
         let lonD = ((((lon / D2R + 180) % 360) + 360) % 360) - 180;
-        const mx = Math.min(1023, Math.floor(((lonD + 180) / 360) * 1024)),
-          my = Math.min(511, Math.max(0, Math.floor(((90 - lat / D2R) / 180) * 512))),
-          land = MASK ? MASK[my * 1024 + mx] : 0;
+        const mx = Math.min(2047, Math.floor(((lonD + 180) / 360) * 2048)),
+          my = Math.min(1023, Math.max(0, Math.floor(((90 - lat / D2R) / 180) * 1024))),
+          land = MASK ? MASK[my * 2048 + mx] : 0;
         const d = Math.cos(lat) * Math.cos(lon) * s0[0] + Math.cos(lat) * Math.sin(lon) * s0[1] + Math.sin(lat) * s0[2];
         const night = d >= 0 ? 0 : Math.min(1, -d / 0.31),
           f = 1 - 0.78 * night,
