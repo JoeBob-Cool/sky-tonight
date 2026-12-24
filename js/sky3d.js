@@ -203,7 +203,8 @@ export function makeView(canvas, opts) {
     // Underlay: everything below the level horizon that's on screen, so wide views have no empty corners.
     {
       const pts = [];
-      for (let k = -178; k <= 178; k += 2) {
+      for (let k = -90; k <= 90; k += 2) {
+        // the front half of the horizon only; the back half curves over the top
         const p = proj(B, V.az + k, 0, -0.5);
         if (p) pts.push(p);
       }

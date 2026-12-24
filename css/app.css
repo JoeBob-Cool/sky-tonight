@@ -2475,3 +2475,27 @@ html.deep main {
   flex-shrink: 0;
   padding: 6px 4px;
 }
+.cvwrap.full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  border-radius: 0;
+  margin: 0;
+  height: 100dvh !important;
+  background: #05080f;
+}
+.cvwrap.full canvas {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0;
+}
+.cvwrap.full .zoom3 {
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+}
+body.full3 {
+  overflow: hidden;
+}
+body.full3 #modebar {
+  display: none;
+}

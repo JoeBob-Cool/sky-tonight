@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798089664";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798089664";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798089664";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798089664";
-import { sightPeaks } from "./terrain.js?v=1798089664";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798089664";
-import { declination } from "./vendor/geomag.min.js?v=1798089664";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798089664";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798089664";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798089664";
+import { HOUR } from "./astro.js?v=1798089911";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798089911";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798089911";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798089911";
+import { sightPeaks } from "./terrain.js?v=1798089911";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798089911";
+import { declination } from "./vendor/geomag.min.js?v=1798089911";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798089911";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798089911";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798089911";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798089664");
+    const r = await fetch("data/messier.json?v=1798089911");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -313,7 +313,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798089664")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798089911")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -329,7 +329,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798089664")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798089911")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -497,7 +497,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798089664")).json(),
+    const d = await (await fetch("data/stars.json?v=1798089911")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -553,8 +553,8 @@ function earthCard(N) {
 function earthHtml(N, inNight, picker) {
   const t = S.ds3dT,
     card = `<div id="card3e">${earthCard(N)}</div>`;
-  return `<div class="cvwrap"><canvas id="cv3e" aria-label="3D Earth: drag to spin, pinch to zoom"></canvas>
-      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button></div></div>
+  return `<div class="cvwrap${S.ds3dFull ? " full" : ""}"><canvas id="cv3e" aria-label="3D Earth: drag to spin, pinch to zoom"></canvas>
+      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-full3 aria-pressed="${!!S.ds3dFull}" aria-label="Full screen">${S.ds3dFull ? "✕" : "⛶"}</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${t}" aria-label="Time" /><span id="t3dl">${clock(t)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
     ${card}
     ${picker}
@@ -686,7 +686,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798089664")
+    fetch("data/dss/index.json?v=1798089911")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -711,7 +711,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798089664`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798089911`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
@@ -812,8 +812,8 @@ function render3dView(N) {
     ${
       tab === "earth"
         ? earthHtml(N, inNight, picker)
-        : `<div class="cvwrap"><canvas id="cv3d" aria-label="3D sky view: drag to look around, pinch to zoom, tap an object to select it"></canvas>
-      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button><button class="startog" data-detail3 aria-pressed="${store.get("ds3dDetail", false)}" aria-label="Detailed mode: peak names and bearings">⛰</button><button class="startog" data-compass3 aria-pressed="${COMPASS.on}" aria-label="Compass: point your phone at the sky">🧭</button></div></div>
+        : `<div class="cvwrap${S.ds3dFull ? " full" : ""}"><canvas id="cv3d" aria-label="3D sky view: drag to look around, pinch to zoom, tap an object to select it"></canvas>
+      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button><button class="startog" data-detail3 aria-pressed="${store.get("ds3dDetail", false)}" aria-label="Detailed mode: peak names and bearings">⛰</button><button class="startog" data-compass3 aria-pressed="${COMPASS.on}" aria-label="Compass: point your phone at the sky">🧭</button><button class="startog" data-full3 aria-pressed="${!!S.ds3dFull}" aria-label="Full screen">${S.ds3dFull ? "✕" : "⛶"}</button></div></div>
     <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
     ${card}
     ${store.get("ds3dDetail", false) ? `<div id="pklw">${peakListHtml()}</div>` : ""}
@@ -992,6 +992,7 @@ document.addEventListener("click", e => {
   if (g("[data-maginfo]", () => ((S.magInfo = !S.magInfo), renderDeep()))) return;
   if (g("[data-stars3]", () => (store.set("ds3dStars", !store.get("ds3dStars", true)), renderDeep()))) return;
   if (g("[data-compass3]", () => setCompass(!COMPASS.on))) return;
+  if (g("[data-full3]", () => setFull(!S.ds3dFull))) return;
   if (g("[data-detail3]", () => (store.set("ds3dDetail", !store.get("ds3dDetail", false)), renderDeep()))) return;
   g("[data-now3]", () => ((S.ds3dT = Date.now()), renderDeep()));
 });
@@ -1002,6 +1003,20 @@ document.addEventListener(
   },
   true,
 );
+// Full screen: the map fills the screen (and the browser's own bars hide where the phone allows it). The page's root
+// goes full screen, not the map itself, so re-drawing the view doesn't drop out of it.
+function setFull(on) {
+  S.ds3dFull = on;
+  document.body.classList.toggle("full3", on);
+  try {
+    if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen?.()?.catch(() => {});
+  } catch {}
+  renderDeep();
+}
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && S.ds3dFull) setFull(false); // back gesture / system exit
+});
 // The app's refresh button also retries peak names that failed to load.
 document.addEventListener("click", e => {
   if (!e.target.closest("#refreshBtn")) return;
@@ -1219,6 +1234,7 @@ document.addEventListener("click", e => {
   }
   if (e.target.closest("[data-close3d]")) {
     if (COMPASS.on) setCompass(false);
+    if (S.ds3dFull) setFull(false);
     S.ds3dView = false;
     renderDeep();
   }
