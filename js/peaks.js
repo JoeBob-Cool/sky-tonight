@@ -16,14 +16,13 @@ function eleOf(v) {
 // USGS summit names (public domain), refreshed monthly by a GitHub job. Loaded once, then filtered by distance.
 let SUMMITS = null;
 async function usgsNear(p, km) {
-  // Plus a short hand-checked list for summits the USGS names file lacks (e.g. Buffalo Mountain's Tip Top).
   SUMMITS ??= Promise.all(
-    ["data/summits.json?v=1798090132", "data/peaks-local.json?v=1798090132"].map(u =>
+    ["data/summits.json?v=1798090278"].map(u =>
       fetch(u)
         .then(r => (r.ok ? r.json() : []))
         .catch(() => []),
     ),
-  ).then(([a, b]) => [...b, ...a]);
+  ).then(([a]) => a);
   const all = await SUMMITS,
     dLat = km / 111.32,
     dLon = km / (111.32 * Math.cos(p.lat * D2R));
@@ -64,22 +63,47 @@ export async function loadPeaks(p, radiusKm = 30) {
     usgs,
   );
 }
+// How the last OpenStreetMap lookup went (shown in the peak check list).
+export const OSM_STATUS = { state: "", at: 0, server: "", count: 0 };
+const kmBetween = (a, b) => {
+  const f1 = a.lat * D2R,
+    f2 = b.lat * D2R,
+    dl = (b.lon - a.lon) * D2R;
+  return 2 * 6371 * Math.asin(Math.sqrt(Math.sin((f2 - f1) / 2) ** 2 + Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) ** 2));
+};
+// OpenStreetMap peaks, cached by area (a ~5 km grid cell, fetched 6 km wider than needed) so small moves of your
+// location reuse the same answer instead of asking the busy servers again. A failed lookup falls back to an older
+// saved answer for the area, however old, rather than to nothing.
 async function loadOsm(p, radiusKm) {
-  const key = "sky.peaks.v2." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
-  if (MEM.has(key)) return MEM.get(key);
+  const cell = { lat: Math.round(p.lat / 0.05) * 0.05, lon: Math.round(p.lon / 0.05) * 0.05 },
+    reach = radiusKm + 6,
+    key = "sky.peaks.v3." + cell.lat.toFixed(2) + "," + cell.lon.toFixed(2);
+  const near = list => list.filter(k => kmBetween(p, k) <= radiusKm);
+  let saved = null;
+  if (MEM.has(key)) return near(MEM.get(key));
   try {
-    const hit = JSON.parse(localStorage.getItem(key) || "null");
-    if (hit && Date.now() - hit.at < 10 * 86400e3) return MEM.set(key, hit.list).get(key);
+    saved = JSON.parse(localStorage.getItem(key) || "null");
+    if (saved && Date.now() - saved.at < 10 * 86400e3) {
+      Object.assign(OSM_STATUS, { state: "saved", at: saved.at, server: saved.server ?? "", count: saved.list.length });
+      return near(MEM.set(key, saved.list).get(key));
+    }
   } catch {}
-  const q = `[out:json][timeout:25];node["natural"="peak"]["name"](around:${radiusKm * 1000},${p.lat},${p.lon});out body;`;
-  // Several public Overpass servers are asked at once; the first good answer wins (they're often busy).
+  const q = `[out:json][timeout:25];node["natural"="peak"]["name"](around:${reach * 1000},${cell.lat},${cell.lon});out body;`;
+  // Several public Overpass servers are asked at once; the first complete answer wins. A busy server can answer
+  // "OK" with an error note and an empty or cut-short list; those count as failures, not as "no peaks here".
   const ask = url =>
-    fetch(url + "?data=" + encodeURIComponent(q), { signal: AbortSignal.timeout(30000) }).then(r => {
-      if (!r.ok) throw new Error(r.status);
-      return r.json();
-    });
+    fetch(url + "?data=" + encodeURIComponent(q), { signal: AbortSignal.timeout(30000) })
+      .then(r => {
+        if (!r.ok) throw new Error(r.status);
+        return r.json();
+      })
+      .then(j => {
+        if (!Array.isArray(j.elements) || /error|timed out|timeout|out of memory/i.test(j.remark ?? ""))
+          throw new Error(j.remark || "bad answer");
+        return { j, server: new URL(url).hostname };
+      });
   try {
-    const j = await Promise.any(
+    const { j, server } = await Promise.any(
       [
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
@@ -89,11 +113,18 @@ async function loadOsm(p, radiusKm) {
     );
     const list = j.elements.map(e => ({ name: e.tags.name, lat: e.lat, lon: e.lon, ele: eleOf(e.tags.ele) })).filter(x => x.name); // height may be missing; filled from terrain
     try {
-      localStorage.setItem(key, JSON.stringify({ at: Date.now(), list }));
+      localStorage.setItem(key, JSON.stringify({ at: Date.now(), server, list }));
     } catch {}
     MEM.set(key, list);
-    return list;
+    Object.assign(OSM_STATUS, { state: "fresh", at: Date.now(), server, count: list.length });
+    return near(list);
   } catch {
+    if (saved?.list) {
+      Object.assign(OSM_STATUS, { state: "old", at: saved.at, server: saved.server ?? "", count: saved.list.length });
+      MEM.set(key, saved.list);
+      return near(saved.list);
+    }
+    Object.assign(OSM_STATUS, { state: "failed", at: Date.now(), server: "", count: 0 });
     return null;
   }
 }
@@ -132,7 +163,8 @@ export function peaksInView(p, list, hz) {
         if (k.vis) return k.alt >= sky - 4 || k.km < 12;
         return k.alt >= sky - 0.6;
       })
-      .sort((a, b) => b.alt - a.alt)
-      .slice(0, 30)
+      // Peaks forming your skyline first, then the rest by how high they stand; marks are small, so up to 40.
+      .sort((a, b) => b.blocking - a.blocking || b.alt - a.alt)
+      .slice(0, 40)
   );
 }
