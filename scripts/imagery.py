@@ -26,9 +26,18 @@ def log(*a):
     REPORT.append(s)
 
 
-def get(url, timeout=300):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
-        return r.read()
+def get(url, timeout=90):
+    # Whole-download deadline (a slow trickle can otherwise hang for hours).
+    t0 = time.time()
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+        out = bytearray()
+        while True:
+            b = r.read(1 << 16)
+            if not b:
+                return bytes(out)
+            out += b
+            if time.time() - t0 > timeout:
+                raise TimeoutError("download too slow: %s" % url)
 
 
 def img(url):
@@ -62,7 +71,11 @@ def bmng(m):
 
 
 def static():
+    t0 = time.time()
     for m in range(1, 13):
+        if time.time() - t0 > 900:
+            log("Blue Marble: out of time, stopping at month", m)
+            break
         out = f"data/earth/day-{m:02d}.jpg"
         try:
             bmng(m).resize((2048, 1024), Image.LANCZOS).save(out, quality=82, optimize=True)
@@ -86,7 +99,6 @@ def static():
     if lights:
         lights.resize((2048, 1024), Image.LANCZOS).save("data/earth/lights.jpg", quality=85, optimize=True)
         log("Black Marble ok", os.path.getsize("data/earth/lights.jpg"))
-    dss()
 
 
 def dss():
@@ -149,5 +161,5 @@ def clouds():
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "static"
-    static() if mode == "static" else clouds()
+    {"static": static, "dss": dss, "clouds": clouds}[mode]()
     open(f"data/earth/report-{mode}.txt", "w").write("\n".join(REPORT) + "\n")
