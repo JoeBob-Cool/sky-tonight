@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798093962";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798093962";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798093962";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798093962";
-import { sightPeaks } from "./terrain.js?v=1798093962";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798093962";
-import { declination } from "./vendor/geomag.min.js?v=1798093962";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798093962";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798093962";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798093962";
+import { HOUR } from "./astro.js?v=1798094762";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798094762";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798094762";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798094762";
+import { sightPeaks } from "./terrain.js?v=1798094762";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798094762";
+import { declination } from "./vendor/geomag.min.js?v=1798094762";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798094762";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798094762";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798094762";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798093962");
+    const r = await fetch("data/messier.json?v=1798094762");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -308,7 +308,8 @@ function optionsHtml(tab) {
         grp("detail", "Peak marks, bearings and altitudes", "", [
           ["peakNames", "Always show peak names", "off: tap a ▲ mark to see its name"],
         ]) +
-        grp("shading", "Ground shading", "slopes lit by the Sun, Moon or a faint night light", [
+        grp("shading", "Ground shading", "the ground lit to match the time", [
+          ["slopes", "Detailed terrain shading", "each slope lit by the Sun, Moon or a faint night light from the real elevation data"],
           ["distHaze", "Distance haze", "farther land fades toward the sky, more on hazy days (air-quality forecast)"],
         ]) +
         box("ridges", "Ridge layers", "nearer hills drawn darker in front of the skyline (more detail with the precise skyline)") +
@@ -321,7 +322,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798093962")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798094762")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -337,7 +338,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798093962")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798094762")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -505,7 +506,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798093962")).json(),
+    const d = await (await fetch("data/stars.json?v=1798094762")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -694,7 +695,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798093962")
+    fetch("data/dss/index.json?v=1798094762")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -719,7 +720,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798093962`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798094762`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });

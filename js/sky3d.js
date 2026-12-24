@@ -1,6 +1,6 @@
 // 3D sky: a draggable view of the dome over the selected place (stereographic projection on a canvas), with the
 // real terrain skyline, the chosen objects at the chosen time, and the highlighted object's whole path.
-import { unpackShade } from "./terrain.js?v=1798093962";
+import { unpackShade } from "./terrain.js?v=1798094762";
 const D2R = Math.PI / 180,
   vec = (az, alt) => [Math.cos(alt * D2R) * Math.sin(az * D2R), Math.cos(alt * D2R) * Math.cos(az * D2R), Math.sin(alt * D2R)],
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -58,8 +58,10 @@ function shadeTexture(hz, L) {
       const i = az * Hn + b,
         o = (b * W + x) * 4;
       if (sh.dist[i] === 255) continue; // above the skyline: transparent
-      const nx = sh.nx[i] / 127,
-        ny = sh.ny[i] / 127,
+      // Detailed terrain shading off: every cell treated as level ground (lit evenly, haze still applies).
+      const flat = L.slopes === false,
+        nx = flat ? 0 : sh.nx[i] / 127,
+        ny = flat ? 0 : sh.ny[i] / 127,
         nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       const dif = Math.max(0, nx * lx + ny * ly + nz * lz),
         k = B * (0.38 + direct * 0.85 * dif + 0.1 * nz);
