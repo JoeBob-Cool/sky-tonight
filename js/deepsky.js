@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798132789";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798132789";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798132789";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798132789";
-import { sightPeaks } from "./terrain.js?v=1798132789";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798132789";
-import { declination } from "./vendor/geomag.min.js?v=1798132789";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798132789";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798132789";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798132789";
+import { HOUR } from "./astro.js?v=1798133210";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798133210";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798133210";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798133210";
+import { sightPeaks } from "./terrain.js?v=1798133210";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798133210";
+import { declination } from "./vendor/geomag.min.js?v=1798133210";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798133210";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798133210";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798133210";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798132789");
+    const r = await fetch("data/messier.json?v=1798133210");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -302,6 +302,7 @@ export async function renderDeep() {
 }
 // ---------- 3D options (⚙ menu) ----------
 const OPT_DEF = {
+  eqGrid: false,
   faint: false,
   cons: false,
   band: true,
@@ -347,6 +348,11 @@ function optionsHtml(tab) {
       : grp("stars", "Stars you could see", "", [["faint", "Binocular stars", "adds stars to magnitude 8; limit +3.5 mag"]]) +
         box("cons", "Constellation lines and names") +
         box("band", "Milky Way band") +
+        box(
+          "eqGrid",
+          "Celestial grid",
+          "declination circles and hour lines centred on the celestial pole, under 1° from Polaris; the stars turn along the circles through the night",
+        ) +
         grp("detail", "Peak marks, bearings and altitudes", "", [
           ["peakNames", "Always show peak names", "off: tap a ▲ mark to see its name"],
         ]) +
@@ -356,13 +362,35 @@ function optionsHtml(tab) {
         box("dsImg", "Deep sky pictures", "real photos (Digitized Sky Survey) at true size and angle");
   return `<details class="opt3"${S.optOpen ? " open" : ""}><summary>⚙ Options</summary><div class="optlist">${rows}</div></details>`;
 }
+// Celestial (equatorial) grid: declination circles every 15° around the celestial pole and hour lines every 2 h of
+// right ascension, all meeting at the pole (Polaris is within 1° of it in the north). Coordinates are J2000.
+function eqGridAt(t, obs) {
+  const at = (ra, dec) => {
+    const h = starAltAz(ra, dec, t, obs);
+    return [h.az, h.alt < -1 ? NaN : h.alt];
+  };
+  const circles = [],
+    hours = [];
+  for (let dec = -75; dec <= 75; dec += 15) {
+    const L = [];
+    for (let ra = 0; ra <= 360; ra += 4) L.push(at(ra, dec));
+    circles.push({ dec, pts: L });
+  }
+  for (let ra = 0; ra < 360; ra += 30) {
+    const L = [];
+    for (let dec = -88; dec <= 88; dec += 4) L.push(at(ra, dec));
+    hours.push(L);
+  }
+  const pole = obs.latitude >= 0 ? starAltAz(0, 90, t, obs) : starAltAz(0, -90, t, obs);
+  return { circles, hours, pole, north: obs.latitude >= 0 };
+}
 // Constellation lines and names (d3-celestial, BSD-3-Clause) and stars fainter than 6.5 to magnitude 8, loaded only when asked for.
 let CONS = null,
   FAINT = null;
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798132789")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798133210")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -378,7 +406,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798132789")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798133210")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -588,7 +616,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798132789")).json(),
+    const d = await (await fetch("data/stars.json?v=1798133210")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -777,7 +805,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798132789")
+    fetch("data/dss/index.json?v=1798133210")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -802,7 +830,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798132789`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798133210`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
@@ -989,6 +1017,7 @@ function render3dView(N) {
       }));
     const band = opt("band") ? galacticPlane().map(g => starAltAz(g.ra, g.dec, t, obs)) : null,
       cons = opt("cons") ? consAt(t) : null;
+    const eqgrid = opt("eqGrid") ? eqGridAt(t, obs) : null;
     const stars = opt("stars") ? starsAt(N, t) : null,
       detail = opt("detail"),
       peaks = detail ? peaksInView(S.place, PEAKS.get(placeKey()), envNow()?.hz) : null,
@@ -1008,6 +1037,7 @@ function render3dView(N) {
       hz: envNow()?.hz ?? null,
       sunAlt,
       band,
+      eqgrid,
       stars,
       starLm: starCache?.lm,
       detail,

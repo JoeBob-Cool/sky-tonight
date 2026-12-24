@@ -139,6 +139,37 @@ export function makeView(canvas, opts) {
         9,
       );
     }
+    // Celestial grid (option): circles around the celestial pole and hour lines meeting at it.
+    if (S.eqgrid) {
+      const G = S.eqgrid,
+        col = "rgba(120,200,210,.45)";
+      for (const C of G.circles) line(B, C.pts, col, 1, [2, 4]);
+      for (const L of G.hours) line(B, L, col, 1, [2, 4]);
+      ctx.font = "10px system-ui, sans-serif";
+      ctx.fillStyle = "rgba(150,215,225,.7)";
+      ctx.textAlign = "left";
+      // Each circle labelled where it is highest in the sky (on the meridian).
+      for (const C of G.circles) {
+        let best = null;
+        for (const q of C.pts) if (!isNaN(q[1]) && (!best || q[1] > best[1])) best = q;
+        const p = best && proj(B, best[0], best[1]);
+        if (p && p[0] > 4 && p[0] < W - 30 && p[1] > 12 && p[1] < H - 4)
+          ctx.fillText((C.dec > 0 ? "+" : "") + C.dec + "°", p[0] + 3, p[1] - 3);
+      }
+      if (G.pole.alt > 0) {
+        const p = proj(B, G.pole.az, G.pole.alt);
+        if (p) {
+          ctx.beginPath();
+          ctx.arc(p[0], p[1], 4, 0, 2 * Math.PI);
+          ctx.strokeStyle = "rgba(150,215,225,.8)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          const tx = G.north ? "Celestial pole" : "South celestial pole",
+            tw = ctx.measureText(tx).width;
+          ctx.fillText(tx, p[0] + 7 + tw > W - 60 ? p[0] - 7 - tw : p[0] + 7, p[1] + 4);
+        }
+      }
+    }
     // Constellation lines and names (option).
     if (S.cons) {
       for (const seg of S.cons.lines) line(B, seg, "rgba(127,149,191,.42)", 1);
