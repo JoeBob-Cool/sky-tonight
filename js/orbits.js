@@ -1,7 +1,7 @@
 // ISS passes (SGP4 from CelesTrak elements, data/iss.json) and comets (Minor Planet Center orbits, data/comets.txt),
 // both refreshed daily by the "Orbits (daily)" GitHub job. Everything is computed on the phone for the selected place.
-import { twoline2satrec, propagate, gstime, eciToEcf, ecfToLookAngles, eciToGeodetic } from "./vendor/satellite.min.js?v=1798102858";
-import { clearAt, limitingMag, observer, terrainAt } from "./rating.js?v=1798102858";
+import { twoline2satrec, propagate, gstime, eciToEcf, ecfToLookAngles, eciToGeodetic } from "./vendor/satellite.min.js?v=1798103250";
+import { clearAt, limitingMag, observer, terrainAt } from "./rating.js?v=1798103250";
 
 const AE = () => globalThis.Astronomy,
   D2R = Math.PI / 180,
@@ -228,52 +228,85 @@ function altAzOf(vec, ms, obs) {
   return { alt: hz.altitude, az: hz.azimuth, ra: eq.ra, dec: eq.dec };
 }
 // Comets brighter than `limit` (predicted) tonight, with their path from sunset to sunrise.
-export function cometsTonight(p, env, night, limit = 10) {
-  if (!COMETS || !AE() || !night) return [];
-  const list = parseComets(COMETS),
+// Parsed once per download (the file has about 1,000 comets).
+let PARSED = null,
+  PARSED_SRC = null;
+const allComets = () => (PARSED_SRC === COMETS ? PARSED : ((PARSED_SRC = COMETS), (PARSED = parseComets(COMETS))));
+// A stable key per comet (its designation), so picks and hidden auto-adds survive the daily list changing order.
+export const cometKey = c =>
+  "c-" +
+  c.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+function cometItem(c, p, env, night) {
+  const obs = observer(p),
     mid = (night.start + night.end) / 2,
-    obs = observer(p);
-  return list
-    .map(c => ({ c, now: cometAt(c, mid) }))
-    .filter(x => isFinite(x.now.mag) && x.now.mag <= limit)
-    .sort((a, b) => a.now.mag - b.now.mag)
-    .slice(0, 8)
-    .map(({ c, now }, i) => {
-      const path = [];
-      let hi = null,
-        best = null;
-      for (const s of night.steps) {
-        const a = altAzOf(cometAt(c, s.ms).vec, s.ms, obs),
-          pt = { ms: s.ms, az: a.az, alt: a.alt };
-        path.push(pt);
-        const up = a.alt > terrainAt(env, a.az);
-        if (up && (!hi || a.alt > hi.alt)) hi = pt;
-        if (up && a.alt >= terrainAt(env, a.az) + 3 && s.sun < -12 && (!best || a.alt > best.alt))
-          best = { ...pt, lm: s.lm, clear: s.clear, src: s.src };
-      }
-      const con = AE().Constellation(altAzOf(now.vec, mid, obs).ra, altAzOf(now.vec, mid, obs).dec).name;
-      return {
-        kind: "comet",
-        key: "c" + i,
-        c,
-        mag: now.mag,
-        delta: now.delta,
-        r: now.r,
-        con,
-        path,
-        pathName: c.name.split("(")[0].trim() || c.name,
-        peakPt: hi,
-        best,
-        night: { start: night.start, end: night.end },
-        flags: [],
-        posAt: ms => altAzOf(cometAt(c, ms).vec, ms, obs),
-      };
-    });
+    now = cometAt(c, mid);
+  const path = [];
+  let hi = null,
+    best = null;
+  for (const s of night.steps) {
+    const a = altAzOf(cometAt(c, s.ms).vec, s.ms, obs),
+      pt = { ms: s.ms, az: a.az, alt: a.alt };
+    path.push(pt);
+    const up = a.alt > terrainAt(env, a.az);
+    if (up && (!hi || a.alt > hi.alt)) hi = pt;
+    if (up && a.alt >= terrainAt(env, a.az) + 3 && s.sun < -12 && (!best || a.alt > best.alt))
+      best = { ...pt, lm: s.lm, clear: s.clear, src: s.src };
+  }
+  const eq = altAzOf(now.vec, mid, obs);
+  return {
+    kind: "comet",
+    key: cometKey(c),
+    c,
+    mag: now.mag,
+    delta: now.delta,
+    r: now.r,
+    con: AE().Constellation(eq.ra, eq.dec).name,
+    path,
+    pathName: c.name.split("(")[0].trim() || c.name,
+    peakPt: hi,
+    best,
+    night: { start: night.start, end: night.end },
+    flags: [],
+    posAt: ms => altAzOf(cometAt(c, ms).vec, ms, obs),
+  };
+}
+// Tonight's list: comets predicted brighter than the limit (12 by default: magnitude 12 is about the faintest a
+// tracked camera picks out from a dark site), brightest first, at most 12.
+export function cometsTonight(p, env, night, limit = 12) {
+  if (!COMETS || !AE() || !night) return [];
+  const mid = (night.start + night.end) / 2;
+  return allComets()
+    .map(c => ({ c, m: cometAt(c, mid).mag }))
+    .filter(x => isFinite(x.m) && x.m <= limit)
+    .sort((a, b) => a.m - b.m)
+    .slice(0, 12)
+    .map(x => cometItem(x.c, p, env, night));
+}
+// Any comet by name or designation (search) or by key (a pick kept from an earlier night), however faint.
+export function findComets(q, p, env, night, max = 6) {
+  if (!COMETS || !AE() || !night || !q) return [];
+  const t = q.toLowerCase();
+  return allComets()
+    .filter(c => c.name.toLowerCase().includes(t) || cometKey(c) === t)
+    .slice(0, max)
+    .map(c => cometItem(c, p, env, night));
 }
 // Rough "what you need" for a comet: diffuse, so it needs more than a star of the same magnitude.
 export function cometNeeds(R) {
   if (!R.best) return "not up in a dark sky tonight";
   const lm = R.best.lm;
-  return R.mag <= lm - 1.5 ? "naked eye (maybe)" : R.mag <= lm + 3 ? "binoculars" : "telescope or camera";
+  // Comets are spread out, so each step needs more than a star of the same magnitude would.
+  return R.mag <= lm - 1.5
+    ? "naked eye (maybe)"
+    : R.mag <= lm + 3
+      ? "binoculars"
+      : R.mag <= lm + 5.5
+        ? "small telescope"
+        : R.mag <= 14
+          ? "camera only (long exposures, ideally on a tracker)"
+          : "too faint for most gear";
 }
 export { limitingMag };

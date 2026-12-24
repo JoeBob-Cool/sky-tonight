@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 1024×512 longitude–latitude grid
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798102858")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798103250")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -60,11 +60,11 @@ export async function loadTextures(want, ms) {
   if (want.day && (!TEX.day || TEX.month !== m))
     // This month's picture when the Imagery job has made it, otherwise the year-round Blue Marble.
     jobs.push(
-      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798102858`)
-        .then(t => t ?? pix("data/earth/day.jpg?v=1798102858"))
+      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798103250`)
+        .then(t => t ?? pix("data/earth/day.jpg?v=1798103250"))
         .then(t => ((TEX.day = t), (TEX.month = m))),
     );
-  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798102858", true).then(t => (TEX.lights = t)));
+  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798103250", true).then(t => (TEX.lights = t)));
   if (want.clouds && !TEX.clouds) {
     jobs.push(pix("data/earth/clouds.jpg?v=" + Math.floor(Date.now() / 36e5), true).then(t => (TEX.clouds = t)));
     jobs.push(
