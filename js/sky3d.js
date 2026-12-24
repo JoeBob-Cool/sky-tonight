@@ -53,9 +53,10 @@ export function makeView(canvas, opts) {
   const ctx = canvas.getContext("2d");
   let W = 0,
     H = 0,
-    dpr = 1;
+    dpr = 1,
+    lite = 1; // below 1 only on a slow device while the view is moving: fewer screen pixels, same positions
   function size() {
-    dpr = (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.zoom) || 1); // the page may be CSS-zoomed (big touch screens): count that too, or the picture is stretched and blurry
+    dpr = (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.zoom) || 1) * lite; // the page may be CSS-zoomed (big touch screens): count that too, or the picture is stretched and blurry
     W = canvas.clientWidth;
     H = canvas.clientHeight;
     canvas.width = Math.round(W * dpr);
@@ -97,7 +98,33 @@ export function makeView(canvas, opts) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  // Speed check: each redraw is timed. On a device where redraws are slow (over 28 ms, under ~35 frames a second),
+  // redraws that come in quick succession (dragging, pinching, the time slider, compass mode) use half the screen
+  // pixels; 0.2 s after it stops, the view is redrawn at full sharpness. Fast devices never drop below full.
+  let last = 0,
+    settle = 0;
   function draw() {
+    const now = performance.now();
+    if (now - last < Math.max(120, 3 * (V.ms ?? 0)) && (V.ms ?? 0) > 28 && lite === 1) {
+      lite = 0.5;
+      size();
+    }
+    last = now;
+    clearTimeout(settle);
+    if (lite < 1)
+      settle = setTimeout(
+        () => {
+          lite = 1;
+          size();
+          drawNow();
+        },
+        Math.max(200, 2 * (V.ms ?? 0)),
+      );
+    const t0 = performance.now();
+    drawNow();
+    if (lite === 1) V.ms = (V.ms ?? 0) * 0.6 + (performance.now() - t0) * 0.4;
+  }
+  function drawNow() {
     if (!W) size();
     V.onZoom?.(V.fov);
     const S = V.state(); // { items, hi, t, hz, sunAlt }
@@ -612,7 +639,10 @@ export function makeView(canvas, opts) {
     V.alt = Math.max(5, Math.min(80, alt));
     draw();
   };
-  V.draw = draw;
+  let extRaf = 0;
+  V.draw = () => {
+    if (!extRaf) extRaf = requestAnimationFrame(() => ((extRaf = 0), draw())); // at most one per screen frame
+  };
   V.resize = () => {
     size();
     draw();

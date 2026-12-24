@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798155558";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798155558";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798155558";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798155558";
-import { sightPeaks } from "./terrain.js?v=1798155558";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798155558";
-import { declination } from "./vendor/geomag.min.js?v=1798155558";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798155558";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798155558";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798155558";
+import { HOUR } from "./astro.js?v=1798156286";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798156286";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798156286";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798156286";
+import { sightPeaks } from "./terrain.js?v=1798156286";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798156286";
+import { declination } from "./vendor/geomag.min.js?v=1798156286";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798156286";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798156286";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798156286";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798155558");
+    const r = await fetch("data/messier.json?v=1798156286");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -329,6 +329,7 @@ function setOpt(k, v) {
   if (k === "stars") return store.set("ds3dStars", v);
   if (k === "detail") return store.set("ds3dDetail", v);
   store.set("ds3dOpt", { ...OPT_DEF, ...store.get("ds3dOpt", {}), [k]: v });
+  if (k === "sharp") store.set("ds3dSharpChosen", true); // chosen by the person: the speed check leaves it alone
 }
 function optionsHtml(tab) {
   const box = (k, t, sub, dis) =>
@@ -388,7 +389,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798155558")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798156286")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -404,7 +405,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798155558")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798156286")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -583,6 +584,35 @@ function posOf(R, ms) {
   if (R.posAt) return R.posAt(ms);
   return starAltAz(R.rad.ra, R.rad.dec, ms, observer(S.place));
 }
+// The 3D views ask for their data on every redraw (dozens a second while dragging). Nothing in it depends on which way
+// the view points, so the same answer is reused while nothing it depends on has changed, for at most 1.5 s.
+function memoState(fn) {
+  let key = "",
+    at = 0,
+    val = null;
+  return () => {
+    const k = [
+        S.ds3dT,
+        JSON.stringify(store.get("ds3dOpt", {})),
+        [...(S.ds3dShown ?? [])].join(),
+        S.ds3dHi,
+        S.place.lat,
+        S.place.lon,
+        S.place.eye,
+        !!TEX.day + "" + !!TEX.lights + !!TEX.clouds,
+        PEAKS.get(placeKey())?.length,
+        PEAKLOAD.has(placeKey()),
+        !!envNow()?.hz,
+        starCache?.lm,
+        DSS ? DSSIMG.size : -1,
+      ].join("|"),
+      now = performance.now();
+    if (val && k === key && now - at < 1500) return val;
+    key = k;
+    at = now;
+    return (val = fn());
+  };
+}
 // Paths are worked out once per object per night, not on every redraw.
 function cachedPath(N, R) {
   if (!R.posAt) return null;
@@ -614,7 +644,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798155558")).json(),
+    const d = await (await fetch("data/stars.json?v=1798156286")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -754,7 +784,7 @@ async function startGlobe(N) {
   if (!cv) return;
   const want = { day: opt("eImg"), lights: opt("eImg") && opt("eLights"), clouds: opt("eImg") && opt("eClouds") };
   loadTextures(want, S.ds3dT).then(got => got && GLOBE?.draw());
-  const state = () => {
+  const state = memoState(() => {
     const t = S.ds3dT;
     return {
       t,
@@ -765,9 +795,10 @@ async function startGlobe(N) {
       sky: globeSky(N, t, !opt("eStars")),
       lines: globeLines(t).filter(L => (L.kind === "band" ? opt("eBand") : opt("ePaths"))),
       sharp: opt("sharp"),
+      sharpAuto: !store.get("ds3dSharpChosen", false), // left at its default (not chosen by the person)
       tex: opt("eImg") ? { day: TEX.day, lights: opt("eLights") ? TEX.lights : null, clouds: opt("eClouds") ? TEX.clouds : null } : null,
     };
-  };
+  });
   const keep = GLOBE
     ? { lon: GLOBE.lon, lat: GLOBE.lat, zoom: S.ds3dFresh ? 1 : GLOBE.zoom }
     : { lon: S.place.lon, lat: Math.max(-60, Math.min(60, S.place.lat)) };
@@ -804,7 +835,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798155558")
+    fetch("data/dss/index.json?v=1798156286")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -829,7 +860,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798155558`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798156286`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
@@ -991,7 +1022,7 @@ function render3dView(N) {
   const cv = $("cv3d"),
     obs = observer(S.place),
     A = window.Astronomy;
-  const state = () => {
+  const state = memoState(() => {
     const t = S.ds3dT,
       eq = A.Equator("Sun", A.MakeTime(new Date(t)), obs, true, true),
       sunH = A.Horizon(A.MakeTime(new Date(t)), obs, eq.ra, eq.dec, "normal"),
@@ -1050,7 +1081,7 @@ function render3dView(N) {
       peakNames: opt("peakNames"),
       compass: COMPASS.on ? COMPASS.note : "",
     };
-  };
+  });
   const keep = VIEW ? { az: VIEW.az, alt: VIEW.alt, fov: S.ds3dFresh ? NATURAL_FOV : VIEW.fov, peakSel: VIEW.peakSel } : {};
   S.ds3dFresh = false;
   window.SKYDEBUG3 = {

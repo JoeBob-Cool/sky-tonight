@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 2048×1024 longitude–latitude grid 
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798155558")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798156286")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -60,11 +60,11 @@ export async function loadTextures(want, ms) {
   if (want.day && (!TEX.day || TEX.month !== m))
     // This month's picture when the Imagery job has made it, otherwise the year-round Blue Marble.
     jobs.push(
-      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798155558`)
-        .then(t => t ?? pix("data/earth/day.jpg?v=1798155558"))
+      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798156286`)
+        .then(t => t ?? pix("data/earth/day.jpg?v=1798156286"))
         .then(t => ((TEX.day = t), (TEX.month = m))),
     );
-  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798155558", true).then(t => (TEX.lights = t)));
+  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798156286", true).then(t => (TEX.lights = t)));
   if (want.clouds && !TEX.clouds) {
     jobs.push(pix("data/earth/clouds.jpg?v=" + Math.floor(Date.now() / 36e5), true).then(t => (TEX.clouds = t)));
     jobs.push(
@@ -129,6 +129,20 @@ export function makeGlobe(canvas, opts) {
     return [W / 2 + x * R, H / 2 - y * R, cosc];
   }
   function draw() {
+    const t0 = performance.now();
+    drawNow();
+    const dt = performance.now() - t0;
+    if (V.moving) V.msMove = (V.msMove ?? dt) * 0.6 + dt * 0.4;
+    else {
+      V.msStill = dt;
+      const st = V.state();
+      if (st.sharp && st.sharpAuto && !V.sharpOff && dt > 220) {
+        V.sharpOff = true;
+        drawNow();
+      }
+    }
+  }
+  function drawNow() {
     if (!W) size();
     if (W < 40 || H < 40) return; // hidden or not laid out yet: nothing to draw
     V.onZoom?.(V.zoom);
@@ -202,9 +216,13 @@ export function makeGlobe(canvas, opts) {
       clouds = S.tex?.clouds ?? null;
     // Pictures need more pixels to look sharp: up to 720 across when still (zoomed in), half while dragging.
     // "Sharp globe" (big screens): one shaded pixel per screen pixel, up to 1600 across, half while dragging.
-    const N = S.sharp
-        ? Math.max(64, Math.round(Math.min(1600, 2 * R * Math.min(2, dpr)) * (V.moving ? 0.5 : 1)))
-        : Math.max(64, Math.round(Math.min(day ? 720 : 420, 2 * R * (day ? Math.min(2, dpr) : 1)) * (V.moving ? 0.5 : 1))),
+    // Sharp globe left on by default turns itself off on a device too slow for it (a still redraw over 220 ms); one the
+    // person switched on stays on. While moving, a slow device draws fewer pixels; every still view is full detail.
+    const sharp = S.sharp && !(S.sharpAuto && V.sharpOff),
+      mv = V.moving ? ((V.msMove ?? 0) > 50 ? 0.3 : 0.5) : 1;
+    const N = sharp
+        ? Math.max(64, Math.round(Math.min(1600, 2 * R * Math.min(2, dpr)) * mv))
+        : Math.max(64, Math.round(Math.min(day ? 720 : 420, 2 * R * (day ? Math.min(2, dpr) : 1)) * mv)),
       sun = S.sun;
     shade.width = shade.height = N;
     const sx = shade.getContext("2d"),
@@ -406,7 +424,15 @@ export function makeGlobe(canvas, opts) {
     if (Math.abs(V.zoom - 1) < 0.02 || (was - 1) * (V.zoom - 1) < 0) V.zoom = 1; // stop exactly on the default size
     draw();
   };
-  V.draw = draw;
+  // Redraws asked for in quick succession (the time slider) are treated like dragging: one per screen frame, lighter
+  // while it keeps moving, full detail as soon as it stops.
+  let lastExt = 0;
+  V.draw = () => {
+    const now = performance.now();
+    if (now - lastExt < 150) redraw();
+    else draw();
+    lastExt = now;
+  };
   V.resize = () => {
     size();
     draw();
