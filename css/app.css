@@ -2651,3 +2651,8 @@ body.pmx-on .pmx {
 .dlg #eyeIn {
   max-width: 6rem;
 }
+#pickMap {
+  height: 260px;
+  border-radius: 12px;
+  margin: 0.5rem 0;
+}

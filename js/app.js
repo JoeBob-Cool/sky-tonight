@@ -12,13 +12,13 @@ import {
   nwsPoint,
   placeLabel,
   searchPlaces,
-} from "./data.js?v=1798103891";
-import "./extras.js?v=1798103891";
-import { $, F, S, esc, store } from "./core.js?v=1798103891";
-import { showMilkyWay } from "./milkyway.js?v=1798103891";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798103891";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798103891";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798103891";
+} from "./data.js?v=1798127273";
+import "./extras.js?v=1798127273";
+import { $, F, S, esc, store } from "./core.js?v=1798127273";
+import { showMilkyWay } from "./milkyway.js?v=1798127273";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798127273";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798127273";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798127273";
 import {
   EX,
   GRID,
@@ -35,12 +35,12 @@ import {
   showExtra,
   stopLoop,
   toggleLayer,
-} from "./map.js?v=1798103891";
-import { renderNow } from "./now.js?v=1798103891";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798103891";
-import { renderTonight } from "./tonight.js?v=1798103891";
-import "./tap.js?v=1798103891"; // tap-for-details listener
-import { showDeep } from "./deepsky.js?v=1798103891";
+} from "./map.js?v=1798127273";
+import { renderNow } from "./now.js?v=1798127273";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798127273";
+import { renderTonight } from "./tonight.js?v=1798127273";
+import "./tap.js?v=1798127273"; // tap-for-details listener
+import { showDeep } from "./deepsky.js?v=1798127273";
 
 // ---------- loading ----------
 function status(text, err) {
@@ -263,8 +263,48 @@ function render() {
     setPlace(p);
     $("placeMsg").textContent = `Eye height set to ${Math.round(ft)} ft above the ground here. The skyline and peaks will update.`;
   });
-  // "Use this spot" from a map tap.
-  document.addEventListener("use-place", e => setPlace(e.detail));
+  // Pick a spot on a map inside the Places menu.
+  const PK = { map: null, pin: null, ll: null };
+  $("pickBtn").addEventListener("click", () => {
+    const w = $("pickWrap"),
+      open = w.hidden;
+    w.hidden = !open;
+    $("pickBtn").textContent = open ? "Hide the map" : "Pick a spot on the map";
+    if (!open || !window.L) return;
+    const L = window.L,
+      p = S.place;
+    if (!PK.map) {
+      PK.map = L.map("pickMap", { zoomControl: true }).setView([p.lat, p.lon], 12);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(
+        PK.map,
+      );
+      PK.map.on("click", e => {
+        const lat = +e.latlng.lat.toFixed(5),
+          lon = +(((e.latlng.lng + 540) % 360) - 180).toFixed(5);
+        PK.ll = { lat, lon };
+        if (PK.pin) PK.pin.setLatLng(e.latlng);
+        else
+          PK.pin = L.circleMarker(e.latlng, { radius: 8, color: "#1B2633", weight: 2, fillColor: "#E9D99A", fillOpacity: 1 }).addTo(PK.map);
+        $("pickNote").textContent =
+          `${lat.toFixed(5)}, ${lon.toFixed(5)} · accurate to about ${PK.map.getZoom() >= 16 ? "a few" : PK.map.getZoom() >= 13 ? "tens of" : "hundreds of"} meters at this zoom`;
+        $("pickUse").disabled = false;
+      });
+    } else PK.map.setView([p.lat, p.lon], Math.max(PK.map.getZoom(), 12));
+    setTimeout(() => PK.map.invalidateSize(), 50);
+  });
+  $("pickUse").addEventListener("click", async () => {
+    if (!PK.ll) return;
+    const { lat, lon } = PK.ll;
+    $("pickUse").disabled = true;
+    $("pickUse").textContent = "Moving here…";
+    const n = await nameSpot(lat, lon).catch(() => ({ name: "My location" }));
+    const name = n.name === "My location" || !n.name ? lat.toFixed(4) + ", " + lon.toFixed(4) : "Near " + n.name;
+    const pl = { id: "c" + Date.now(), ...n, name, lat, lon };
+    showResults([pl]); // so it can be starred / saved
+    setPlace(pl);
+    $("pickUse").textContent = "Use this spot";
+    $("placeMsg").textContent = "Moved to the picked spot. Tap ☆ Save to keep it in your places.";
+  });
   $("followLoc").addEventListener("change", e => setFollow(e.target.checked));
   if (store.get("followLoc", false)) setFollow(true);
   $("placeForm").addEventListener("click", e => {
