@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 1024×512 longitude–latitude grid
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798070944")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798072790")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -60,11 +60,11 @@ export async function loadTextures(want, ms) {
   if (want.day && (!TEX.day || TEX.month !== m))
     // This month's picture when the Imagery job has made it, otherwise the year-round Blue Marble.
     jobs.push(
-      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798070944`)
-        .then(t => t ?? pix("data/earth/day.jpg?v=1798070944"))
+      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798072790`)
+        .then(t => t ?? pix("data/earth/day.jpg?v=1798072790"))
         .then(t => ((TEX.day = t), (TEX.month = m))),
     );
-  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798070944", true).then(t => (TEX.lights = t)));
+  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798072790", true).then(t => (TEX.lights = t)));
   if (want.clouds && !TEX.clouds) {
     jobs.push(pix("data/earth/clouds.jpg?v=" + Math.floor(Date.now() / 36e5), true).then(t => (TEX.clouds = t)));
     jobs.push(
@@ -236,9 +236,11 @@ export function makeGlobe(canvas, opts) {
           const u = (lonD + 180) / 360,
             v = (90 - lat / D2R) / 180;
           const ti = (Math.min(day.h - 1, Math.floor(v * day.h)) * day.w + Math.min(day.w - 1, Math.floor(u * day.w))) * 4;
-          const cl = clouds
+          let cl = clouds
             ? clouds.d[Math.min(clouds.h - 1, Math.floor(v * clouds.h)) * clouds.w + Math.min(clouds.w - 1, Math.floor(u * clouds.w))] / 255
             : 0;
+          // Ice and snow look like cloud to the satellite: don't stack clouds on ground that's already white.
+          if (cl) cl *= Math.max(0, Math.min(1, 1 - (Math.min(day.d[ti], day.d[ti + 1], day.d[ti + 2]) - 150) / 50));
           const lit = d > 0 ? 0.35 + 0.65 * Math.sqrt(d) : Math.max(0, 0.35 * (1 + d / 0.1)), // 0.1 ≈ 6° below
             dark = Math.min(1, night * 1.2);
           let r = day.d[ti] * lit,

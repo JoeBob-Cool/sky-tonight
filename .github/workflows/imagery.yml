@@ -22,9 +22,6 @@ jobs:
       - run: python3 scripts/imagery.py clouds
         timeout-minutes: 8
         continue-on-error: true
-      - run: python3 scripts/imagery.py static
-        timeout-minutes: 25
-        continue-on-error: true
       - name: Save if changed
         if: always()
         run: |

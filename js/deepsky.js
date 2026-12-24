@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798070944";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798070944";
-import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798070944";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798070944";
-import { sightPeaks } from "./terrain.js?v=1798070944";
-import { loadPeaks, peaksInView } from "./peaks.js?v=1798070944";
-import { declination } from "./vendor/geomag.min.js?v=1798070944";
-import { galacticPlane, makeView } from "./sky3d.js?v=1798070944";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798070944";
-import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798070944";
+import { HOUR } from "./astro.js?v=1798072790";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798072790";
+import { compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798072790";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798072790";
+import { sightPeaks } from "./terrain.js?v=1798072790";
+import { loadPeaks, peaksInView } from "./peaks.js?v=1798072790";
+import { declination } from "./vendor/geomag.min.js?v=1798072790";
+import { galacticPlane, makeView } from "./sky3d.js?v=1798072790";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798072790";
+import { cometAt, cometNeeds, cometsTonight, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798072790";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798070944");
+    const r = await fetch("data/messier.json?v=1798072790");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -312,7 +312,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798070944")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798072790")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -328,7 +328,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798070944")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798072790")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -496,7 +496,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798070944")).json(),
+    const d = await (await fetch("data/stars.json?v=1798072790")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -659,6 +659,10 @@ async function startGlobe(N) {
     get GLOBE() {
       return GLOBE;
     },
+    posM(m) {
+      const R = S.dsNight?.objs.find(R => R.o.m === m);
+      return R ? starAltAz(R.o.ra, R.o.dec, S.ds3dT, observer(S.place)) : null;
+    },
     get PEAKS() {
       return [...PEAKS.values()];
     },
@@ -680,7 +684,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798070944")
+    fetch("data/dss/index.json?v=1798072790")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -705,11 +709,12 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798070944`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798072790`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
   }
+  window.SKYDEBUG3 && (window.SKYDEBUG3.PICSN = out.length);
   return out;
 }
 // Every named peak found around the place, with why it is or isn't labelled, so the labels can be checked.
@@ -892,6 +897,11 @@ function render3dView(N) {
   };
   const keep = VIEW ? { az: VIEW.az, alt: VIEW.alt, fov: VIEW.fov } : {};
   window.SKYDEBUG3 = {
+    posM(m) {
+      const R = S.dsNight?.objs.find(R => R.o.m === m);
+      return R ? starAltAz(R.o.ra, R.o.dec, S.ds3dT, observer(S.place)) : null;
+    },
+
     get VIEW() {
       return VIEW;
     },
