@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798103580";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798103580";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798103580";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798103580";
-import { sightPeaks } from "./terrain.js?v=1798103580";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798103580";
-import { declination } from "./vendor/geomag.min.js?v=1798103580";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798103580";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798103580";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798103580";
+import { HOUR } from "./astro.js?v=1798103891";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798103891";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798103891";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798103891";
+import { sightPeaks } from "./terrain.js?v=1798103891";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798103891";
+import { declination } from "./vendor/geomag.min.js?v=1798103891";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798103891";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798103891";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798103891";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798103580");
+    const r = await fetch("data/messier.json?v=1798103891");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -362,7 +362,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798103580")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798103891")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -378,7 +378,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798103580")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798103891")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -443,6 +443,19 @@ function onOrient(e) {
   if (COMPASS.rel && Math.hypot(v[0], v[1]) > 0.15) {
     // Heading difference between the two frames, followed slowly (about 2 s) so compass jitter is filtered out.
     const d = wrap(azOf(v) - azOf(COMPASS.rel));
+    // Jitter check: how far the compass jumps around the steady heading. Large jumps mean it needs calibrating.
+    if (COMPASS.off != null) {
+      const j = Math.abs(wrap(d - COMPASS.off)) / D2Rc;
+      COMPASS.jit = (COMPASS.jit ?? j) * 0.97 + j * 0.03;
+      const bad = COMPASS.jit > 12;
+      if (bad !== !!COMPASS.bad) {
+        COMPASS.bad = bad;
+        COMPASS.note = bad
+          ? "Compass is jumpy here (metal, magnets or a phone case nearby?) · wave the phone in a figure 8 to calibrate"
+          : COMPASS.okNote;
+        renderDeep();
+      }
+    }
     COMPASS.off = COMPASS.off == null ? d : wrap(COMPASS.off + wrap(d - COMPASS.off) * 0.04);
     return; // movement itself comes from the gyroscope readings
   }
@@ -467,7 +480,7 @@ async function setCompass(on) {
   const evt = "ondeviceorientationabsolute" in window ? "deviceorientationabsolute" : "deviceorientation";
   window.removeEventListener(evt, onOrient);
   window.removeEventListener("deviceorientation", onRel);
-  Object.assign(COMPASS, { on: false, v: null, rel: null, off: null, last: 0, absLast: 0 });
+  Object.assign(COMPASS, { on: false, v: null, rel: null, off: null, last: 0, absLast: 0, jit: null, bad: false });
   if (on) {
     try {
       if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) {
@@ -476,7 +489,8 @@ async function setCompass(on) {
       window.addEventListener(evt, onOrient);
       if (evt === "deviceorientationabsolute") window.addEventListener("deviceorientation", onRel);
       COMPASS.on = true;
-      COMPASS.note = `Compass on · true north (magnetic ${declination(S.place.lat, S.place.lon).toFixed(1)}° corrected) · gyroscope-smoothed · ±10°: wave the phone in a figure 8 to calibrate`;
+      COMPASS.note =
+        COMPASS.okNote = `Compass on · true north (magnetic ${declination(S.place.lat, S.place.lon).toFixed(1)}° corrected) · gyroscope-smoothed · ±10°: wave the phone in a figure 8 to calibrate`;
       setTimeout(() => {
         if (COMPASS.on && !COMPASS.last) {
           COMPASS.note = "No compass readings from this phone or browser";
@@ -565,7 +579,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798103580")).json(),
+    const d = await (await fetch("data/stars.json?v=1798103891")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -754,7 +768,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798103580")
+    fetch("data/dss/index.json?v=1798103891")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -779,7 +793,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798103580`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798103891`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
