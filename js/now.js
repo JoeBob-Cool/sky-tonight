@@ -1,8 +1,8 @@
 // Current conditions panel (Now).
-import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798090278";
-import { placeLabel } from "./data.js?v=1798090278";
-import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, today, zone } from "./core.js?v=1798090278";
-import { drawMoon } from "./moon3d.js?v=1798090278";
+import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798090749";
+import { placeLabel } from "./data.js?v=1798090749";
+import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, today, zone } from "./core.js?v=1798090749";
+import { drawMoon } from "./moon3d.js?v=1798090749";
 
 // ---------- current conditions ----------
 // NWS wind chill formula (°F, mph), used when a source gives temperature and wind but no feels-like.

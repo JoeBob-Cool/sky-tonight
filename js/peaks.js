@@ -17,7 +17,7 @@ function eleOf(v) {
 let SUMMITS = null;
 async function usgsNear(p, km) {
   SUMMITS ??= Promise.all(
-    ["data/summits.json?v=1798090278"].map(u =>
+    ["data/summits.json?v=1798090749"].map(u =>
       fetch(u)
         .then(r => (r.ok ? r.json() : []))
         .catch(() => []),

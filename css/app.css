@@ -2392,8 +2392,12 @@ html.deep main {
   font-size: 13px;
 }
 .optrow input {
+  flex: 0 0 18px;
   width: 18px;
   height: 18px;
+  min-height: 0; /* the app's text boxes are 44px tall; checkboxes here must not be */
+  padding: 0;
+  margin: 0;
   accent-color: var(--accent);
   margin-top: 1px;
 }
@@ -2498,4 +2502,41 @@ body.full3 {
 }
 body.full3 #modebar {
   display: none;
+}
+/* Sub-settings: indented under their parent with a joining line from the parent's box to each child's box. */
+.optgrp > .optrow {
+  position: relative;
+}
+.optgrp > .optrow::after {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 26px;
+  bottom: 0;
+  border-left: 1.5px solid var(--track);
+}
+.optkids {
+  margin-left: 26px;
+}
+.optkids .optrow {
+  position: relative;
+}
+.optkids .optrow::before {
+  content: "";
+  position: absolute;
+  left: -11px;
+  top: 0;
+  width: 13px;
+  height: 17px;
+  border-left: 1.5px solid var(--track);
+  border-bottom: 1.5px solid var(--track);
+  border-bottom-left-radius: 5px;
+}
+.optkids .optrow:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: -11px;
+  top: 17px;
+  bottom: 0;
+  border-left: 1.5px solid var(--track);
 }
