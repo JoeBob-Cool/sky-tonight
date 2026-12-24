@@ -1,11 +1,12 @@
 // Other section: extra weather views and their maps.
-import { HOUR, RAD, dayOf } from "./astro.js?v=1798153435";
-import { placeLabel, uvCat } from "./data.js?v=1798153435";
-import { $, F, S, clock, dirName, esc, hourOnly, store, today, wkday, zone } from "./core.js?v=1798153435";
-import { uvSummary } from "./forecast.js?v=1798153435";
-import { GRID, grid, inside, rampAt, rampCss } from "./map.js?v=1798153435";
-import { miles } from "./now.js?v=1798153435";
-import { bearing, tzClock } from "./tap.js?v=1798153435";
+import { addFull } from "./mapfull.js?v=1798155558";
+import { HOUR, RAD, dayOf } from "./astro.js?v=1798155558";
+import { placeLabel, uvCat } from "./data.js?v=1798155558";
+import { $, F, S, clock, dirName, esc, hourOnly, store, today, wkday, zone } from "./core.js?v=1798155558";
+import { uvSummary } from "./forecast.js?v=1798155558";
+import { GRID, grid, inside, rampAt, rampCss } from "./map.js?v=1798155558";
+import { miles } from "./now.js?v=1798155558";
+import { bearing, tzClock } from "./tap.js?v=1798155558";
 
 // ---------- Other: CAPE, freezing level, pressure, fog, cloud base, wind confidence, tides and waves ----------
 export const OT = { kind: store.get("other", "cape"), cache: {} };
@@ -374,6 +375,7 @@ export async function renderOtherMap() {
   if (!L) return;
   if (!OM.map) {
     OM.map = L.map("omap", { zoomSnap: 0.5 }).setView([S.place.lat, S.place.lon], 6);
+    addFull(OM.map);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 12,
       className: "base",

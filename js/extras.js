@@ -194,7 +194,8 @@ function banner() {
 }
 // Elements dance and get rainbow borders; re-checked every second so whatever comes on screen later (scrolling,
 // switching between Weather and Deep sky, lists redrawn) joins in, up to 120 at a time.
-const PICK = ".chip, .card, button, #modebar, .fact, .uvchip, .pl, .dsitem, .dsrow, .tile, .evrow, .chip3, .card3, .pklist, details, select, input[type=search]";
+const PICK =
+  ".chip, .card, button, #modebar, .fact, .uvchip, .pl, .dsitem, .dsrow, .tile, .evrow, .chip3, .card3, .pklist, details, select, input[type=search]";
 let tagTimer = null;
 function tag(el) {
   el.classList.add("pmx");

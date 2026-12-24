@@ -1,10 +1,11 @@
 // Main map: radar, satellite, cloud loop and the More maps layers.
-import { DAY, HOUR, dayOf } from "./astro.js?v=1798153435";
-import { LP_YEAR, lpZones, radarFrames } from "./data.js?v=1798153435";
-import { $, S, clock, esc, md, store, today, wkday, zone } from "./core.js?v=1798153435";
-import { pct } from "./events.js?v=1798153435";
-import { OM } from "./other.js?v=1798153435";
-import { tapPoint } from "./tap.js?v=1798153435";
+import { addFull } from "./mapfull.js?v=1798155558";
+import { DAY, HOUR, dayOf } from "./astro.js?v=1798155558";
+import { LP_YEAR, lpZones, radarFrames } from "./data.js?v=1798155558";
+import { $, S, clock, esc, md, store, today, wkday, zone } from "./core.js?v=1798155558";
+import { pct } from "./events.js?v=1798155558";
+import { OM } from "./other.js?v=1798155558";
+import { tapPoint } from "./tap.js?v=1798155558";
 
 // ---------- map ----------
 export const MAP = { map: null, radar: [], frame: 0, timer: null, sat: store.get("sat", "geo"), on: { radar: true } };
@@ -13,6 +14,7 @@ export async function initMap() {
   const L = window.L,
     p = S.place;
   MAP.map = L.map("mapBox", { zoomControl: true, attributionControl: true }).setView([p.lat, p.lon], 6);
+  addFull(MAP.map);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 12,
     className: "base",

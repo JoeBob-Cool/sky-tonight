@@ -1,7 +1,7 @@
 // Realistic moon: NASA's LRO color map and elevation map on a sphere, lit from the Sun's true direction,
 // turned to the Moon's true orientation (optical libration and position angle of its axis, Meeus ch. 53).
 // Drawn with WebGL on the phone; the two maps (about 0.55 MB) download once and are then cached.
-import { DAY } from "./astro.js?v=1798153435";
+import { DAY } from "./astro.js?v=1798155558";
 
 const RAD = Math.PI / 180,
   sin = x => Math.sin(x * RAD),
@@ -199,7 +199,9 @@ async function render(canvas, ms, px, st, base, after) {
 // Draws the Moon for time ms into canvas. Resolves true when drawn, false if this phone can't (the caller keeps the simple moon).
 export async function drawMoon(canvas, ms, base = "") {
   try {
-    const px = Math.round(canvas.clientWidth * Math.min(3, devicePixelRatio || 1));
+    const px = Math.round(
+      canvas.clientWidth * Math.min(4, (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.zoom) || 1)),
+    );
     if (!px) return false;
     await render(canvas, ms, px, ST, base);
     return true;
@@ -217,7 +219,9 @@ export function drawMoonCopy(target, ms) {
   // One at a time: the offscreen renderer is shared, so draws must not interleave.
   const job = OFF.q.then(async () => {
     try {
-      const px = Math.round((target.clientWidth || 96) * Math.min(3, devicePixelRatio || 1));
+      const px = Math.round(
+        (target.clientWidth || 96) * Math.min(4, (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.zoom) || 1)),
+      );
       offCanvas ??= document.createElement("canvas");
       await render(offCanvas, ms, px, OFF, "", () => {
         target.width = target.height = px;

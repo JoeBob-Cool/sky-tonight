@@ -1,8 +1,9 @@
 // Aurora view (NOAA SWPC).
-import { HOUR, dayOf } from "./astro.js?v=1798153435";
-import { loadAurora, ovAt } from "./data.js?v=1798153435";
-import { $, S, clock, esc, today, wkday, zone } from "./core.js?v=1798153435";
-import { renderTonight } from "./tonight.js?v=1798153435";
+import { addFull } from "./mapfull.js?v=1798155558";
+import { HOUR, dayOf } from "./astro.js?v=1798155558";
+import { loadAurora, ovAt } from "./data.js?v=1798155558";
+import { $, S, clock, esc, today, wkday, zone } from "./core.js?v=1798155558";
+import { renderTonight } from "./tonight.js?v=1798155558";
 
 // ---------- aurora (NOAA SWPC) ----------
 export const AUR = { data: null, at: 0, map: null, overlay: null };
@@ -126,6 +127,7 @@ export function drawOval() {
     [Math.min(top, bot), p.lon - 35],
     [Math.max(top, bot), p.lon + 35],
   ]);
+  addFull(AUR.map);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 8,
     className: "base",

@@ -55,7 +55,7 @@ export function makeView(canvas, opts) {
     H = 0,
     dpr = 1;
   function size() {
-    dpr = window.devicePixelRatio || 1;
+    dpr = (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.zoom) || 1); // the page may be CSS-zoomed (big touch screens): count that too, or the picture is stretched and blurry
     W = canvas.clientWidth;
     H = canvas.clientHeight;
     canvas.width = Math.round(W * dpr);

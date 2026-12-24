@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 2048×1024 longitude–latitude grid 
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798153435")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798155558")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -60,11 +60,11 @@ export async function loadTextures(want, ms) {
   if (want.day && (!TEX.day || TEX.month !== m))
     // This month's picture when the Imagery job has made it, otherwise the year-round Blue Marble.
     jobs.push(
-      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798153435`)
-        .then(t => t ?? pix("data/earth/day.jpg?v=1798153435"))
+      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798155558`)
+        .then(t => t ?? pix("data/earth/day.jpg?v=1798155558"))
         .then(t => ((TEX.day = t), (TEX.month = m))),
     );
-  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798153435", true).then(t => (TEX.lights = t)));
+  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798155558", true).then(t => (TEX.lights = t)));
   if (want.clouds && !TEX.clouds) {
     jobs.push(pix("data/earth/clouds.jpg?v=" + Math.floor(Date.now() / 36e5), true).then(t => (TEX.clouds = t)));
     jobs.push(
@@ -105,7 +105,7 @@ export function makeGlobe(canvas, opts) {
     H = 0,
     dpr = 1;
   const size = () => {
-    dpr = window.devicePixelRatio || 1;
+    dpr = (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.zoom) || 1); // the page may be CSS-zoomed (big touch screens): count that too, or the picture is stretched and blurry
     W = canvas.clientWidth;
     H = canvas.clientHeight;
     canvas.width = Math.round(W * dpr);
