@@ -182,51 +182,55 @@ const D2R_T = Math.PI / 180;
 // the eye's horizontal). The full skyline is the farthest layer.
 export const BANDS_KM = [0.7, 2, 5, 12];
 const bandRows = () => BANDS_KM.map(() => new Array(360).fill(-90));
-// Ground shading (3D look): for each whole degree of azimuth and each ½° of height from −30° to +25°, the slope
-// and facing of the land that line of sight lands on, and how far away it is. Packed one byte each (facing in 16
-// directions × slope in 4° steps; distance as a log class), so a place's shading is about 100 KB saved with its skyline.
+// Ground shading (3D look): for each whole degree of azimuth and each ½° of height from −30° to +25°, the
+// direction the land faces where that line of sight lands (its surface normal), and how far away it is. The slope is
+// measured across the patch of land the cell covers (wider when farther away), so distant cells aren't speckled by
+// single noisy pixels. Stored as two signed bytes (east and north tilt) plus a distance class: about 120 KB a place.
 export const SHADE_A0 = -30,
   SHADE_STEP = 0.5,
   SHADE_N = 110;
 function shadeGrid() {
-  return { norm: new Uint8Array(360 * SHADE_N).fill(255), dist: new Uint8Array(360 * SHADE_N) };
+  return { nx: new Int8Array(360 * SHADE_N), ny: new Int8Array(360 * SHADE_N), dist: new Uint8Array(360 * SHADE_N).fill(255) };
 }
 // Fill the bins a ray newly reveals (between the old and new highest angles) with the land at this point.
-function shadeFill(G, az, prev, a, d, la, lo, H, e) {
+function shadeFill(G, az, prev, a, d, la, lo, H, base) {
   const b0 = Math.max(0, Math.ceil((prev - SHADE_A0) / SHADE_STEP - 0.5)),
     b1 = Math.min(SHADE_N - 1, Math.floor((a - SHADE_A0) / SHADE_STEP - 0.5));
   if (b1 < b0) return;
+  // Half a cell's width at this distance (½° ≈ 0.0087 rad), never finer than the tiles themselves.
+  const e = Math.max(base, d * 0.0044);
   const [la1, lo1] = dest(la, lo, 90, e),
     [la2, lo2] = dest(la, lo, 270, e),
     [la3, lo3] = dest(la, lo, 0, e),
     [la4, lo4] = dest(la, lo, 180, e);
   const gx = (H(la1, lo1) - H(la2, lo2)) / (2 * e),
     gy = (H(la3, lo3) - H(la4, lo4)) / (2 * e);
-  let code = 0;
+  let nx = 0,
+    ny = 0;
   if (isFinite(gx) && isFinite(gy)) {
-    const slope = Math.atan(Math.hypot(gx, gy)) / D2R_T,
-      aspect = ((Math.atan2(-gx, -gy) / D2R_T + 360) % 360) / 22.5; // the way the slope faces (downhill)
-    code = (Math.round(aspect) % 16) * 16 + Math.min(15, Math.round(slope / 4));
+    const m = Math.hypot(gx, gy, 1);
+    nx = Math.round((-gx / m) * 127);
+    ny = Math.round((-gy / m) * 127);
   }
   const dc = Math.max(0, Math.min(15, Math.round(Math.log2(Math.max(100, d) / 100) * 2)));
   for (let b = b0; b <= b1; b++) {
-    G.norm[az * SHADE_N + b] = code;
+    G.nx[az * SHADE_N + b] = nx;
+    G.ny[az * SHADE_N + b] = ny;
     G.dist[az * SHADE_N + b] = dc;
   }
 }
+const pack = u8 => {
+  let s = "";
+  for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+  return btoa(s);
+};
 function packShade(G) {
-  let norm = "",
-    dist = "";
-  for (let i = 0; i < G.norm.length; i += 8192) {
-    norm += String.fromCharCode.apply(null, G.norm.subarray(i, i + 8192));
-    dist += String.fromCharCode.apply(null, G.dist.subarray(i, i + 8192));
-  }
-  return { a0: SHADE_A0, step: SHADE_STEP, n: SHADE_N, norm: btoa(norm), dist: btoa(dist) };
+  return { v: 2, a0: SHADE_A0, step: SHADE_STEP, n: SHADE_N, nx: pack(new Uint8Array(G.nx.buffer)), ny: pack(new Uint8Array(G.ny.buffer)), dist: pack(G.dist) };
 }
 export function unpackShade(sh) {
-  if (!sh?.norm) return null;
+  if (sh?.v !== 2) return null;
   const un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-  return { a0: sh.a0, step: sh.step ?? 1, n: sh.n, norm: un(sh.norm), dist: un(sh.dist) };
+  return { a0: sh.a0, step: sh.step, n: sh.n, nx: new Int8Array(un(sh.nx).buffer), ny: new Int8Array(un(sh.ny).buffer), dist: un(sh.dist) };
 }
 // The skyline: for each whole degree of azimuth, the highest angle (deg) of the land above the eye's horizontal.
 // On a weak connection a rough skyline comes first from fewer, coarser tiles (about a third of the download),
@@ -234,8 +238,8 @@ export function unpackShade(sh) {
 const UPGRADING = new Set();
 export async function horizonProfile(p) {
   const tag = p.lat.toFixed(3) + "," + p.lon.toFixed(3),
-    key = "sky.hz.v4." + tag,
-    qkey = "sky.hz.q4." + tag;
+    key = "sky.hz.v5." + tag,
+    qkey = "sky.hz.q5." + tag;
   const saved = k => {
     try {
       return JSON.parse(localStorage.getItem(k) || "null");
@@ -335,7 +339,7 @@ export function profileFrom(p, near, far) {
 // three rays (−⅓°, 0, +⅓°) so narrow summits between degrees aren't missed. Roughly 8–12 MB of tiles the first time
 // per place (then cached as 360 numbers, like the standard skyline) and a second or two of work on the phone.
 export async function horizonProfilePrecise(p) {
-  const key = "sky.hz.p4." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
+  const key = "sky.hz.p5." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
   try {
     const hit = JSON.parse(localStorage.getItem(key) || "null");
     if (hit) return hit;
