@@ -12,13 +12,13 @@ import {
   nwsPoint,
   placeLabel,
   searchPlaces,
-} from "./data.js?v=1798133362";
-import "./extras.js?v=1798133362";
-import { $, F, S, esc, store } from "./core.js?v=1798133362";
-import { showMilkyWay } from "./milkyway.js?v=1798133362";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798133362";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798133362";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798133362";
+} from "./data.js?v=1798139825";
+import "./extras.js?v=1798139825";
+import { $, F, S, esc, store } from "./core.js?v=1798139825";
+import { showMilkyWay } from "./milkyway.js?v=1798139825";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798139825";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798139825";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798139825";
 import {
   EX,
   GRID,
@@ -35,12 +35,12 @@ import {
   showExtra,
   stopLoop,
   toggleLayer,
-} from "./map.js?v=1798133362";
-import { renderNow } from "./now.js?v=1798133362";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798133362";
-import { renderTonight } from "./tonight.js?v=1798133362";
-import "./tap.js?v=1798133362"; // tap-for-details listener
-import { showDeep } from "./deepsky.js?v=1798133362";
+} from "./map.js?v=1798139825";
+import { renderNow } from "./now.js?v=1798139825";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798139825";
+import { renderTonight } from "./tonight.js?v=1798139825";
+import "./tap.js?v=1798139825"; // tap-for-details listener
+import { showDeep } from "./deepsky.js?v=1798139825";
 
 // ---------- loading ----------
 function status(text, err) {
@@ -141,8 +141,9 @@ function parseLatLon(q) {
   let m = t.match(/^([-+]?\d{1,2}(?:\.\d+)?)\s*[°]?\s*([NS])?[\s,;]+([-+]?\d{1,3}(?:\.\d+)?)\s*[°]?\s*([EW])?$/);
   let lat, lon;
   if (m) {
-    lat = +m[1] * (m[2] === "S" ? -1 : 1);
-    lon = +m[3] * (m[4] === "W" ? -1 : 1);
+    // A letter (N/S/E/W) decides the side even if a minus sign is typed too ("-82.37° W" is still west).
+    lat = m[2] ? Math.abs(+m[1]) * (m[2] === "S" ? -1 : 1) : +m[1];
+    lon = m[4] ? Math.abs(+m[3]) * (m[4] === "W" ? -1 : 1) : +m[3];
   } else {
     const parts = [...t.matchAll(/(\d{1,3})\s*[°D\s]\s*(\d{1,2}(?:\.\d+)?)?\s*['′M]?\s*(\d{1,2}(?:\.\d+)?)?\s*["″S]?\s*([NSEW])/g)];
     if (parts.length !== 2) return null;
