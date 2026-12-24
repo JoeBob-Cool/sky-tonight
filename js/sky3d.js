@@ -281,25 +281,18 @@ export function makeView(canvas, opts) {
         }
       }
       ctx.textAlign = "left";
-      // Peak labels: closer peaks first; a farther peak in the same line of sight is stacked above the closer one.
+      // Peaks: a small mountain mark on each one; tap a mark to see its name, height and distance (or turn on
+      // "always show peak names" to label them all, closer peaks first, farther ones in the same line stacked above).
       const placed = [];
-      for (const k of [...(S.peaks || [])].sort((a, b) => a.km - b.km)) {
-        const top = proj(B, k.az, k.alt);
-        if (!top || top[2] < 0.1) continue;
-        let tier = 0;
-        while (placed.some(q => q.tier === tier && Math.abs(q.x - top[0]) < 26)) tier++;
-        placed.push({ x: top[0], tier });
+      V.peakHits = [];
+      const label = (k, top, tier) => {
         const ty = top[1] - 22 - tier * 68; // room for the slanted label below it
         ctx.strokeStyle = "rgba(233,217,154,.55)";
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(top[0], top[1]);
+        ctx.moveTo(top[0], top[1] - 7);
         ctx.lineTo(top[0], ty);
         ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(top[0], top[1], 1.8, 0, 2 * Math.PI);
-        ctx.fillStyle = "rgba(233,217,154,.9)";
-        ctx.fill();
         ctx.save();
         ctx.translate(top[0], ty);
         ctx.rotate(-Math.PI / 3);
@@ -310,7 +303,61 @@ export function makeView(canvas, opts) {
         ctx.fillStyle = "rgba(200,210,225,.75)";
         ctx.fillText(`${Math.round(k.ele * 3.281).toLocaleString()} ft · ${k.km.toFixed(0)} km`, 2, 11);
         ctx.restore();
+      };
+      const card = (k, top) => {
+        const l1 = k.name,
+          l2 = `${Math.round(k.ele * 3.281).toLocaleString()} ft · ${(k.km / 1.609).toFixed(1)} mi · ${Math.round(k.az)}°`,
+          l3 = k.blocking ? "On your skyline" : "Behind the skyline (its top shows above nearer land)";
+        ctx.font = "600 12px system-ui, sans-serif";
+        const w1 = ctx.measureText(l1).width;
+        ctx.font = "11px system-ui, sans-serif";
+        const w = Math.max(w1, ctx.measureText(l2).width, ctx.measureText(l3).width) + 16,
+          h = 50;
+        let x = Math.max(6, Math.min(W - w - 54, top[0] - w / 2)), // clear of the zoom buttons
+          y = top[1] - 14 - h;
+        if (y < 6) y = top[1] + 12;
+        ctx.fillStyle = "rgba(15,22,34,.92)";
+        ctx.strokeStyle = "rgba(233,217,154,.7)";
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(x, y, w, h, 8) : ctx.rect(x, y, w, h);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#f0e4b4";
+        ctx.font = "600 12px system-ui, sans-serif";
+        ctx.fillText(l1, x + 8, y + 16);
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillStyle = "rgba(210,220,235,.9)";
+        ctx.fillText(l2, x + 8, y + 31);
+        ctx.fillStyle = "rgba(180,195,215,.75)";
+        ctx.fillText(l3, x + 8, y + 44);
+      };
+      let sel = null;
+      for (const k of [...(S.peaks || [])].sort((a, b) => a.km - b.km)) {
+        const top = proj(B, k.az, k.alt);
+        if (!top || top[2] < 0.1) continue;
+        const id = k.name + k.lat;
+        V.peakHits.push({ x: top[0], y: top[1] - 4, id });
+        const on = V.peakSel === id;
+        // The mark: a tiny filled mountain on the summit (brighter when picked).
+        ctx.beginPath();
+        ctx.moveTo(top[0] - 5, top[1] + 1);
+        ctx.lineTo(top[0], top[1] - 7);
+        ctx.lineTo(top[0] + 5, top[1] + 1);
+        ctx.closePath();
+        ctx.fillStyle = on ? "#f3dc8a" : k.blocking ? "rgba(233,217,154,.85)" : "rgba(233,217,154,.5)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(10,16,26,.8)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        if (S.peakNames) {
+          let tier = 0;
+          while (placed.some(q => q.tier === tier && Math.abs(q.x - top[0]) < 26)) tier++;
+          placed.push({ x: top[0], tier });
+          label(k, top, tier);
+        }
+        if (on) sel = [k, top];
       }
+      if (sel) card(sel[0], sel[1]); // drawn last so it sits on top
     }
     // Compass labels on the horizon.
     ctx.font = "600 13px system-ui, sans-serif";
@@ -458,8 +505,18 @@ export function makeView(canvas, opts) {
       const r = canvas.getBoundingClientRect(),
         x = e.clientX - r.left,
         y = e.clientY - r.top;
-      const h = V.hits.map(p => ({ ...p, d: Math.hypot(p.x - x, p.y - y) })).sort((a, b) => a.d - b.d)[0];
-      if (h && h.d < 28) V.onPick?.(h.key);
+      // A peak mark within reach is picked first (tap again to hide its card); otherwise objects as before.
+      const pk = (V.peakHits || []).map(p => ({ ...p, d: Math.hypot(p.x - x, p.y - y) })).sort((a, b) => a.d - b.d)[0];
+      if (pk && pk.d < 22) {
+        V.peakSel = V.peakSel === pk.id ? null : pk.id;
+        draw();
+      } else {
+        const had = V.peakSel;
+        V.peakSel = null;
+        const h = V.hits.map(p => ({ ...p, d: Math.hypot(p.x - x, p.y - y) })).sort((a, b) => a.d - b.d)[0];
+        if (h && h.d < 28) V.onPick?.(h.key);
+        else if (had) draw();
+      }
     }
     start = null;
   };
