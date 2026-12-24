@@ -12,13 +12,13 @@ import {
   nwsPoint,
   placeLabel,
   searchPlaces,
-} from "./data.js?v=1798103413";
-import "./extras.js?v=1798103413";
-import { $, F, S, esc, store } from "./core.js?v=1798103413";
-import { showMilkyWay } from "./milkyway.js?v=1798103413";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798103413";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798103413";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798103413";
+} from "./data.js?v=1798103580";
+import "./extras.js?v=1798103580";
+import { $, F, S, esc, store } from "./core.js?v=1798103580";
+import { showMilkyWay } from "./milkyway.js?v=1798103580";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798103580";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798103580";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798103580";
 import {
   EX,
   GRID,
@@ -35,12 +35,12 @@ import {
   showExtra,
   stopLoop,
   toggleLayer,
-} from "./map.js?v=1798103413";
-import { renderNow } from "./now.js?v=1798103413";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798103413";
-import { renderTonight } from "./tonight.js?v=1798103413";
-import "./tap.js?v=1798103413"; // tap-for-details listener
-import { showDeep } from "./deepsky.js?v=1798103413";
+} from "./map.js?v=1798103580";
+import { renderNow } from "./now.js?v=1798103580";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798103580";
+import { renderTonight } from "./tonight.js?v=1798103580";
+import "./tap.js?v=1798103580"; // tap-for-details listener
+import { showDeep } from "./deepsky.js?v=1798103580";
 
 // ---------- loading ----------
 function status(text, err) {
@@ -114,6 +114,14 @@ function renderSaved() {
 async function findPlaces() {
   const q = $("placeIn").value.trim();
   if (!q) return;
+  const ll = parseLatLon(q);
+  if (ll) {
+    $("placeMsg").textContent = "";
+    const n = await nameSpot(ll.lat, ll.lon).catch(() => ({ name: "My location" }));
+    const name = n.name === "My location" || !n.name ? ll.lat.toFixed(4) + ", " + ll.lon.toFixed(4) : "Near " + n.name;
+    showResults([{ id: "c" + Date.now(), ...n, name, lat: ll.lat, lon: ll.lon }]);
+    return;
+  }
   if (/jane\s*bald|roan/i.test(q)) {
     showResults([JANE]);
     return;
@@ -126,6 +134,27 @@ async function findPlaces() {
   } catch (e) {
     $("placeMsg").textContent = "Search failed: " + e.message;
   }
+}
+// Coordinates typed as decimals ("36.1048, -82.1206") or degrees-minutes-seconds ("36°06'17"N 82°07'14"W").
+function parseLatLon(q) {
+  const t = q.trim().toUpperCase();
+  let m = t.match(/^([-+]?\d{1,2}(?:\.\d+)?)\s*[°]?\s*([NS])?[\s,;]+([-+]?\d{1,3}(?:\.\d+)?)\s*[°]?\s*([EW])?$/);
+  let lat, lon;
+  if (m) {
+    lat = +m[1] * (m[2] === "S" ? -1 : 1);
+    lon = +m[3] * (m[4] === "W" ? -1 : 1);
+  } else {
+    const parts = [...t.matchAll(/(\d{1,3})\s*[°D\s]\s*(\d{1,2}(?:\.\d+)?)?\s*['′M]?\s*(\d{1,2}(?:\.\d+)?)?\s*["″S]?\s*([NSEW])/g)];
+    if (parts.length !== 2) return null;
+    const dms = x => (+x[1] + (+x[2] || 0) / 60 + (+x[3] || 0) / 3600) * (/[SW]/.test(x[4]) ? -1 : 1);
+    const a = parts.find(x => /[NS]/.test(x[4])),
+      b = parts.find(x => /[EW]/.test(x[4]));
+    if (!a || !b) return null;
+    lat = dms(a);
+    lon = dms(b);
+  }
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
+  return { lat: +lat.toFixed(5), lon: +lon.toFixed(5) };
 }
 let found = [];
 function showResults(list) {
@@ -206,6 +235,7 @@ function render() {
 {
   $("placeBtn").addEventListener("click", () => {
     renderSaved();
+    $("eyeIn").value = Math.round((S.place.eye ?? 2) * 3.281);
     $("placeMsg").textContent = "";
     $("placeDlg").showModal();
   });
@@ -217,6 +247,24 @@ function render() {
     }
   });
   $("gpsBtn").addEventListener("click", useGps);
+  $("eyeBtn").addEventListener("click", () => {
+    const ft = parseFloat($("eyeIn").value);
+    if (!(ft >= 0 && ft <= 2000)) {
+      $("placeMsg").textContent = "Enter a height from 0 to 2,000 ft.";
+      return;
+    }
+    const eye = +(ft / 3.281).toFixed(1),
+      p = { ...S.place, eye };
+    const i = S.saved.findIndex(x => x.lat === p.lat && x.lon === p.lon);
+    if (i >= 0) {
+      S.saved[i] = { ...S.saved[i], eye };
+      store.set("saved", S.saved);
+    }
+    setPlace(p);
+    $("placeMsg").textContent = `Eye height set to ${Math.round(ft)} ft above the ground here. The skyline and peaks will update.`;
+  });
+  // "Use this spot" from a map tap.
+  document.addEventListener("use-place", e => setPlace(e.detail));
   $("followLoc").addEventListener("change", e => setFollow(e.target.checked));
   if (store.get("followLoc", false)) setFollow(true);
   $("placeForm").addEventListener("click", e => {

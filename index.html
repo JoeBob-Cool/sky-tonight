@@ -6,13 +6,13 @@
     <title>Sky Tonight</title>
     <meta name="description" content="Weather, sun and moon times, twilight, radar, clouds and astrophotography events for any place." />
     <meta name="theme-color" content="#1B2633" />
-    <link rel="manifest" href="manifest.json?v=1798103413" />
+    <link rel="manifest" href="manifest.json?v=1798103580" />
     <link rel="icon" href="icons/icon-192.png" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-    <link rel="stylesheet" href="css/app.css?v=1798103413" />
+    <link rel="stylesheet" href="css/app.css?v=1798103580" />
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -276,11 +276,22 @@
           <span><b>Follow my location</b><small>Keeps the place on your phone's GPS position as you move</small></span></label
         >
         <button type="button" id="gpsBtn" class="wide">Use my location</button>
-        <label for="placeIn">Find a town</label>
+        <label for="placeIn">Find a town, or type coordinates</label>
         <div class="row">
-          <input id="placeIn" type="search" placeholder="Boone, NC" autocomplete="off" /><button type="button" id="findBtn">Find</button>
+          <input id="placeIn" type="search" placeholder="Boone, NC  or  36.1048, -82.1206" autocomplete="off" /><button
+            type="button"
+            id="findBtn"
+          >
+            Find
+          </button>
         </div>
         <div id="results"></div>
+        <label for="eyeIn">Eye height above the ground <small>(for the skyline and peaks)</small></label>
+        <div class="row">
+          <input id="eyeIn" type="number" inputmode="decimal" min="0" max="2000" step="1" /><span class="unit">ft</span
+          ><button type="button" id="eyeBtn">Set</button>
+        </div>
+        <p class="note">Tip: tap any spot on the map and choose “Use this spot” to put the place exactly there.</p>
         <p class="note" id="placeMsg"></p>
         <button value="close" class="wide ghost">Close</button>
       </form>
@@ -288,6 +299,6 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="js/vendor/astronomy.min.js"></script>
-    <script type="module" src="js/app.js?v=1798103413"></script>
+    <script type="module" src="js/app.js?v=1798103580"></script>
   </body>
 </html>

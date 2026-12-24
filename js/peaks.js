@@ -17,7 +17,7 @@ function eleOf(v) {
 let SUMMITS = null;
 async function usgsNear(p, km) {
   SUMMITS ??= Promise.all(
-    ["data/summits.json?v=1798103413"].map(u =>
+    ["data/summits.json?v=1798103580"].map(u =>
       fetch(u)
         .then(r => (r.ok ? r.json() : []))
         .catch(() => []),
@@ -132,7 +132,7 @@ async function loadOsm(p, radiusKm) {
 // skyline (not hidden behind nearer ground) are kept, highest first.
 export function peaksInView(p, list, hz) {
   if (!list?.length) return [];
-  const h0 = hz?.h0 ?? (p.elev ?? 0) + 2;
+  const h0 = hz?.h0 ?? (p.elev ?? 0) + (p.eye ?? 2);
   return (
     list
       .map(k => {

@@ -1,9 +1,9 @@
 // Tap any map point for that spot's details.
-import { HOUR, RAD, moonUp, sunAlt } from "./astro.js?v=1798103413";
-import { lpAt, nameSpot } from "./data.js?v=1798103413";
-import { S, clock, deg, dirName, esc, span, spd, store } from "./core.js?v=1798103413";
-import { EX, GRID, LOOP, MAP, SAT } from "./map.js?v=1798103413";
-import { miles } from "./now.js?v=1798103413";
+import { HOUR, RAD, moonUp, sunAlt } from "./astro.js?v=1798103580";
+import { lpAt, nameSpot } from "./data.js?v=1798103580";
+import { S, clock, deg, dirName, esc, span, spd, store } from "./core.js?v=1798103580";
+import { EX, GRID, LOOP, MAP, SAT } from "./map.js?v=1798103580";
+import { miles } from "./now.js?v=1798103580";
 
 // ---------- tap any map for that point's details ----------
 export const PT = { cache: new Map(), last: 0 };
@@ -150,9 +150,22 @@ export async function tapPoint(map, ll) {
   if (lp.status === "fulfilled" && lp.value)
     lines.push(`Sky: ${lp.value.mpsas.toFixed(2)} mag/arcsec² <small>(light pollution atlas, zone ${lp.value.zone})</small>`);
   if (MAP.sat && SAT[MAP.sat]?.at && !EX.kind) lines.push(`<small>Satellite picture from ${clock(SAT[MAP.sat].at)}</small>`);
-  lines.push(`<button class="mini" data-save-pt="${lat.toFixed(4)},${lon.toFixed(4)}">☆ Save place</button>`);
+  lines.push(
+    `<button class="mini" data-use-pt="${lat.toFixed(5)},${lon.toFixed(5)}">◎ Use this spot</button> <button class="mini" data-save-pt="${lat.toFixed(4)},${lon.toFixed(4)}">☆ Save place</button>`,
+  );
   pop.setContent(`<div class="pt">${lines.map(x => `<p>${x}</p>`).join("")}</div>`);
 }
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-use-pt]");
+  if (!b) return;
+  const [lat, lon] = b.dataset.usePt.split(",").map(Number);
+  b.textContent = "Moving here…";
+  b.disabled = true;
+  const n = await nameSpot(lat, lon).catch(() => ({ name: "My location" }));
+  const name = n.name === "My location" || !n.name ? lat.toFixed(4) + ", " + lon.toFixed(4) : "Near " + n.name;
+  document.dispatchEvent(new CustomEvent("use-place", { detail: { id: "c" + Date.now(), ...n, name, lat, lon } }));
+  window.L && b.closest(".leaflet-popup") && b.textContent && (b.textContent = "◉ Using this spot");
+});
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-save-pt]");
   if (!b) return;

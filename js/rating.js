@@ -1,4 +1,4 @@
-import { horizonProfile, horizonProfilePrecise, horizonAt } from "./terrain.js?v=1798103413";
+import { horizonProfile, horizonProfilePrecise, horizonAt } from "./terrain.js?v=1798103580";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -733,7 +733,7 @@ export function rateEvent(e, place, env) {
 
 // ---------- data for the ratings (fetched once per place, cached) ----------
 const CACHE = new Map();
-const keyOf = p => p.lat.toFixed(2) + "," + p.lon.toFixed(2);
+const keyOf = p => p.lat.toFixed(2) + "," + p.lon.toFixed(2) + (p.eye != null ? "|e" + p.eye.toFixed(1) : "");
 async function getJSON(u) {
   const r = await fetch(u);
   if (!r.ok) throw new Error(r.status);

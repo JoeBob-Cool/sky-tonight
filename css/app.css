@@ -2643,3 +2643,11 @@ body.pmx-on .pmx {
     color: #a77bff;
   }
 }
+.dlg .unit {
+  align-self: center;
+  padding: 0 0.4rem;
+  color: var(--dim, #9aa);
+}
+.dlg #eyeIn {
+  max-width: 6rem;
+}

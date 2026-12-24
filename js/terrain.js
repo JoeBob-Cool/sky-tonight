@@ -9,7 +9,7 @@ const NEAR_Z = 11,
   FAR_Z = 10,
   NEAR_KM = 5,
   FAR_KM = 30,
-  EYE_M = 2;
+  EYE_M = 2; // default eye height above the ground; a place can set its own (p.eye, meters: tripod, deck, tower)
 const tileUrl = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 const TILES = new Map();
 // Connection check for "rough skyline first": the browser's own estimate (Chrome/Android: type, round-trip time,
@@ -119,7 +119,7 @@ export async function sightPeaks(p, h0, list) {
   // Eye height: the passed skyline value when known, else the ground under the place (same rule as the skyline).
   if (!(h0 > -500)) {
     const g = fine(p.lat, p.lon);
-    h0 = Math.max(isNaN(g) ? -1e9 : g, p.elev ?? -1e9) + EYE_M;
+    h0 = Math.max(isNaN(g) ? -1e9 : g, p.elev ?? -1e9) + (p.eye ?? EYE_M);
   }
   if (!(h0 > -500)) throw new Error("no ground height here");
   const out = [];
@@ -187,7 +187,7 @@ const bandRows = () => BANDS_KM.map(() => new Array(360).fill(-90));
 // then the full one is built in the background once the signal allows, and the app updates itself.
 const UPGRADING = new Set();
 export async function horizonProfile(p) {
-  const tag = p.lat.toFixed(3) + "," + p.lon.toFixed(3),
+  const tag = p.lat.toFixed(3) + "," + p.lon.toFixed(3) + (p.eye != null && p.eye !== EYE_M ? "|e" + p.eye.toFixed(1) : ""),
     key = "sky.hz.v6." + tag,
     qkey = "sky.hz.q6." + tag;
   const saved = k => {
@@ -255,7 +255,7 @@ function upgradeLater(p, key, qkey) {
 export function profileFrom(p, near, far) {
   const ground = near(p.lat, p.lon);
   // A summit can sit higher than the averaged pixel; trust a known elevation when the place has one.
-  const h0 = Math.max(isNaN(ground) ? -1e9 : ground, p.elev ?? -1e9) + EYE_M;
+  const h0 = Math.max(isNaN(ground) ? -1e9 : ground, p.elev ?? -1e9) + (p.eye ?? EYE_M);
   const alt = new Array(360),
     dist = new Array(360),
     bands = bandRows();
@@ -287,14 +287,14 @@ export function profileFrom(p, near, far) {
 // three rays (−⅓°, 0, +⅓°) so narrow summits between degrees aren't missed. Roughly 8–12 MB of tiles the first time
 // per place (then cached as 360 numbers, like the standard skyline) and a second or two of work on the phone.
 export async function horizonProfilePrecise(p) {
-  const key = "sky.hz.p6." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
+  const key = "sky.hz.p6." + p.lat.toFixed(3) + "," + p.lon.toFixed(3) + (p.eye != null && p.eye !== EYE_M ? "|e" + p.eye.toFixed(1) : "");
   try {
     const hit = JSON.parse(localStorage.getItem(key) || "null");
     if (hit) return hit;
   } catch {}
   const [s13, s12, s10] = await Promise.all([sampler(p.lat, p.lon, 13, 5), sampler(p.lat, p.lon, 12, 30), sampler(p.lat, p.lon, 10, 80)]);
   const ground = s13(p.lat, p.lon),
-    h0 = Math.max(isNaN(ground) ? -1e9 : ground, p.elev ?? -1e9) + EYE_M,
+    h0 = Math.max(isNaN(ground) ? -1e9 : ground, p.elev ?? -1e9) + (p.eye ?? EYE_M),
     alt = new Array(360),
     dist = new Array(360),
     bands = bandRows();
