@@ -1,9 +1,9 @@
 // Tap any map point for that spot's details.
-import { HOUR, RAD, moonUp, sunAlt } from "./astro.js?v=1798103250";
-import { lpAt, nameSpot } from "./data.js?v=1798103250";
-import { S, clock, deg, dirName, esc, span, spd, store } from "./core.js?v=1798103250";
-import { EX, GRID, LOOP, MAP, SAT } from "./map.js?v=1798103250";
-import { miles } from "./now.js?v=1798103250";
+import { HOUR, RAD, moonUp, sunAlt } from "./astro.js?v=1798103413";
+import { lpAt, nameSpot } from "./data.js?v=1798103413";
+import { S, clock, deg, dirName, esc, span, spd, store } from "./core.js?v=1798103413";
+import { EX, GRID, LOOP, MAP, SAT } from "./map.js?v=1798103413";
+import { miles } from "./now.js?v=1798103413";
 
 // ---------- tap any map for that point's details ----------
 export const PT = { cache: new Map(), last: 0 };

@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798103250";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798103250";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798103250";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798103250";
-import { sightPeaks } from "./terrain.js?v=1798103250";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798103250";
-import { declination } from "./vendor/geomag.min.js?v=1798103250";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798103250";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798103250";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798103250";
+import { HOUR } from "./astro.js?v=1798103413";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798103413";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798103413";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798103413";
+import { sightPeaks } from "./terrain.js?v=1798103413";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798103413";
+import { declination } from "./vendor/geomag.min.js?v=1798103413";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798103413";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798103413";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798103413";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798103250");
+    const r = await fetch("data/messier.json?v=1798103413");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -362,7 +362,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798103250")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798103413")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -378,7 +378,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798103250")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798103413")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -402,37 +402,55 @@ function consAt(t) {
 // Uses the phone's orientation sensor (Chrome on Android: "deviceorientationabsolute"; iPhone: webkitCompassHeading),
 // corrects magnetic north to true north with the World Magnetic Model (about −7° in East Tennessee), and smooths
 // the motion. Phone compasses are often 5–15° off; a figure-8 wave recalibrates them.
-const COMPASS = { on: false, note: "", v: null, last: 0, raf: 0 };
+const COMPASS = { on: false, note: "", v: null, last: 0, raf: 0, rel: null, off: null, absLast: 0 };
 const D2Rc = Math.PI / 180;
+// Direction the back camera faces, in the sensor's own east-north-up frame: −(R·ẑ) with R = Rz(α)·Rx(β)·Ry(γ).
+// (The camera points the same way whichever way the screen is turned, so portrait and landscape both work.)
+function camVec(e) {
+  const a = e.alpha * D2Rc,
+    b = e.beta * D2Rc,
+    g = e.gamma * D2Rc;
+  return [
+    -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g),
+    -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g),
+    -Math.cos(b) * Math.cos(g),
+  ];
+}
+const azOf = v => Math.atan2(v[0], v[1]);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+// Two readings blended (a "complementary filter"): the gyroscope-based one is smooth and quick but drifts and doesn't
+// know north; the compass-based one knows true north but jitters. Movement comes from the gyroscope; the compass
+// slowly pulls the heading to true north. Where the phone gives only one, that one is used, lightly smoothed.
+function onRel(e) {
+  if (e.alpha == null || e.absolute) return;
+  COMPASS.rel = camVec(e);
+  if (COMPASS.off != null) push(rot(COMPASS.rel, COMPASS.off), 0.6);
+}
+const rot = (v, t) => [v[0] * Math.cos(t) + v[1] * Math.sin(t), -v[0] * Math.sin(t) + v[1] * Math.cos(t), v[2]];
 function onOrient(e) {
-  let x, y, z;
+  let v;
   if (e.webkitCompassHeading != null) {
     // iPhone: heading of the top edge (magnetic); tilt from beta.
     const hd = (e.webkitCompassHeading + declination(S.place.lat, S.place.lon)) * D2Rc,
       alt = (e.beta - 90) * D2Rc;
-    x = Math.cos(alt) * Math.sin(hd);
-    y = Math.cos(alt) * Math.cos(hd);
-    z = Math.sin(alt);
-  } else {
-    if (e.alpha == null) return;
-    const a = e.alpha * D2Rc,
-      b = e.beta * D2Rc,
-      g = e.gamma * D2Rc;
-    // Direction the back camera faces, in east-north-up: −(R·ẑ) with R = Rz(α)·Rx(β)·Ry(γ).
-    x = -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g);
-    y = -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g);
-    z = -Math.cos(b) * Math.cos(g);
-    // Android's frame is magnetic north: turn by the declination to true north.
-    const d = declination(S.place.lat, S.place.lon) * D2Rc,
-      xr = x * Math.cos(d) + y * Math.sin(d),
-      yr = -x * Math.sin(d) + y * Math.cos(d);
-    x = xr;
-    y = yr;
+    v = [Math.cos(alt) * Math.sin(hd), Math.cos(alt) * Math.cos(hd), Math.sin(alt)];
+    return push(v, 0.25);
   }
-  // Smooth (low-pass) so the view doesn't shake.
-  const k = 0.25,
-    v = COMPASS.v ? COMPASS.v.map((c, i) => c + ([x, y, z][i] - c) * k) : [x, y, z];
-  COMPASS.v = v;
+  if (e.alpha == null) return;
+  // Android's absolute frame is magnetic north: turn by the declination to true north.
+  v = rot(camVec(e), declination(S.place.lat, S.place.lon) * D2Rc);
+  COMPASS.absLast = Date.now();
+  if (COMPASS.rel && Math.hypot(v[0], v[1]) > 0.15) {
+    // Heading difference between the two frames, followed slowly (about 2 s) so compass jitter is filtered out.
+    const d = wrap(azOf(v) - azOf(COMPASS.rel));
+    COMPASS.off = COMPASS.off == null ? d : wrap(COMPASS.off + wrap(d - COMPASS.off) * 0.04);
+    return; // movement itself comes from the gyroscope readings
+  }
+  push(v, 0.25);
+}
+function push(v, k) {
+  const s = COMPASS.v ? COMPASS.v.map((c, i) => c + (v[i] - c) * k) : v;
+  COMPASS.v = s;
   COMPASS.last = Date.now();
   if (!COMPASS.raf)
     COMPASS.raf = requestAnimationFrame(() => {
@@ -448,16 +466,17 @@ function onOrient(e) {
 async function setCompass(on) {
   const evt = "ondeviceorientationabsolute" in window ? "deviceorientationabsolute" : "deviceorientation";
   window.removeEventListener(evt, onOrient);
-  COMPASS.on = false;
-  COMPASS.v = null;
+  window.removeEventListener("deviceorientation", onRel);
+  Object.assign(COMPASS, { on: false, v: null, rel: null, off: null, last: 0, absLast: 0 });
   if (on) {
     try {
       if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission) {
         if ((await DeviceOrientationEvent.requestPermission()) !== "granted") throw new Error("denied");
       }
       window.addEventListener(evt, onOrient);
+      if (evt === "deviceorientationabsolute") window.addEventListener("deviceorientation", onRel);
       COMPASS.on = true;
-      COMPASS.note = `Compass on · true north (magnetic ${declination(S.place.lat, S.place.lon).toFixed(1)}° corrected) · ±10°: wave the phone in a figure 8 to calibrate`;
+      COMPASS.note = `Compass on · true north (magnetic ${declination(S.place.lat, S.place.lon).toFixed(1)}° corrected) · gyroscope-smoothed · ±10°: wave the phone in a figure 8 to calibrate`;
       setTimeout(() => {
         if (COMPASS.on && !COMPASS.last) {
           COMPASS.note = "No compass readings from this phone or browser";
@@ -546,7 +565,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798103250")).json(),
+    const d = await (await fetch("data/stars.json?v=1798103413")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -735,7 +754,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798103250")
+    fetch("data/dss/index.json?v=1798103413")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -760,7 +779,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798103250`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798103413`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
