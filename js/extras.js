@@ -189,34 +189,46 @@ function banner() {
       { transform: `translateX(${innerWidth}px) scaleX(2.4) scaleY(1.15)` },
       { transform: `translateX(${-b.offsetWidth * 2.6}px) scaleX(2.4) scaleY(1.15)` },
     ],
-    { duration: reduce() ? 1 : 2600, easing: "linear" },
+    { duration: reduce() ? 1 : 4000, easing: "linear" },
   ).onfinish = () => b.remove();
 }
+// Elements dance and get rainbow borders; re-checked every second so whatever comes on screen later (scrolling,
+// switching between Weather and Deep sky, lists redrawn) joins in, up to 90 at a time.
+const PICK = ".chip, .card, button, section, #modebar, .dsitem, .tile, .evrow, .chip3, .pklist, details";
+let tagTimer = null;
+function tag(el) {
+  el.classList.add("pmx");
+  el.style.setProperty("--pmd", R(1.8, 3.2).toFixed(2) + "s");
+  el.style.setProperty("--pml", (-R(0, 3)).toFixed(2) + "s");
+  tagged.push(el);
+  if (reduce() || el.id === "modebar") return;
+  const k = [];
+  for (let i = 0; i < 5; i++)
+    k.push({
+      transform: `translate(${R(-4, 4).toFixed(1)}px,${R(-4, 3.2).toFixed(1)}px) rotate(${R(-2, 2).toFixed(1)}deg) scale(${(1 + R(-0.024, 0.032)).toFixed(3)})`,
+    });
+  k.push(k[0]);
+  const a = el.animate(k, {
+    duration: R(900, 1700),
+    iterations: Infinity,
+    easing: "ease-in-out",
+    delay: -R(0, 1500),
+    direction: Math.random() < 0.5 ? "normal" : "reverse",
+    composite: "add",
+  });
+  a._el = el;
+  anims.push(a);
+}
 function dance() {
-  const els = [...document.querySelectorAll(".chip, .card, button, section, #modebar, .dsitem, .tile, .evrow")].filter(el => seen(el) && !el.classList.contains("pmx-off")).slice(0, 90);
-  tagged = els;
-  for (const el of els) {
-    el.classList.add("pmx");
-    el.style.setProperty("--pmd", R(1.8, 3.2).toFixed(2) + "s");
-    el.style.setProperty("--pml", (-R(0, 3)).toFixed(2) + "s");
-    if (reduce() || el.id === "modebar") continue;
-    const k = [];
-    for (let i = 0; i < 5; i++)
-      k.push({
-        transform: `translate(${R(-4, 4).toFixed(1)}px,${R(-4, 3.2).toFixed(1)}px) rotate(${R(-2, 2).toFixed(1)}deg) scale(${(1 + R(-0.024, 0.032)).toFixed(3)})`,
-      });
-    k.push(k[0]);
-    anims.push(
-      el.animate(k, {
-        duration: R(900, 1700),
-        iterations: Infinity,
-        easing: "ease-in-out",
-        delay: -R(0, 1500),
-        direction: Math.random() < 0.5 ? "normal" : "reverse",
-        composite: "add",
-      }),
-    );
-  }
+  // Drop what left the page or the screen, then add what's newly visible.
+  anims = anims.filter(a => (a._el.isConnected && seen(a._el)) || (a.cancel(), a._el.classList.remove("pmx"), false));
+  tagged = tagged.filter(el => el.isConnected && el.classList.contains("pmx"));
+  const room = 90 - tagged.length;
+  if (room > 0)
+    [...document.querySelectorAll(PICK)]
+      .filter(el => !el.classList.contains("pmx") && !el.classList.contains("pmx-off") && seen(el) && !el.closest(".pmx-layer"))
+      .slice(0, room)
+      .forEach(tag);
 }
 function confetti() {
   cv.width = innerWidth;
@@ -435,6 +447,7 @@ function start() {
   document.body.classList.add("pmx-on");
   banner();
   dance();
+  tagTimer = setInterval(dance, 1000);
   if (!reduce()) confetti();
   music(true);
   tmr = setTimeout(morph, 7000);
@@ -442,6 +455,7 @@ function start() {
 function stop() {
   on = false;
   clearTimeout(tmr);
+  clearInterval(tagTimer);
   cancelAnimationFrame(raf);
   cancelAnimationFrame(craf);
   anims.forEach(a => a.cancel());
@@ -455,11 +469,11 @@ function stop() {
   document.body.classList.remove("pmx-on");
   music(false);
 }
-// Seven quick taps on the Aurora button.
+// Seven quick taps on the Aurora button (Weather) or the Deep sky button in the bottom bar (works from either side).
 document.addEventListener(
   "click",
   e => {
-    if (!e.target.closest("#auroraBtn")) return;
+    if (!e.target.closest('#auroraBtn, #modebar [data-mode="deep"]')) return;
     const now = Date.now();
     taps = taps.filter(t => now - t < 3000);
     taps.push(now);
