@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 1024×512 longitude–latitude grid
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798072790")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798073476")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -60,11 +60,11 @@ export async function loadTextures(want, ms) {
   if (want.day && (!TEX.day || TEX.month !== m))
     // This month's picture when the Imagery job has made it, otherwise the year-round Blue Marble.
     jobs.push(
-      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798072790`)
-        .then(t => t ?? pix("data/earth/day.jpg?v=1798072790"))
+      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798073476`)
+        .then(t => t ?? pix("data/earth/day.jpg?v=1798073476"))
         .then(t => ((TEX.day = t), (TEX.month = m))),
     );
-  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798072790", true).then(t => (TEX.lights = t)));
+  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798073476", true).then(t => (TEX.lights = t)));
   if (want.clouds && !TEX.clouds) {
     jobs.push(pix("data/earth/clouds.jpg?v=" + Math.floor(Date.now() / 36e5), true).then(t => (TEX.clouds = t)));
     jobs.push(
@@ -379,6 +379,7 @@ export function makeGlobe(canvas, opts) {
     redraw();
   });
   const up = e => {
+    if (pinch0 && Math.abs(V.zoom - 1) < 0.08) ((V.zoom = 1), draw()); // pinch ending near the default size snaps to it
     pts.delete(e.pointerId);
     if (pts.size < 2) pinch0 = null;
     start = null;
@@ -396,8 +397,9 @@ export function makeGlobe(canvas, opts) {
     { passive: false },
   );
   V.zoomBy = f => {
+    const was = V.zoom;
     V.zoom = Math.max(0.6, Math.min(4, V.zoom / f));
-    if (Math.abs(V.zoom - 1) < 0.02) V.zoom = 1;
+    if (Math.abs(V.zoom - 1) < 0.02 || (was - 1) * (V.zoom - 1) < 0) V.zoom = 1; // stop exactly on the default size
     draw();
   };
   V.draw = draw;

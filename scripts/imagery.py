@@ -135,28 +135,43 @@ def dss():
 
 
 def clouds():
-    for back in (1, 2, 3):
+    """Yesterday's clouds, with gaps (strips between satellite passes, the not-yet-imaged part of the day) filled from
+    the two days before, so there are no hard seams. Polar night has no daylight picture and stays clear."""
+    got = None
+    used = []
+    for back in (1, 2, 3, 4):
         day = (datetime.datetime.utcnow() - datetime.timedelta(days=back)).strftime("%Y-%m-%d")
-        for layer in ("VIIRS_SNPP_CorrectedReflectance_TrueColor", "VIIRS_NOAA20_CorrectedReflectance_TrueColor", "MODIS_Terra_CorrectedReflectance_TrueColor"):
+        for layer in ("VIIRS_NOAA20_CorrectedReflectance_TrueColor", "VIIRS_SNPP_CorrectedReflectance_TrueColor", "MODIS_Terra_CorrectedReflectance_TrueColor"):
             u = (
                 "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0"
-                f"&LAYERS={layer}&CRS=EPSG:4326&BBOX=-90,-180,90,180&WIDTH=2048&HEIGHT=1024&FORMAT=image/jpeg&TIME={day}"
+                f"&LAYERS={layer}&CRS=EPSG:4326&BBOX=-90,-180,90,180&WIDTH=2048&HEIGHT=1024&FORMAT=image/png&TIME={day}"
             )
             try:
                 a = np.asarray(img(u).convert("RGB")).astype(np.float32)
-                if a.mean() < 20:
-                    raise RuntimeError("mostly empty")
-                # Cloud = bright and grey: the dimmest channel high, little colour.
-                lo, hi = a.min(axis=2), a.max(axis=2)
-                c = np.clip((lo - 120) / 95, 0, 1) * np.clip(1 - (hi - lo) / 70, 0, 1)
-                im = Image.fromarray((c * 255).astype(np.uint8)).resize((1024, 512), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.6))
-                im.save("data/earth/clouds.jpg", quality=70, optimize=True)
-                json.dump({"date": day, "layer": layer}, open("data/earth/clouds.json", "w"))
-                log("clouds", day, layer, "ok", os.path.getsize("data/earth/clouds.jpg"))
-                return
             except Exception as e:
                 log("  clouds", day, layer, "failed:", e)
-    log("clouds FAILED")
+                continue
+            missing = a.max(axis=2) < 4  # no data is pure black; dark ocean is still a little blue
+            lo, hi = a.min(axis=2), a.max(axis=2)
+            c = np.clip((lo - 120) / 95, 0, 1) * np.clip(1 - (hi - lo) / 70, 0, 1)
+            if got is None:
+                got, hole = c, missing
+            else:
+                fill = hole & ~missing
+                got[fill] = c[fill]
+                hole = hole & missing
+            used.append(day + " " + layer.split("_")[0])
+            log("clouds", day, layer, "gaps left: %.1f%%" % (100 * hole.mean()))
+            break
+        if got is not None and hole.mean() < 0.12:
+            break
+    if got is None:
+        log("clouds FAILED")
+        return
+    im = Image.fromarray((got * 255).astype(np.uint8)).resize((1024, 512), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.6))
+    im.save("data/earth/clouds.jpg", quality=70, optimize=True)
+    json.dump({"date": used[0].split()[0], "filled_from": used}, open("data/earth/clouds.json", "w"))
+    log("clouds ok", used)
 
 
 if __name__ == "__main__":

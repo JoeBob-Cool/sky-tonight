@@ -415,6 +415,7 @@ export function makeView(canvas, opts) {
     if (!raf) raf = requestAnimationFrame(() => ((raf = 0), draw())); // at most one draw per screen frame
   });
   const up = e => {
+    if (pinch0 && Math.abs(V.fov / NATURAL_FOV - 1) < 0.08) ((V.fov = NATURAL_FOV), draw()); // a pinch that ends near the natural view snaps to it
     pts.delete(e.pointerId);
     if (pts.size < 2) pinch0 = null;
     if (!moved && start && V.hits) {
@@ -439,8 +440,10 @@ export function makeView(canvas, opts) {
     { passive: false },
   );
   V.zoom = f => {
+    const was = V.fov;
     V.fov = Math.max(25, Math.min(120, V.fov * f));
-    if (Math.abs(V.fov - NATURAL_FOV) < 1) V.fov = NATURAL_FOV; // steps land back exactly on the natural view
+    // A step that reaches or crosses the natural view stops exactly on it (so both buttons go dark there).
+    if (Math.abs(V.fov - NATURAL_FOV) < 1 || (was - NATURAL_FOV) * (V.fov - NATURAL_FOV) < 0) V.fov = NATURAL_FOV;
     draw();
   };
   V.lookAt = (az, alt) => {
