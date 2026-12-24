@@ -1,11 +1,11 @@
 // Other section: extra weather views and their maps.
-import { HOUR, RAD, dayOf } from "./astro.js?v=1798073476";
-import { placeLabel, uvCat } from "./data.js?v=1798073476";
-import { $, F, S, clock, dirName, esc, hourOnly, store, today, wkday, zone } from "./core.js?v=1798073476";
-import { uvSummary } from "./forecast.js?v=1798073476";
-import { GRID, grid, inside, rampAt, rampCss } from "./map.js?v=1798073476";
-import { miles } from "./now.js?v=1798073476";
-import { bearing, tzClock } from "./tap.js?v=1798073476";
+import { HOUR, RAD, dayOf } from "./astro.js?v=1798089664";
+import { placeLabel, uvCat } from "./data.js?v=1798089664";
+import { $, F, S, clock, dirName, esc, hourOnly, store, today, wkday, zone } from "./core.js?v=1798089664";
+import { uvSummary } from "./forecast.js?v=1798089664";
+import { GRID, grid, inside, rampAt, rampCss } from "./map.js?v=1798089664";
+import { miles } from "./now.js?v=1798089664";
+import { bearing, tzClock } from "./tap.js?v=1798089664";
 
 // ---------- Other: CAPE, freezing level, pressure, fog, cloud base, wind confidence, tides and waves ----------
 export const OT = { kind: store.get("other", "cape"), cache: {} };

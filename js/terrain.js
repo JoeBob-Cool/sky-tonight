@@ -165,9 +165,13 @@ export async function sightPeaks(p, h0, list) {
   return out;
 }
 const D2R_T = Math.PI / 180;
+// Nearer ridges for drawing the ground in layers: for each band, the highest land within that distance (deg above
+// the eye's horizontal). The full skyline is the farthest layer.
+export const BANDS_KM = [0.7, 2, 5, 12];
+const bandRows = () => BANDS_KM.map(() => new Array(360).fill(-90));
 // The skyline: for each whole degree of azimuth, the highest angle (deg) of the land above the eye's horizontal.
 export async function horizonProfile(p) {
-  const key = "sky.hz.v1." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
+  const key = "sky.hz.v2." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
   try {
     const hit = JSON.parse(localStorage.getItem(key) || "null");
     if (hit) return hit;
@@ -185,11 +189,14 @@ export function profileFrom(p, near, far) {
   // A summit can sit higher than the averaged pixel; trust a known elevation when the place has one.
   const h0 = Math.max(isNaN(ground) ? -1e9 : ground, p.elev ?? -1e9) + EYE_M;
   const alt = new Array(360),
-    dist = new Array(360);
+    dist = new Array(360),
+    bands = bandRows();
   for (let az = 0; az < 360; az++) {
     let best = -90,
-      bestD = 0;
+      bestD = 0,
+      bi = 0;
     for (let d = 150; d <= FAR_KM * 1000; d += d < NEAR_KM * 1000 ? 60 : Math.max(120, d * 0.012)) {
+      while (bi < BANDS_KM.length && d > BANDS_KM[bi] * 1000) bands[bi++][az] = Math.round(best * 100) / 100;
       const [la, lo] = dest(p.lat, p.lon, az, d),
         h = d < NEAR_KM * 1000 ? near(la, lo) : far(la, lo);
       if (isNaN(h)) continue;
@@ -201,15 +208,16 @@ export function profileFrom(p, near, far) {
     }
     alt[az] = Math.round(best * 100) / 100;
     dist[az] = Math.round(bestD / 100) / 10; // km to the highest point
+    while (bi < BANDS_KM.length) bands[bi++][az] = alt[az];
   }
-  return { alt, dist, h0: Math.round(h0), at: Date.now() };
+  return { alt, dist, bands, h0: Math.round(h0), at: Date.now() };
 }
 // Precise skyline (optional mode): finer tiles and a longer reach. About 15 m pixels to 5 km (zoom 13), about 30 m to
 // 30 km (zoom 12) and about 120 m out to 80 km (zoom 10) for distant ranges; each whole degree takes the highest of
 // three rays (−⅓°, 0, +⅓°) so narrow summits between degrees aren't missed. Roughly 8–12 MB of tiles the first time
 // per place (then cached as 360 numbers, like the standard skyline) and a second or two of work on the phone.
 export async function horizonProfilePrecise(p) {
-  const key = "sky.hz.p1." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
+  const key = "sky.hz.p2." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
   try {
     const hit = JSON.parse(localStorage.getItem(key) || "null");
     if (hit) return hit;
@@ -218,16 +226,24 @@ export async function horizonProfilePrecise(p) {
   const ground = s13(p.lat, p.lon),
     h0 = Math.max(isNaN(ground) ? -1e9 : ground, p.elev ?? -1e9) + EYE_M,
     alt = new Array(360),
-    dist = new Array(360);
+    dist = new Array(360),
+    bands = bandRows();
   for (let az = 0; az < 360; az++) {
     let best = -90,
       bestD = 0;
     for (const sub of [-1 / 3, 0, 1 / 3]) {
+      let bi = 0,
+        sbest = -90; // this ray's own highest so far (bands need it per ray)
       for (let d = 60; d <= 80000; d += d < 5000 ? 15 : d < 30000 ? Math.max(30, d * 0.004) : d * 0.01) {
+        while (bi < BANDS_KM.length && d > BANDS_KM[bi] * 1000) {
+          bands[bi][az] = Math.max(bands[bi][az], Math.round(sbest * 100) / 100);
+          bi++;
+        }
         const [la, lo] = dest(p.lat, p.lon, az + sub, d),
           h = d < 5000 ? s13(la, lo) : d < 30000 ? s12(la, lo) : s10(la, lo);
         if (isNaN(h)) continue;
         const a = (Math.atan2(h - h0 - (d * d) / (2 * R_EFF), d) * 180) / Math.PI;
+        if (a > sbest) sbest = a;
         if (a > best) {
           best = a;
           bestD = d;
@@ -236,9 +252,10 @@ export async function horizonProfilePrecise(p) {
     }
     alt[az] = Math.round(best * 100) / 100;
     dist[az] = Math.round(bestD / 100) / 10;
+    for (const row of bands) row[az] = Math.min(row[az] > -90 ? row[az] : alt[az], alt[az]);
     if (az % 30 === 29) await new Promise(r => setTimeout(r, 0)); // stay responsive
   }
-  const prof = { alt, dist, h0: Math.round(h0), at: Date.now(), precise: true };
+  const prof = { alt, dist, bands, h0: Math.round(h0), at: Date.now(), precise: true };
   try {
     localStorage.setItem(key, JSON.stringify(prof));
   } catch {}

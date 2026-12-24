@@ -182,21 +182,56 @@ export function makeView(canvas, opts) {
         }
       }
     }
-    // Ground: the real skyline, filled down below the horizon.
+    // Ground: the real skyline, filled down below the horizon, then the nearer ridges in front of it as darker layers
+    // (aerial perspective: farther land is lighter), from the same elevation data as the skyline.
     const hz = S.hz;
-    ctx.fillStyle = ctx.strokeStyle = "#2c4a34";
-    ctx.lineWidth = 1;
     const bot = Math.min(-5, Math.max(-89, V.alt - 112)); // deep enough to fill the screen corners, never behind the camera
-    for (let az = 0; az < 360; az += 2) {
-      const h0 = hz ? Math.max(0, hz.alt[az % 360]) : 0,
-        h1 = hz ? Math.max(0, hz.alt[(az + 2) % 360]) : 0;
-      const q = [proj(B, az, h0, -0.5), proj(B, az + 2, h1, -0.5), proj(B, az + 2, bot, -0.5), proj(B, az, bot, -0.5)];
-      if (q.some(p => !p)) continue;
-      ctx.beginPath();
-      q.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke(); // covers hairline seams between slices
+    const sky = az => (hz ? Math.max(0, hz.alt[((az % 360) + 360) % 360]) : 0);
+    const fillProfile = (h, color) => {
+      ctx.fillStyle = ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      for (let az = 0; az < 360; az += 2) {
+        const q = [proj(B, az, h(az), -0.5), proj(B, az + 2, h(az + 2), -0.5), proj(B, az + 2, bot, -0.5), proj(B, az, bot, -0.5)];
+        if (q.some(p => !p)) continue;
+        ctx.beginPath();
+        q.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke(); // covers hairline seams between slices
+      }
+    };
+    // Underlay: everything below the level horizon that's on screen, so wide views have no empty corners.
+    {
+      const pts = [];
+      for (let k = -178; k <= 178; k += 2) {
+        const p = proj(B, V.az + k, 0, -0.5);
+        if (p) pts.push(p);
+      }
+      if (pts.length > 1) {
+        ctx.fillStyle = "#2c4a34";
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], H + 10);
+        pts.forEach(p => ctx.lineTo(p[0], p[1]));
+        ctx.lineTo(pts[pts.length - 1][0], H + 10);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    fillProfile(sky, "#33543d");
+    if (hz?.bands && S.layers !== false) {
+      const cols = ["#1f3526", "#243d2c", "#294532", "#2e4d37"]; // nearest (0.7 km) … 12 km
+      for (let b = hz.bands.length - 1; b >= 0; b--) {
+        const row = hz.bands[b],
+          h = az => Math.max(bot + 1, Math.min(row[((az % 360) + 360) % 360], sky(az)));
+        fillProfile(h, cols[b]);
+        // A faint edge on each ridge so the layers read as shapes.
+        line(
+          B,
+          Array.from({ length: 181 }, (_, i) => [i * 2, h(i * 2)]),
+          "rgba(150,200,160,.16)",
+          1,
+        );
+      }
     }
     line(
       B,
