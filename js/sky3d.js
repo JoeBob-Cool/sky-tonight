@@ -1,6 +1,5 @@
 // 3D sky: a draggable view of the dome over the selected place (stereographic projection on a canvas), with the
 // real terrain skyline, the chosen objects at the chosen time, and the highlighted object's whole path.
-import { unpackShade } from "./terrain.js?v=1798094762";
 const D2R = Math.PI / 180,
   vec = (az, alt) => [Math.cos(alt * D2R) * Math.sin(az * D2R), Math.cos(alt * D2R) * Math.cos(az * D2R), Math.sin(alt * D2R)],
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -13,79 +12,22 @@ const PHASES = [
   { from: -18, name: "Astronomical twilight", col: "#152147" },
   { from: -90, name: "True dark", col: "#070d1a" },
 ];
-// Ground shading picture: one pixel per (1° of azimuth, ½° of height) cell, coloured by how the real slope there
-// faces the light, softly blurred so neighbouring cells blend, then drawn into the view in thin strips.
-// Light: the Sun by day and early twilight; else the Moon when up (brighter when fuller); else a faint light from the
-// northwest so the land's shape still reads. True slopes (no exaggeration). Farther land fades toward the sky's
-// colour, up to 40% on hazy days (less in clear air, from the aerosol forecast), when distance haze is on.
-// Close below you (under −10°) it fades into plain ground, where the data says least.
-let SHADE_MEMO = null;
-function shadeTexture(hz, L) {
-  const sh = hz._sh ?? (hz._sh = unpackShade(hz.shade));
-  if (!sh) return null;
-  const sunUp = L.sunAlt > -6,
-    moonUp = !sunUp && L.moonAlt > 0;
-  const src = sunUp ? { az: L.sunAz, alt: L.sunAlt } : moonUp ? { az: L.moonAz, alt: L.moonAlt } : { az: 315, alt: 40 };
-  const day = Math.max(0, Math.min(1, (L.sunAlt + 12) / 14)); // 0 at −12°, 1 at +2°
-  const direct = sunUp ? Math.max(0.35, Math.min(1, (L.sunAlt + 6) / 12)) : moonUp ? 0.35 + 0.45 * L.moonLit : 0.35;
-  // Haze takes the colour of the sky at that time (a touch lighter, as the sky is near the horizon).
-  const ph = PHASES.find(p => L.sunAlt >= p.from) ?? PHASES[PHASES.length - 1],
+// Ridge layer tones: each line of hills one flat colour, nearest darkest, each farther one closer to the sky's own
+// colour (distance haze: up to 40% for the farthest skyline on hazy days, less in clear air). Brighter by day.
+function ridgeTones(n, L, sunAlt) {
+  const ph = PHASES.find(p => sunAlt >= p.from) ?? PHASES[PHASES.length - 1],
     skyRgb = [1, 3, 5].map(i => Math.min(255, parseInt(ph.col.slice(i, i + 2), 16) * 1.15 + 8)),
-    hazeMax = L.haze ?? 0;
-  const key = [
-    hz.at,
-    Math.round(src.az / 2),
-    Math.round(Math.max(2, src.alt) / 2),
-    day.toFixed(2),
-    direct.toFixed(2),
-    ph.col,
-    hazeMax.toFixed(2),
-  ].join("|");
-  if (SHADE_MEMO?.key === key) return SHADE_MEMO;
-  const la = Math.max(2, src.alt) * D2R,
-    lz = Math.sin(la),
-    lx = Math.cos(la) * Math.sin(src.az * D2R),
-    ly = Math.cos(la) * Math.cos(src.az * D2R);
-  const B = 0.62 + 0.95 * day,
-    plain = [44, 74, 52].map(c => c * (0.85 + 0.6 * day));
-  // Columns 0…360 (360 repeats 0 so the strip at north wraps); row 0 = lowest height.
-  const W = 361,
-    Hn = sh.n,
-    img = new ImageData(W, Hn);
-  for (let x = 0; x < W; x++) {
-    const az = x % 360;
-    for (let b = 0; b < Hn; b++) {
-      const i = az * Hn + b,
-        o = (b * W + x) * 4;
-      if (sh.dist[i] === 255) continue; // above the skyline: transparent
-      // Detailed terrain shading off: every cell treated as level ground (lit evenly, haze still applies).
-      const flat = L.slopes === false,
-        nx = flat ? 0 : sh.nx[i] / 127,
-        ny = flat ? 0 : sh.ny[i] / 127,
-        nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-      const dif = Math.max(0, nx * lx + ny * ly + nz * lz),
-        k = B * (0.38 + direct * 0.85 * dif + 0.1 * nz);
-      const f = hazeMax * Math.min(1, sh.dist[i] / 13), // 0 close by, full by about 10 km
-        alt = sh.a0 + (b + 0.5) * sh.step,
-        near = Math.max(0, Math.min(1, (-alt - 10) / 10)); // 0 above −10°, 1 by −20°
-      const rgb = [62, 98, 66].map((c, j) => c * k * (1 - f) + skyRgb[j] * f);
-      img.data[o] = rgb[0] * (1 - near) + plain[0] * near;
-      img.data[o + 1] = rgb[1] * (1 - near) + plain[1] * near;
-      img.data[o + 2] = rgb[2] * (1 - near) + plain[2] * near;
-      img.data[o + 3] = 255;
-    }
+    day = Math.max(0, Math.min(1, (sunAlt + 12) / 14)),
+    haze = L?.haze ?? 0;
+  const tones = [];
+  for (let b = 0; b <= n; b++) {
+    // b = 0 nearest layer … n = the full skyline (farthest)
+    const far = b / n,
+      k = (0.85 + 0.65 * day) * (0.75 + 0.25 * far), // farther ridges a little lighter even without haze
+      f = haze * far;
+    tones.push(`rgb(${[44, 74, 52].map((c, j) => (c * k * (1 - f) + skyRgb[j] * f) | 0).join(",")})`);
   }
-  const raw = new OffscreenCanvas(W, Hn);
-  raw.getContext("2d").putImageData(img, 0, 0);
-  const soft = new OffscreenCanvas(W, Hn),
-    g = soft.getContext("2d");
-  g.filter = "blur(0.8px)";
-  g.drawImage(raw, 0, 0);
-  g.filter = "none";
-  g.globalCompositeOperation = "destination-over"; // keep blurred edges solid against the skyline
-  g.drawImage(raw, 0, 0);
-  SHADE_MEMO = { key, tex: soft, sh, plain: `rgb(${plain.map(c => c | 0).join(",")})` };
-  return SHADE_MEMO;
+  return tones;
 }
 // Galactic equator (b = 0) and the core, as J2000 RA/Dec, for the Milky Way band.
 const GAL = (() => {
@@ -284,9 +226,8 @@ export function makeView(canvas, opts) {
         if (p) pts.push(p);
       }
       if (pts.length > 1) {
-        // Same tone as the nearest shaded ground when shading is on, so wide views show no lighter corners.
-        const sc = S.light && hz?.shade ? shadeTexture(hz, S.light) : null;
-        ctx.fillStyle = sc?.plain || "#2c4a34";
+        // Same tone as the nearest ridge layer, so wide views show no lighter corners.
+        ctx.fillStyle = hz?.bands && S.layers !== false ? ridgeTones(hz.bands.length, S.light, S.sunAlt)[0] : "#2c4a34";
         ctx.beginPath();
         ctx.moveTo(pts[0][0], H + 10);
         pts.forEach(p => ctx.lineTo(p[0], p[1]));
@@ -295,51 +236,14 @@ export function makeView(canvas, opts) {
         ctx.fill();
       }
     }
-    const shaded = S.light && hz?.shade && shadeTexture(hz, S.light);
-    if (shaded) {
-      // Plain ground first, then the shading picture over it, in strips of 1° of
-      // azimuth × 6° of height (each strip mapped onto its projected shape, so it follows the curved view).
-      fillProfile(sky, shaded.plain);
-      const { tex, sh } = shaded;
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      const lo = Math.max(sh.a0, bot);
-      const wide = Math.abs(V.alt) > 55; // looking far up or down: every direction can be on screen
-      for (let az = 0; az < 360; az++) {
-        if (!wide && Math.abs(((az + 0.5 - V.az + 540) % 360) - 180) > V.fov * 0.8 + 6) continue; // off screen
-        // Up to the lower of the two edge skylines, so nothing pokes above the land; the plain fill covers the rest.
-        const top = Math.min(sh.a0 + sh.n * sh.step, Math.min(sky(az), sky(az + 1)));
-        for (let a0 = lo; a0 < top; a0 += 6) {
-          const a1 = Math.min(top, a0 + 6),
-            P00 = proj(B, az, a0, -0.5),
-            P10 = proj(B, az + 1, a0, -0.5),
-            P01 = proj(B, az, a1, -0.5);
-          if (!P00 || !P10 || !P01) continue;
-          if (Math.max(P00[0], P10[0], P01[0]) < -20 || Math.min(P00[0], P10[0], P01[0]) > W + 20) continue;
-          if (Math.max(P00[1], P10[1], P01[1]) < -20 || Math.min(P00[1], P10[1], P01[1]) > H + 20) continue;
-          const r0 = (a0 - sh.a0) / sh.step,
-            rn = (a1 - a0) / sh.step;
-          // Affine map: texture x (1 column) → P00→P10, texture rows → P00→P01; slight overlap hides seams.
-          ctx.setTransform(
-            dpr * (P10[0] - P00[0]) * 1.08,
-            dpr * (P10[1] - P00[1]) * 1.08,
-            (dpr * (P01[0] - P00[0])) / rn,
-            (dpr * (P01[1] - P00[1])) / rn,
-            dpr * P00[0],
-            dpr * P00[1],
-          );
-          ctx.drawImage(tex, az, r0, 1, rn, 0, a0 === lo ? 0 : -0.04 * rn, 1, a1 === top ? rn : rn * 1.04);
-        }
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.restore();
-    } else fillProfile(sky, "#33543d");
+    const layered = hz?.bands && S.layers !== false,
+      tones = layered ? ridgeTones(hz.bands.length, S.light, S.sunAlt) : null;
+    fillProfile(sky, tones ? tones[tones.length - 1] : "#33543d");
     if (hz?.bands && S.layers !== false) {
-      const cols = ["#1f3526", "#243d2c", "#294532", "#2e4d37"]; // nearest (0.7 km) … 12 km
       for (let b = hz.bands.length - 1; b >= 0; b--) {
         const row = hz.bands[b],
           h = az => Math.max(bot + 1, Math.min(row[((az % 360) + 360) % 360], sky(az)));
-        if (!shaded) fillProfile(h, cols[b]);
+        fillProfile(h, tones[b]);
         // A faint edge on each ridge so the layers read as shapes.
         line(
           B,

@@ -180,66 +180,16 @@ export async function sightPeaks(p, h0, list) {
 const D2R_T = Math.PI / 180;
 // Nearer ridges for drawing the ground in layers: for each band, the highest land within that distance (deg above
 // the eye's horizontal). The full skyline is the farthest layer.
-export const BANDS_KM = [0.7, 2, 5, 12];
+export const BANDS_KM = [0.5, 1, 2, 3.5, 6, 10, 16, 25];
 const bandRows = () => BANDS_KM.map(() => new Array(360).fill(-90));
-// Ground shading (3D look): for each whole degree of azimuth and each ½° of height from −30° to +25°, the
-// direction the land faces where that line of sight lands (its surface normal), and how far away it is. The slope is
-// measured across the patch of land the cell covers (wider when farther away), so distant cells aren't speckled by
-// single noisy pixels. Stored as two signed bytes (east and north tilt) plus a distance class: about 120 KB a place.
-export const SHADE_A0 = -30,
-  SHADE_STEP = 0.5,
-  SHADE_N = 110;
-function shadeGrid() {
-  return { nx: new Int8Array(360 * SHADE_N), ny: new Int8Array(360 * SHADE_N), dist: new Uint8Array(360 * SHADE_N).fill(255) };
-}
-// Fill the bins a ray newly reveals (between the old and new highest angles) with the land at this point.
-function shadeFill(G, az, prev, a, d, la, lo, H, base) {
-  const b0 = Math.max(0, Math.ceil((prev - SHADE_A0) / SHADE_STEP - 0.5)),
-    b1 = Math.min(SHADE_N - 1, Math.floor((a - SHADE_A0) / SHADE_STEP - 0.5));
-  if (b1 < b0) return;
-  // Half a cell's width at this distance (½° ≈ 0.0087 rad), never finer than the tiles themselves.
-  const e = Math.max(base, d * 0.0044);
-  const [la1, lo1] = dest(la, lo, 90, e),
-    [la2, lo2] = dest(la, lo, 270, e),
-    [la3, lo3] = dest(la, lo, 0, e),
-    [la4, lo4] = dest(la, lo, 180, e);
-  const gx = (H(la1, lo1) - H(la2, lo2)) / (2 * e),
-    gy = (H(la3, lo3) - H(la4, lo4)) / (2 * e);
-  let nx = 0,
-    ny = 0;
-  if (isFinite(gx) && isFinite(gy)) {
-    const m = Math.hypot(gx, gy, 1);
-    nx = Math.round((-gx / m) * 127);
-    ny = Math.round((-gy / m) * 127);
-  }
-  const dc = Math.max(0, Math.min(15, Math.round(Math.log2(Math.max(100, d) / 100) * 2)));
-  for (let b = b0; b <= b1; b++) {
-    G.nx[az * SHADE_N + b] = nx;
-    G.ny[az * SHADE_N + b] = ny;
-    G.dist[az * SHADE_N + b] = dc;
-  }
-}
-const pack = u8 => {
-  let s = "";
-  for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
-  return btoa(s);
-};
-function packShade(G) {
-  return { v: 2, a0: SHADE_A0, step: SHADE_STEP, n: SHADE_N, nx: pack(new Uint8Array(G.nx.buffer)), ny: pack(new Uint8Array(G.ny.buffer)), dist: pack(G.dist) };
-}
-export function unpackShade(sh) {
-  if (sh?.v !== 2) return null;
-  const un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-  return { a0: sh.a0, step: sh.step, n: sh.n, nx: new Int8Array(un(sh.nx).buffer), ny: new Int8Array(un(sh.ny).buffer), dist: un(sh.dist) };
-}
 // The skyline: for each whole degree of azimuth, the highest angle (deg) of the land above the eye's horizontal.
 // On a weak connection a rough skyline comes first from fewer, coarser tiles (about a third of the download),
 // then the full one is built in the background once the signal allows, and the app updates itself.
 const UPGRADING = new Set();
 export async function horizonProfile(p) {
   const tag = p.lat.toFixed(3) + "," + p.lon.toFixed(3),
-    key = "sky.hz.v5." + tag,
-    qkey = "sky.hz.q5." + tag;
+    key = "sky.hz.v6." + tag,
+    qkey = "sky.hz.q6." + tag;
   const saved = k => {
     try {
       return JSON.parse(localStorage.getItem(k) || "null");
@@ -308,8 +258,7 @@ export function profileFrom(p, near, far) {
   const h0 = Math.max(isNaN(ground) ? -1e9 : ground, p.elev ?? -1e9) + EYE_M;
   const alt = new Array(360),
     dist = new Array(360),
-    bands = bandRows(),
-    G = shadeGrid();
+    bands = bandRows();
   for (let az = 0; az < 360; az++) {
     let best = -90,
       bestD = 0,
@@ -323,7 +272,6 @@ export function profileFrom(p, near, far) {
       if (isNaN(h)) continue;
       const a = (Math.atan2(h - h0 - (d * d) / (2 * R_EFF), d) * 180) / Math.PI;
       if (a > best) {
-        shadeFill(G, az, best, a, d, la, lo, H, isNear ? 45 : 90);
         best = a;
         bestD = d;
       }
@@ -332,14 +280,14 @@ export function profileFrom(p, near, far) {
     dist[az] = Math.round(bestD / 100) / 10; // km to the highest point
     while (bi < BANDS_KM.length) bands[bi++][az] = alt[az];
   }
-  return { alt, dist, bands, shade: packShade(G), h0: Math.round(h0), at: Date.now() };
+  return { alt, dist, bands, h0: Math.round(h0), at: Date.now() };
 }
 // Precise skyline (optional mode): finer tiles and a longer reach. About 15 m pixels to 5 km (zoom 13), about 30 m to
 // 30 km (zoom 12) and about 120 m out to 80 km (zoom 10) for distant ranges; each whole degree takes the highest of
 // three rays (−⅓°, 0, +⅓°) so narrow summits between degrees aren't missed. Roughly 8–12 MB of tiles the first time
 // per place (then cached as 360 numbers, like the standard skyline) and a second or two of work on the phone.
 export async function horizonProfilePrecise(p) {
-  const key = "sky.hz.p5." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
+  const key = "sky.hz.p6." + p.lat.toFixed(3) + "," + p.lon.toFixed(3);
   try {
     const hit = JSON.parse(localStorage.getItem(key) || "null");
     if (hit) return hit;
@@ -349,8 +297,7 @@ export async function horizonProfilePrecise(p) {
     h0 = Math.max(isNaN(ground) ? -1e9 : ground, p.elev ?? -1e9) + EYE_M,
     alt = new Array(360),
     dist = new Array(360),
-    bands = bandRows(),
-    G = shadeGrid();
+    bands = bandRows();
   for (let az = 0; az < 360; az++) {
     let best = -90,
       bestD = 0;
@@ -366,11 +313,7 @@ export async function horizonProfilePrecise(p) {
           h = d < 5000 ? s13(la, lo) : d < 30000 ? s12(la, lo) : s10(la, lo);
         if (isNaN(h)) continue;
         const a = (Math.atan2(h - h0 - (d * d) / (2 * R_EFF), d) * 180) / Math.PI;
-        if (a > sbest) {
-          if (sub === 0)
-            shadeFill(G, az, sbest, a, d, la, lo, d < 5000 ? s13 : d < 30000 ? s12 : s10, d < 5000 ? 25 : d < 30000 ? 45 : 150);
-          sbest = a;
-        }
+        if (a > sbest) sbest = a;
         if (a > best) {
           best = a;
           bestD = d;
@@ -382,7 +325,7 @@ export async function horizonProfilePrecise(p) {
     for (const row of bands) row[az] = Math.min(row[az] > -90 ? row[az] : alt[az], alt[az]);
     if (az % 30 === 29) await new Promise(r => setTimeout(r, 0)); // stay responsive
   }
-  const prof = { alt, dist, bands, shade: packShade(G), h0: Math.round(h0), at: Date.now(), precise: true };
+  const prof = { alt, dist, bands, h0: Math.round(h0), at: Date.now(), precise: true };
   store(key, prof);
   return prof;
 }
