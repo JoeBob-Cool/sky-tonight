@@ -2659,4 +2659,27 @@ body.pmx-on .pmx {
   border-radius: 12px;
   margin: 0.5rem 0;
 }
-#sky3d .head .full3 { font-size: 1.1rem; }
+#sky3d .head .full3 {
+  font-size: 1.1rem;
+}
+/* Deep sky rows: the text wraps in its own column, and the yellow figure sits in a fixed-width column so they line up. */
+.dsitem .dstxt {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsitem .dsodds {
+  flex: 0 0 4.9em;
+  width: 4.9em;
+  align-items: flex-end;
+  text-align: right;
+  white-space: nowrap;
+}
+.dsitem .dsodds .unc {
+  font-size: 11px;
+  padding: 0 5px;
+  white-space: nowrap;
+}
+.dsitem .in3d {
+  flex: 0 0 auto;
+}
