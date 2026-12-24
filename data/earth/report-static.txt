@@ -1,0 +1,28 @@
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73580/world.topo.bathy.200401.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 1 FAILED: no Blue Marble image for month 1
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73605/world.topo.bathy.200402.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 2 FAILED: no Blue Marble image for month 2
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73630/world.topo.bathy.200403.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 3 FAILED: no Blue Marble image for month 3
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73655/world.topo.bathy.200404.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 4 FAILED: no Blue Marble image for month 4
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73701/world.topo.bathy.200405.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 5 FAILED: no Blue Marble image for month 5
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73726/world.topo.bathy.200406.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 6 FAILED: no Blue Marble image for month 6
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73751/world.topo.bathy.200407.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 7 FAILED: no Blue Marble image for month 7
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73776/world.topo.bathy.200408.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 8 FAILED: no Blue Marble image for month 8
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73801/world.topo.bathy.200409.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 9 FAILED: no Blue Marble image for month 9
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73826/world.topo.bathy.200410.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 10 FAILED: no Blue Marble image for month 10
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73884/world.topo.bathy.200411.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 11 FAILED: no Blue Marble image for month 11
+  try https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73909/world.topo.bathy.200412.3x5400x2700.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+Blue Marble month 12 FAILED: no Blue Marble image for month 12
+  Black Marble https://eoimages.gsfc.nasa.gov/images/imagerecords/144000/144898/BlackMarble_2016_01deg_gray.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+  Black Marble https://eoimages.gsfc.nasa.gov/images/imagerecords/144000/144898/BlackMarble_2016_01deg.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+  Black Marble https://eoimages.gsfc.nasa.gov/images/imagerecords/144000/144898/BlackMarble_2016_3km_gray.jpg failed: <urlopen error [Errno 101] Network is unreachable>
+  Black Marble https://eoimages.gsfc.nasa.gov/images/imagerecords/144000/144898/BlackMarble_2016_3km.jpg failed: <urlopen error [Errno 101] Network is unreachable>

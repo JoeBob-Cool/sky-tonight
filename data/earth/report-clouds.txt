@@ -1,0 +1,2 @@
+  clouds 2026-12-23 VIIRS_SNPP_CorrectedReflectance_TrueColor failed: mostly empty
+clouds 2026-12-23 VIIRS_NOAA20_CorrectedReflectance_TrueColor ok 80544
