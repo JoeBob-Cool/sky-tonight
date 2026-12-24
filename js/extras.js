@@ -262,17 +262,23 @@ function confetti() {
   tick();
 }
 function morph() {
+  // One of each animal: shuffled, then dealt to the icons in order (no animal twice).
   const kinds = Object.keys(A);
+  for (let i = kinds.length - 1; i > 0; i--) {
+    const j = (Math.random() * (i + 1)) | 0;
+    [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
+  }
+  let deal = 0;
   ICONS.forEach(([sel, sk], i) => {
     const ic = document.querySelector(sel);
-    if (!ic || !seen(ic)) return;
+    if (!ic || !seen(ic) || deal >= kinds.length) return;
     const r = ic.getBoundingClientRect(),
       x = r.left + r.width / 2 - 22,
       y = r.top + r.height / 2 - 18;
     ic.classList.add("pmx-gone");
     const d = document.createElement("div");
     d.className = "pmx-crit";
-    d.innerHTML = art(kinds[(Math.random() * kinds.length) | 0], sk);
+    d.innerHTML = art(kinds[deal++], sk);
     layer.appendChild(d);
     d.style.transform = `translate(${x}px,${y}px)`;
     d.animate(
