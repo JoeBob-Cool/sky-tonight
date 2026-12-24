@@ -1,4 +1,4 @@
-import { horizonProfile, horizonProfilePrecise, horizonAt } from "./terrain.js?v=1798093308";
+import { horizonProfile, horizonProfilePrecise, horizonAt } from "./terrain.js?v=1798093962";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -162,7 +162,7 @@ function clearOver(env, times, mode) {
     hrs: times.length > 1 ? (times[times.length - 1] - times[0]) / HOUR : 0,
   };
 }
-const aodAt = (env, ms) => {
+export const aodAt = (env, ms) => {
   const i = hourIdx(env.aod, ms);
   return i >= 0 ? env.aod.v[i] : null;
 };

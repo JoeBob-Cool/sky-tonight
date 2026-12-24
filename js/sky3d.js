@@ -1,6 +1,6 @@
 // 3D sky: a draggable view of the dome over the selected place (stereographic projection on a canvas), with the
 // real terrain skyline, the chosen objects at the chosen time, and the highlighted object's whole path.
-import { unpackShade } from "./terrain.js?v=1798093308";
+import { unpackShade } from "./terrain.js?v=1798093962";
 const D2R = Math.PI / 180,
   vec = (az, alt) => [Math.cos(alt * D2R) * Math.sin(az * D2R), Math.cos(alt * D2R) * Math.cos(az * D2R), Math.sin(alt * D2R)],
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -16,7 +16,8 @@ const PHASES = [
 // Ground shading picture: one pixel per (1° of azimuth, ½° of height) cell, coloured by how the real slope there
 // faces the light, softly blurred so neighbouring cells blend, then drawn into the view in thin strips.
 // Light: the Sun by day and early twilight; else the Moon when up (brighter when fuller); else a faint light from the
-// northwest so the land's shape still reads. True slopes (no exaggeration). Farther land fades toward the sky's haze.
+// northwest so the land's shape still reads. True slopes (no exaggeration). Farther land fades toward the sky's
+// colour, up to 40% on hazy days (less in clear air, from the aerosol forecast), when distance haze is on.
 // Close below you (under −10°) it fades into plain ground, where the data says least.
 let SHADE_MEMO = null;
 function shadeTexture(hz, L) {
@@ -27,14 +28,25 @@ function shadeTexture(hz, L) {
   const src = sunUp ? { az: L.sunAz, alt: L.sunAlt } : moonUp ? { az: L.moonAz, alt: L.moonAlt } : { az: 315, alt: 40 };
   const day = Math.max(0, Math.min(1, (L.sunAlt + 12) / 14)); // 0 at −12°, 1 at +2°
   const direct = sunUp ? Math.max(0.35, Math.min(1, (L.sunAlt + 6) / 12)) : moonUp ? 0.35 + 0.45 * L.moonLit : 0.35;
-  const key = [hz.at, Math.round(src.az / 2), Math.round(Math.max(2, src.alt) / 2), day.toFixed(2), direct.toFixed(2)].join("|");
+  // Haze takes the colour of the sky at that time (a touch lighter, as the sky is near the horizon).
+  const ph = PHASES.find(p => L.sunAlt >= p.from) ?? PHASES[PHASES.length - 1],
+    skyRgb = [1, 3, 5].map(i => Math.min(255, parseInt(ph.col.slice(i, i + 2), 16) * 1.15 + 8)),
+    hazeMax = L.haze ?? 0;
+  const key = [
+    hz.at,
+    Math.round(src.az / 2),
+    Math.round(Math.max(2, src.alt) / 2),
+    day.toFixed(2),
+    direct.toFixed(2),
+    ph.col,
+    hazeMax.toFixed(2),
+  ].join("|");
   if (SHADE_MEMO?.key === key) return SHADE_MEMO;
   const la = Math.max(2, src.alt) * D2R,
     lz = Math.sin(la),
     lx = Math.cos(la) * Math.sin(src.az * D2R),
     ly = Math.cos(la) * Math.cos(src.az * D2R);
   const B = 0.62 + 0.95 * day,
-    haze = [60 + 110 * day, 72 + 112 * day, 98 + 105 * day],
     plain = [44, 74, 52].map(c => c * (0.85 + 0.6 * day));
   // Columns 0…360 (360 repeats 0 so the strip at north wraps); row 0 = lowest height.
   const W = 361,
@@ -51,11 +63,10 @@ function shadeTexture(hz, L) {
         nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       const dif = Math.max(0, nx * lx + ny * ly + nz * lz),
         k = B * (0.38 + direct * 0.85 * dif + 0.1 * nz);
-      const f = Math.min(0.62, (sh.dist[i] / 15) * (0.45 + 0.3 * day)),
-        hb = Math.min(1, B * 0.8),
+      const f = hazeMax * Math.min(1, sh.dist[i] / 13), // 0 close by, full by about 10 km
         alt = sh.a0 + (b + 0.5) * sh.step,
         near = Math.max(0, Math.min(1, (-alt - 10) / 10)); // 0 above −10°, 1 by −20°
-      const rgb = [62, 98, 66].map((c, j) => c * k * (1 - f) + haze[j] * f * hb);
+      const rgb = [62, 98, 66].map((c, j) => c * k * (1 - f) + skyRgb[j] * f);
       img.data[o] = rgb[0] * (1 - near) + plain[0] * near;
       img.data[o + 1] = rgb[1] * (1 - near) + plain[1] * near;
       img.data[o + 2] = rgb[2] * (1 - near) + plain[2] * near;

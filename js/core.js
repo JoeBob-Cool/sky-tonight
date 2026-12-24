@@ -1,6 +1,6 @@
 // Shared state, storage, formatting helpers and small drawings used across the app.
-import { DAY, dayOf } from "./astro.js?v=1798093308";
-import { COMPASS, HOME, JANE } from "./data.js?v=1798093308";
+import { DAY, dayOf } from "./astro.js?v=1798093962";
+import { COMPASS, HOME, JANE } from "./data.js?v=1798093962";
 
 export const $ = id => document.getElementById(id);
 export const esc = v =>

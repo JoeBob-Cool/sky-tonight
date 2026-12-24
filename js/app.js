@@ -12,12 +12,12 @@ import {
   nwsPoint,
   placeLabel,
   searchPlaces,
-} from "./data.js?v=1798093308";
-import { $, F, S, esc, store } from "./core.js?v=1798093308";
-import { showMilkyWay } from "./milkyway.js?v=1798093308";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798093308";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798093308";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798093308";
+} from "./data.js?v=1798093962";
+import { $, F, S, esc, store } from "./core.js?v=1798093962";
+import { showMilkyWay } from "./milkyway.js?v=1798093962";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798093962";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798093962";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798093962";
 import {
   EX,
   GRID,
@@ -34,12 +34,12 @@ import {
   showExtra,
   stopLoop,
   toggleLayer,
-} from "./map.js?v=1798093308";
-import { renderNow } from "./now.js?v=1798093308";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798093308";
-import { renderTonight } from "./tonight.js?v=1798093308";
-import "./tap.js?v=1798093308"; // tap-for-details listener
-import { showDeep } from "./deepsky.js?v=1798093308";
+} from "./map.js?v=1798093962";
+import { renderNow } from "./now.js?v=1798093962";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798093962";
+import { renderTonight } from "./tonight.js?v=1798093962";
+import "./tap.js?v=1798093962"; // tap-for-details listener
+import { showDeep } from "./deepsky.js?v=1798093962";
 
 // ---------- loading ----------
 function status(text, err) {
