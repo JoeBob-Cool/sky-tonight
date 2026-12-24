@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798131649";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798131649";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798131649";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798131649";
-import { sightPeaks } from "./terrain.js?v=1798131649";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798131649";
-import { declination } from "./vendor/geomag.min.js?v=1798131649";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798131649";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798131649";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798131649";
+import { HOUR } from "./astro.js?v=1798132789";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798132789";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798132789";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798132789";
+import { sightPeaks } from "./terrain.js?v=1798132789";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798132789";
+import { declination } from "./vendor/geomag.min.js?v=1798132789";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798132789";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798132789";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798132789";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798131649");
+    const r = await fetch("data/messier.json?v=1798132789");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -362,7 +362,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798131649")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798132789")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -378,7 +378,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798131649")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798132789")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -588,7 +588,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798131649")).json(),
+    const d = await (await fetch("data/stars.json?v=1798132789")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -777,7 +777,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798131649")
+    fetch("data/dss/index.json?v=1798132789")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -802,7 +802,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798131649`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798132789`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
@@ -881,7 +881,7 @@ function render3dView(N) {
     N.mw,
     ...N.planets,
     ...N.radiants,
-    ...N.iss.filter(R => R.start <= N.end && R.end >= N.start),
+    ...N.iss.filter(R => R.end >= Date.now()), // every visible pass still to come (next 3 days), not just tonight's
     ...N.comets,
     ...N.objs,
   ];
@@ -891,7 +891,13 @@ function render3dView(N) {
           const hay = (
             R.kind === "deep"
               ? [`m${R.o.m}`, `m ${R.o.m}`, R.o.id, ...(R.o.names || []), TYPE[R.o.t], CON[R.o.con]]
-              : [longOf(R), R.kind, R.kind === "radiant" ? "meteor shower" : "", R.kind === "planet" ? "planet" : ""]
+              : [
+                  longOf(R),
+                  R.kind,
+                  R.kind === "radiant" ? "meteor shower" : "",
+                  R.kind === "planet" ? "planet" : "",
+                  R.kind === "iss" ? "iss|space station" : "",
+                ]
           )
             .join("|")
             .toLowerCase();
@@ -911,7 +917,7 @@ function render3dView(N) {
   // Shared by both tabs: chosen objects (tap to select, × to remove) and a search box to add more.
   const picker = `<div class="chips3">${chips || '<span class="note">Nothing chosen yet. Add objects below or with “+ 3D” in the list.</span>'}</div>
     <input id="s3d" type="search" placeholder="Add: planet, M13, comet, meteor shower, Moon…" value="${esc(S.ds3dQ ?? "")}" autocomplete="off" aria-label="Add an object" />
-    <div id="s3dres">${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b>${R.kind === "comet" ? `<small>mag ${R.mag.toFixed(1)} · ${esc(cometNeeds(R))}</small>` : ""}</span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>`;
+    <div id="s3dres">${!hits.length && /^(iss|space)/.test(q) ? '<p class="note">No visible ISS passes here in the next 3 days (it has to be sunlit while your sky is dark).</p>' : ""}${hits.map(R => `<button class="dsrow" data-add3="${R.key}"><span><b>${esc(longOf(R))}</b>${R.kind === "comet" ? `<small>mag ${R.mag.toFixed(1)} · ${esc(cometNeeds(R))}</small>` : ""}</span><span class="in3d${sel.has(R.key) ? " on" : ""}">${sel.has(R.key) ? "✓ 3D" : "+ 3D"}</span></button>`).join("")}</div>`;
   $("deepView").innerHTML =
     `<div id="sky3d"><div class="head"><button class="chip icon" data-close3d>‹ Back</button><h2>3D <small class="wiptag">WIP</small></h2>
       <button class="chip icon full3" data-full3 aria-label="Full screen">⛶</button><div class="tools seg"><button data-tab3="sky" aria-pressed="${tab === "sky"}">Sky</button><button data-tab3="earth" aria-pressed="${tab === "earth"}">Earth</button></div></div>
