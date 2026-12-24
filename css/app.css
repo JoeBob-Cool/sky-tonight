@@ -2549,3 +2549,97 @@ body.full3 #modebar {
   color: var(--accent);
   vertical-align: 1px;
 }
+/* Display extras */
+.pmx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9000;
+  overflow: hidden;
+}
+.pmx-layer canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pmx-ban {
+  position: absolute;
+  top: 38%;
+  left: 0;
+  white-space: nowrap;
+  font-size: 48px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  transform-origin: left center;
+  animation: pmxText 0.5s linear infinite alternate;
+}
+.pmx-crit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 37px;
+}
+.pmx-gone {
+  visibility: hidden;
+}
+.pmx-off {
+  position: fixed;
+  right: 14px;
+  bottom: 84px;
+  z-index: 9001;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--track);
+  background: var(--box);
+  font-size: 20px;
+}
+body.pmx-on .pmx {
+  animation: pmxHue var(--pmd, 2.4s) linear infinite;
+  animation-delay: var(--pml, 0s);
+}
+@keyframes pmxHue {
+  0% {
+    border-color: #ff4d6d;
+  }
+  16% {
+    border-color: #ffb347;
+  }
+  33% {
+    border-color: #ffe156;
+  }
+  50% {
+    border-color: #5ee27a;
+  }
+  66% {
+    border-color: #4fc3ff;
+  }
+  83% {
+    border-color: #a77bff;
+  }
+  100% {
+    border-color: #ff4d6d;
+  }
+}
+@keyframes pmxText {
+  0% {
+    color: #ff4d6d;
+  }
+  20% {
+    color: #ffb347;
+  }
+  40% {
+    color: #ffe156;
+  }
+  60% {
+    color: #5ee27a;
+  }
+  80% {
+    color: #4fc3ff;
+  }
+  100% {
+    color: #a77bff;
+  }
+}
