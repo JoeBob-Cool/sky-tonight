@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798129869";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798129869";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798129869";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798129869";
-import { sightPeaks } from "./terrain.js?v=1798129869";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798129869";
-import { declination } from "./vendor/geomag.min.js?v=1798129869";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798129869";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798129869";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798129869";
+import { HOUR } from "./astro.js?v=1798131649";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798131649";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798131649";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798131649";
+import { sightPeaks } from "./terrain.js?v=1798131649";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798131649";
+import { declination } from "./vendor/geomag.min.js?v=1798131649";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798131649";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798131649";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798131649";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798129869");
+    const r = await fetch("data/messier.json?v=1798131649");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -362,7 +362,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798129869")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798131649")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -378,7 +378,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798129869")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798131649")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -557,6 +557,15 @@ function posOf(R, ms) {
   if (R.posAt) return R.posAt(ms);
   return starAltAz(R.rad.ra, R.rad.dec, ms, observer(S.place));
 }
+// Paths are worked out once per object per night, not on every redraw.
+function cachedPath(N, R) {
+  if (!R.posAt) return null;
+  if (R._pathFor !== N.start) {
+    R._path = bodyPath(N, R);
+    R._pathFor = N.start;
+  }
+  return R._path;
+}
 function bodyPath(N, R) {
   const out = [];
   for (let ms = N.start; ms <= N.end; ms += 15 * 60e3) out.push({ ms, ...R.posAt(ms) });
@@ -579,7 +588,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798129869")).json(),
+    const d = await (await fetch("data/stars.json?v=1798131649")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -768,7 +777,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798129869")
+    fetch("data/dss/index.json?v=1798131649")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -793,7 +802,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798129869`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798131649`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
@@ -970,7 +979,7 @@ function render3dView(N) {
         kind: R.kind,
         short: shortOf(R),
         pos: posOf(R, t),
-        path: R.key === S.ds3dHi ? (R.path ?? bodyPath(N, R)) : null,
+        path: R.path ?? cachedPath(N, R), // every tracked object: the highlighted one gets arrows, the rest a faint dotted line
       }));
     const band = opt("band") ? galacticPlane().map(g => starAltAz(g.ra, g.dec, t, obs)) : null,
       cons = opt("cons") ? consAt(t) : null;

@@ -388,6 +388,17 @@ export function makeView(canvas, opts) {
         ctx.fillText(c, p[0], p[1] + 12);
       }
     });
+    // Other tracked objects' paths: faint dotted lines, one colour each (see trackColor).
+    S.items.forEach((it, i) => {
+      if (it.key === S.hi || !(it.path?.length > 1)) return;
+      line(
+        B,
+        it.path.map(q => [q.az, q.alt < -0.5 ? NaN : q.alt]),
+        trackColor(i, 0.38),
+        1.2,
+        [1.5, 5],
+      );
+    });
     // Highlighted object's path with direction arrows.
     const hi = S.items.find(x => x.key === S.hi);
     if (hi && hi.path?.length > 1) {
@@ -426,6 +437,13 @@ export function makeView(canvas, opts) {
       if (!p || p[0] < -20 || p[0] > W + 20 || p[1] < -20 || p[1] > H + 20) continue;
       const isHi = it.key === S.hi,
         moon = it.kind === "moon";
+      if (!isHi && it.path?.length > 1) {
+        ctx.beginPath();
+        ctx.arc(p[0], p[1], it.kind === "sun" ? 13 : moon ? 11 : 6.5, 0, 2 * Math.PI);
+        ctx.strokeStyle = trackColor(S.items.indexOf(it), 0.75);
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
       ctx.beginPath();
       const sunI = it.kind === "sun",
         core = it.kind === "mw";
@@ -569,4 +587,12 @@ export function makeView(canvas, opts) {
     draw();
   };
   return V;
+}
+
+// A different colour for each tracked object, in the order they are listed: hues step by the golden angle so each new
+// object gets a colour well apart from the ones before it, skipping the yellow kept for the highlighted path.
+export function trackColor(i, a = 1) {
+  let h = (200 + i * 137.508) % 360;
+  if (h > 35 && h < 70) h = (h + 40) % 360;
+  return `hsla(${h.toFixed(0)}, 75%, 68%, ${a})`;
 }
