@@ -2597,30 +2597,33 @@ body.full3 #modebar {
   font-size: 20px;
 }
 body.pmx-on .pmx {
+  /* An outline, not the border, so things without a border get the rainbow ring too. */
+  outline: 2px solid #ff4d6d;
+  outline-offset: -2px;
   animation: pmxHue var(--pmd, 2.4s) linear infinite;
   animation-delay: var(--pml, 0s);
 }
 @keyframes pmxHue {
   0% {
-    border-color: #ff4d6d;
+    outline-color: #ff4d6d;
   }
   16% {
-    border-color: #ffb347;
+    outline-color: #ffb347;
   }
   33% {
-    border-color: #ffe156;
+    outline-color: #ffe156;
   }
   50% {
-    border-color: #5ee27a;
+    outline-color: #5ee27a;
   }
   66% {
-    border-color: #4fc3ff;
+    outline-color: #4fc3ff;
   }
   83% {
-    border-color: #a77bff;
+    outline-color: #a77bff;
   }
   100% {
-    border-color: #ff4d6d;
+    outline-color: #ff4d6d;
   }
 }
 @keyframes pmxText {
@@ -2656,3 +2659,4 @@ body.pmx-on .pmx {
   border-radius: 12px;
   margin: 0.5rem 0;
 }
+#sky3d .head .full3 { font-size: 1.1rem; }

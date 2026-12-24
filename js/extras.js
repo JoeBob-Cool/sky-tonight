@@ -193,8 +193,8 @@ function banner() {
   ).onfinish = () => b.remove();
 }
 // Elements dance and get rainbow borders; re-checked every second so whatever comes on screen later (scrolling,
-// switching between Weather and Deep sky, lists redrawn) joins in, up to 90 at a time.
-const PICK = ".chip, .card, button, section, #modebar, .dsitem, .tile, .evrow, .chip3, .pklist, details";
+// switching between Weather and Deep sky, lists redrawn) joins in, up to 120 at a time.
+const PICK = ".chip, .card, button, #modebar, .fact, .uvchip, .pl, .dsitem, .dsrow, .tile, .evrow, .chip3, .card3, .pklist, details, select, input[type=search]";
 let tagTimer = null;
 function tag(el) {
   el.classList.add("pmx");
@@ -223,7 +223,7 @@ function dance() {
   // Drop what left the page or the screen, then add what's newly visible.
   anims = anims.filter(a => (a._el.isConnected && seen(a._el)) || (a.cancel(), a._el.classList.remove("pmx"), false));
   tagged = tagged.filter(el => el.isConnected && el.classList.contains("pmx"));
-  const room = 90 - tagged.length;
+  const room = 120 - tagged.length;
   if (room > 0)
     [...document.querySelectorAll(PICK)]
       .filter(el => !el.classList.contains("pmx") && !el.classList.contains("pmx-off") && seen(el) && !el.closest(".pmx-layer"))
