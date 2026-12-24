@@ -2540,3 +2540,12 @@ body.full3 #modebar {
   bottom: 0;
   border-left: 1.5px solid var(--track);
 }
+.autotag {
+  font-size: 10px;
+  padding: 1px 5px;
+  margin-left: 4px;
+  border-radius: 6px;
+  background: rgba(233, 217, 154, 0.18);
+  color: var(--accent);
+  vertical-align: 1px;
+}
