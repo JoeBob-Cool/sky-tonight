@@ -1,6 +1,6 @@
 // Astro events list and the location-based ratings shown with each event (math in rating.js).
-import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798090749";
-import { HOME, lpAt } from "./data.js?v=1798090749";
+import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798092668";
+import { HOME, lpAt } from "./data.js?v=1798092668";
 import {
   $,
   CODES,
@@ -19,10 +19,10 @@ import {
   spd,
   today,
   zone,
-} from "./core.js?v=1798090749";
-import { drawMoonCopy } from "./moon3d.js?v=1798090749";
-import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798090749";
-import { darkHtml, sky, twHtml } from "./tonight.js?v=1798090749";
+} from "./core.js?v=1798092668";
+import { drawMoonCopy } from "./moon3d.js?v=1798092668";
+import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798092668";
+import { darkHtml, sky, twHtml } from "./tonight.js?v=1798092668";
 
 // ---------- location-based ratings (js/rating.js) ----------
 export const evKey = e => e.d + e.n;
@@ -35,6 +35,8 @@ export const evDay = e => {
   const M = keyMoment(R);
   return M ? dayOf(M.start + (R.kind === "moon" || R.kind === "season" ? 30 * 60e3 : 0), zone()) : e.d;
 };
+// When the full skyline arrives after a rough one, everything that uses it is worked out again.
+window.addEventListener("skyline-upgraded", () => setTimeout(() => computeRatings(), 0));
 export async function computeRatings() {
   if (!window.Astronomy || !S.ev?.length) return;
   const p = S.place,

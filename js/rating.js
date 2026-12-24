@@ -1,4 +1,4 @@
-import { horizonProfile, horizonProfilePrecise, horizonAt } from "./terrain.js?v=1798090749";
+import { horizonProfile, horizonProfilePrecise, horizonAt } from "./terrain.js?v=1798092668";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
@@ -817,6 +817,12 @@ async function loadClim(p) {
     return n ? 1 - s / n / 100 : null;
   };
 }
+// A rough skyline (weak signal) was replaced by the full one: swap it into the saved conditions for that place.
+window.addEventListener("skyline-upgraded", e => {
+  const k = keyOf(e.detail),
+    hit = CACHE.get(k);
+  if (hit) hit.env = { ...hit.env, hz: e.detail.prof };
+});
 // Light pollution comes in from the app (its Lorenz reader) as mag/arcsec².
 export async function ratingEnv(p, lpAt) {
   const precise = localStorage.getItem("sky.hzPrecise") === "true",

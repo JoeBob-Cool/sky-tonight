@@ -1,5 +1,6 @@
 // 3D sky: a draggable view of the dome over the selected place (stereographic projection on a canvas), with the
 // real terrain skyline, the chosen objects at the chosen time, and the highlighted object's whole path.
+import { unpackShade } from "./terrain.js?v=1798092668";
 const D2R = Math.PI / 180,
   vec = (az, alt) => [Math.cos(alt * D2R) * Math.sin(az * D2R), Math.cos(alt * D2R) * Math.cos(az * D2R), Math.sin(alt * D2R)],
   dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -12,6 +13,47 @@ const PHASES = [
   { from: -18, name: "Astronomical twilight", col: "#152147" },
   { from: -90, name: "True dark", col: "#070d1a" },
 ];
+// Ground shading colours for every (azimuth, 1° height) cell, recomputed only when the light changes noticeably.
+// Brightness: daylight full; fading through twilight; at night a faint sky light from above plus moonlight by phase.
+// Each cell: green ground × (ambient + direct light on its slope), then mixed toward the sky's haze with distance.
+let SHADE_MEMO = null;
+function shadeColors(hz, L) {
+  const sh = hz._sh ?? (hz._sh = unpackShade(hz.shade));
+  if (!sh) return null;
+  const sunUp = L.sunAlt > -6,
+    moonUp = !sunUp && L.moonAlt > 0;
+  // No Sun or Moon: a soft light from the northwest (the usual map hillshade direction) so the shape still reads.
+  const src = sunUp ? { az: L.sunAz, alt: L.sunAlt } : moonUp ? { az: L.moonAz, alt: L.moonAlt } : { az: 315, alt: 40 };
+  const day = Math.max(0, Math.min(1, (L.sunAlt + 12) / 14)); // 0 at −12°, 1 at +2°
+  const direct = sunUp ? Math.max(0.35, Math.min(1, (L.sunAlt + 6) / 12)) : moonUp ? 0.4 + 0.5 * L.moonLit : 0.45;
+  const key = [hz.at, Math.round(src.az / 2), Math.round(Math.max(3, src.alt) / 2), day.toFixed(2), direct.toFixed(2)].join("|");
+  if (SHADE_MEMO?.key === key) return SHADE_MEMO;
+  const la = Math.max(3, src.alt) * D2R,
+    lz = Math.sin(la),
+    lx = Math.cos(la) * Math.sin(src.az * D2R),
+    ly = Math.cos(la) * Math.cos(src.az * D2R);
+  const B = 0.62 + 0.95 * day; // overall brightness
+  const haze = [60 + 110 * day, 72 + 112 * day, 98 + 105 * day];
+  const cols = new Array(360 * sh.n);
+  for (let i = 0; i < cols.length; i++) {
+    const code = sh.norm[i];
+    if (code === 255) continue;
+    const asp = (code >> 4) * 22.5 * D2R,
+      sl = Math.min(75, (code & 15) * 4 * 2.5) * D2R; // slopes exaggerated 2.5× so gentle relief still shows
+    const nx = Math.sin(asp) * Math.sin(sl),
+      ny = Math.cos(asp) * Math.sin(sl),
+      nz = Math.cos(sl);
+    const dif = Math.max(0, nx * lx + ny * ly + nz * lz);
+    const k = B * (0.3 + direct * 1.05 * dif + 0.14 * nz);
+    const f = Math.min(0.62, (sh.dist[i] / 15) * (0.45 + 0.3 * day)); // farther = hazier
+    const r = 62 * k * (1 - f) + haze[0] * f * Math.min(1, B * 0.8),
+      g = 98 * k * (1 - f) + haze[1] * f * Math.min(1, B * 0.8),
+      b = 66 * k * (1 - f) + haze[2] * f * Math.min(1, B * 0.8);
+    cols[i] = `rgb(${r | 0},${g | 0},${b | 0})`;
+  }
+  SHADE_MEMO = { key, cols, sh };
+  return SHADE_MEMO;
+}
 // Galactic equator (b = 0) and the core, as J2000 RA/Dec, for the Milky Way band.
 const GAL = (() => {
   // Rows of the standard galactic→equatorial (J2000) rotation.
@@ -209,7 +251,9 @@ export function makeView(canvas, opts) {
         if (p) pts.push(p);
       }
       if (pts.length > 1) {
-        ctx.fillStyle = "#2c4a34";
+        // Same tone as the nearest shaded ground when shading is on, so wide views show no lighter corners.
+        const sc = S.light && hz?.shade ? shadeColors(hz, S.light) : null;
+        ctx.fillStyle = (sc && sc.cols[(Math.round(V.az) % 360) * sc.sh.n]) || "#2c4a34";
         ctx.beginPath();
         ctx.moveTo(pts[0][0], H + 10);
         pts.forEach(p => ctx.lineTo(p[0], p[1]));
@@ -218,13 +262,48 @@ export function makeView(canvas, opts) {
         ctx.fill();
       }
     }
-    fillProfile(sky, "#33543d");
+    const shaded = S.light && hz?.shade && shadeColors(hz, S.light);
+    if (shaded) {
+      // Each 2° slice gets a gradient from its own column of shaded colours (one stop per 1° of height).
+      const { cols, sh } = shaded;
+      for (let az = 0; az < 360; az += 2) {
+        const top = sky(az + 1),
+          q = [proj(B, az, sky(az), -0.5), proj(B, az + 2, sky(az + 2), -0.5), proj(B, az + 2, bot, -0.5), proj(B, az, bot, -0.5)];
+        if (q.some(p => !p)) continue;
+        const p0 = proj(B, az + 1, bot, -0.5),
+          p1 = proj(B, az + 1, top, -0.5);
+        if (!p0 || !p1) continue;
+        const vx = p1[0] - p0[0],
+          vy = p1[1] - p0[1],
+          L2 = vx * vx + vy * vy || 1;
+        const g = ctx.createLinearGradient(p0[0], p0[1], p1[0], p1[1]),
+          col = (az + 1) % 360;
+        let any = false;
+        for (let b = 0; b < sh.n; b++) {
+          const a = sh.a0 + (b + 0.5) * sh.step;
+          if (a > top + sh.step) break;
+          const c = cols[col * sh.n + b];
+          if (!c) continue;
+          const pp = proj(B, az + 1, Math.max(bot, a), -0.5);
+          if (!pp) continue;
+          g.addColorStop(Math.max(0, Math.min(1, ((pp[0] - p0[0]) * vx + (pp[1] - p0[1]) * vy) / L2)), c);
+          any = true;
+        }
+        ctx.fillStyle = ctx.strokeStyle = any ? g : "#2c4a34";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        q.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else fillProfile(sky, "#33543d");
     if (hz?.bands && S.layers !== false) {
       const cols = ["#1f3526", "#243d2c", "#294532", "#2e4d37"]; // nearest (0.7 km) … 12 km
       for (let b = hz.bands.length - 1; b >= 0; b--) {
         const row = hz.bands[b],
           h = az => Math.max(bot + 1, Math.min(row[((az % 360) + 360) % 360], sky(az)));
-        fillProfile(h, cols[b]);
+        if (!shaded) fillProfile(h, cols[b]);
         // A faint edge on each ridge so the layers read as shapes.
         line(
           B,
