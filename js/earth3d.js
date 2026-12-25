@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 2048×1024 longitude–latitude grid 
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798156286")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798157233")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -60,11 +60,11 @@ export async function loadTextures(want, ms) {
   if (want.day && (!TEX.day || TEX.month !== m))
     // This month's picture when the Imagery job has made it, otherwise the year-round Blue Marble.
     jobs.push(
-      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798156286`)
-        .then(t => t ?? pix("data/earth/day.jpg?v=1798156286"))
+      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798157233`)
+        .then(t => t ?? pix("data/earth/day.jpg?v=1798157233"))
         .then(t => ((TEX.day = t), (TEX.month = m))),
     );
-  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798156286", true).then(t => (TEX.lights = t)));
+  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798157233", true).then(t => (TEX.lights = t)));
   if (want.clouds && !TEX.clouds) {
     jobs.push(pix("data/earth/clouds.jpg?v=" + Math.floor(Date.now() / 36e5), true).then(t => (TEX.clouds = t)));
     jobs.push(
@@ -132,13 +132,27 @@ export function makeGlobe(canvas, opts) {
     const t0 = performance.now();
     drawNow();
     const dt = performance.now() - t0;
-    if (V.moving) V.msMove = (V.msMove ?? dt) * 0.6 + dt * 0.4;
-    else {
+    const st = V.state();
+    if (V.moving) {
+      V.msMove = (V.msMove ?? dt) * 0.6 + dt * 0.4;
+      if (V.msMove > 45) V.slow = true;
+    } else {
       V.msStill = dt;
-      const st = V.state();
-      if (st.sharp && st.sharpAuto && !V.sharpOff && dt > 220) {
-        V.sharpOff = true;
-        drawNow();
+      if (V.wasSharp) {
+        // A sharp still view that took too long: back to the plain globe for good (unless the person chose sharp).
+        if (st.sharpAuto && dt > 220) {
+          V.sharpOff = true;
+          drawNow();
+        }
+      } else {
+        if (dt > 90) V.slow = true;
+        // Sharp globe left at its default starts plain, then upgrades once if this device could draw it in time:
+        // the shading cost grows with the pixel count, so the plain view's timing predicts the sharp one.
+        const predicted = dt - (V.loopMs ?? 0) + (V.loopMs ?? 0) * ((V.sharpN ?? 0) / (V.loopN || 1)) ** 2;
+        if (st.sharp && st.sharpAuto && !V.sharpOk && !V.sharpOff && predicted < 220) {
+          V.sharpOk = true;
+          setTimeout(() => !V.moving && draw(), 0);
+        }
       }
     }
   }
@@ -151,10 +165,13 @@ export function makeGlobe(canvas, opts) {
     ctx.fillStyle = "#05080f";
     ctx.fillRect(0, 0, W, H);
     const R = (Math.min(W, H) / 2 - 14) * V.zoom;
+    // Preview while dragging on a slow device: just the shaded globe (no background stars, guide lines or coastline
+    // lines) so it keeps up with your finger; everything comes back the moment you let go.
+    const preview = V.moving && V.slow;
     // Background sky: true directions of the stars, Sun, Moon and chosen objects as seen from a camera
     // 2.6 Earth radii out, looking at the globe (so Earth covers about 46° of the view). Drawn first;
     // the globe hides whatever is behind it.
-    if (S.sky) {
+    if (S.sky && !preview) {
       const l0 = V.lon * D2R,
         p0 = V.lat * D2R,
         f = [-Math.cos(p0) * Math.cos(l0), -Math.cos(p0) * Math.sin(l0), -Math.sin(p0)],
@@ -218,13 +235,16 @@ export function makeGlobe(canvas, opts) {
     // "Sharp globe" (big screens): one shaded pixel per screen pixel, up to 1600 across, half while dragging.
     // Sharp globe left on by default turns itself off on a device too slow for it (a still redraw over 220 ms); one the
     // person switched on stays on. While moving, a slow device draws fewer pixels; every still view is full detail.
-    const sharp = S.sharp && !(S.sharpAuto && V.sharpOff),
+    const sharp = S.sharp && (!S.sharpAuto || (V.sharpOk && !V.sharpOff)),
       mv = V.moving ? ((V.msMove ?? 0) > 50 ? 0.3 : 0.5) : 1;
+    V.wasSharp = sharp && !V.moving;
     const N = sharp
         ? Math.max(64, Math.round(Math.min(1600, 2 * R * Math.min(2, dpr)) * mv))
         : Math.max(64, Math.round(Math.min(day ? 720 : 420, 2 * R * (day ? Math.min(2, dpr) : 1)) * mv)),
       sun = S.sun;
     shade.width = shade.height = N;
+    const tLoop = performance.now();
+    V.sharpN = Math.max(64, Math.round(Math.min(1600, 2 * R * Math.min(2, dpr)))); // size a sharp view would need
     const sx = shade.getContext("2d"),
       img = sx.createImageData(N, N),
       s0 = [Math.cos(sun.lat * D2R) * Math.cos(sun.lon * D2R), Math.cos(sun.lat * D2R) * Math.sin(sun.lon * D2R), Math.sin(sun.lat * D2R)];
@@ -295,6 +315,8 @@ export function makeGlobe(canvas, opts) {
         img.data[k + 3] = 255;
       }
     sx.putImageData(img, 0, 0);
+    V.loopMs = performance.now() - tLoop;
+    V.loopN = N;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(shade, W / 2 - R, H / 2 - R, 2 * R, 2 * R);
     ctx.save();
@@ -321,7 +343,8 @@ export function makeGlobe(canvas, opts) {
     for (let la = -60; la <= 60; la += 30) gl(Array.from({ length: 73 }, (_, i) => [-180 + i * 5, la]));
     for (let lo = -180; lo < 180; lo += 30) gl(Array.from({ length: 37 }, (_, i) => [lo, -90 + i * 5]));
     ctx.strokeStyle = "rgba(140,200,150,.55)";
-    if (!day) for (const ring of LAND || []) gl(ring.map(([lo, la]) => (Math.abs(lo) >= 179.9 || la <= -89.9 ? [lo, NaN] : [lo, la]))); // break at the map's seam edges
+    if (!day && !preview)
+      for (const ring of LAND || []) gl(ring.map(([lo, la]) => (Math.abs(lo) >= 179.9 || la <= -89.9 ? [lo, NaN] : [lo, la]))); // break at the map's seam edges
     // ISS ground track (next orbit and a half) and its position at the chosen time.
     if (S.track?.length) {
       ctx.strokeStyle = "#c9a0ff";

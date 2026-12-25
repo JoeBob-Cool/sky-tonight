@@ -565,6 +565,11 @@ export function makeView(canvas, opts) {
     pinch0 = null;
   canvas.style.touchAction = "none";
   canvas.addEventListener("pointerdown", e => {
+    if ((V.ms ?? 0) > 28 && lite === 1) {
+      lite = 0.5; // known slow device: the drag starts light straight away (no full-size first frame to wait for)
+      size();
+      last = performance.now();
+    }
     if (e.isPrimary) pts.clear(); // a first finger down means no others are; drop any lost pointers (they caused false pinches)
     canvas.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -614,6 +619,14 @@ export function makeView(canvas, opts) {
       }
     }
     start = null;
+    if (lite < 1 && !pts.size) {
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        lite = 1;
+        size();
+        drawNow();
+      }, 150);
+    }
   };
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
