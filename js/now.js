@@ -1,7 +1,7 @@
 // Current conditions panel (Now).
-import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798181746";
-import { placeLabel } from "./data.js?v=1798181746";
-import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, store, today, zone } from "./core.js?v=1798181746";
+import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798181928";
+import { placeLabel } from "./data.js?v=1798181928";
+import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, store, today, zone } from "./core.js?v=1798181928";
 // The realistic moon needs the panel on screen to know its size: drawn now, and again whenever the Weather view
 // comes back (the app may have started in Deep sky, where the panel is hidden and the moon would get no size).
 function drawNowMoon() {
@@ -13,7 +13,7 @@ function drawNowMoon() {
   });
 }
 window.addEventListener("weather-shown", () => requestAnimationFrame(drawNowMoon));
-import { drawMoon } from "./moon3d.js?v=1798181746";
+import { drawMoon } from "./moon3d.js?v=1798181928";
 
 // ---------- current conditions ----------
 // NWS wind chill formula (°F, mph), used when a source gives temperature and wind but no feels-like.
@@ -136,6 +136,9 @@ export function renderNow() {
         ? ` · ${el >= 0 ? "+" : "−"}${Math.abs(el) >= 1000 ? (Math.abs(el) / 1000).toFixed(1) + "k" : Math.round(Math.abs(el))} ft`
         : "") +
       ` · reading at ${clock(s.at)}` +
+      (S.src === "st" && s.of > 1
+        ? ` · best match of ${s.of} nearby (distance and height${s.rank > 1 ? "; better matches had no recent reading" : ""})`
+        : "") +
       (S.src === "syn"
         ? ` · ${s.backyard ? "backyard station (no professional one within 25 mi)" : esc(s.netLong || s.net || "network station")}` +
           ` · via Synoptic Data <button class="chip mini" data-syntok="clear" title="Forget the token on this device">forget token</button>`

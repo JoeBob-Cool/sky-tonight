@@ -1,5 +1,5 @@
 // Data loaders. Weather comes back in Celsius and km/h; the screens convert.
-import { HOUR, sunAlt, readSheet } from "./astro.js?v=1798181746";
+import { HOUR, sunAlt, readSheet } from "./astro.js?v=1798181928";
 
 export const SHEET =
   "https://docs.google.com/spreadsheets/d/1JIB8_D0bfzETF40m1bwZYjDbKVsWinMlfiZvPdXuIfk/gviz/tq?tqx=out:csv&headers=1&sheet=Sheet1";
@@ -253,36 +253,77 @@ export async function loadNws(p, now = Date.now()) {
   }));
   return { at: Date.parse(ja.updateTime ?? ja.generatedAt ?? "") || now, el: ja.elevation?.value ?? null, hr, days };
 }
+// Station: the NWS lists the observation stations near a forecast point, but not strictly by distance and without
+// regard to height. Take the first 12 it lists, rank them by distance with every 300 ft of height difference
+// counting like an extra mile (mountain valleys and ridges differ a lot), then use the best-ranked one whose latest
+// reading has a temperature and is under 2 hours old.
 const stationCache = new Map();
+const stMiles = (a, b, c, d) => {
+  const r = Math.PI / 180,
+    x = Math.sin(((c - a) * r) / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(((d - b) * r) / 2) ** 2;
+  return 7917.5 * Math.asin(Math.sqrt(x));
+};
 export async function loadStation(p) {
-  const key = p.lat.toFixed(4) + "," + p.lon.toFixed(4);
+  const key = p.lat.toFixed(4) + "," + p.lon.toFixed(4) + "," + (p.elev ?? "");
   if (!stationCache.has(key)) {
     const pt = await nwsPoint(p);
     if (!pt || !ok(pt.st)) throw new Error("No US station here");
-    const g = (await getJSON(pt.st, GJ)).features?.[0],
-      f = g?.properties;
-    if (!f) throw new Error("No station found");
-    stationCache.set(key, {
-      id: f.stationIdentifier,
-      name: f.name,
-      lat: g.geometry?.coordinates?.[1] ?? null,
-      lon: g.geometry?.coordinates?.[0] ?? null,
-      elev: f.elevation?.value ?? null,
-    });
+    const feats = (await getJSON(pt.st, GJ)).features ?? [];
+    const here = p.elev != null ? p.elev : null; // meters
+    const list = feats
+      .slice(0, 12)
+      .map((g, order) => {
+        const f = g.properties ?? {},
+          lat = g.geometry?.coordinates?.[1],
+          lon = g.geometry?.coordinates?.[0];
+        if (lat == null || lon == null || !f.stationIdentifier) return null;
+        const elev = f.elevation?.value ?? null,
+          mi = stMiles(p.lat, p.lon, lat, lon),
+          dft = here != null && elev != null ? Math.abs(elev - here) * 3.281 : 0;
+        return { id: f.stationIdentifier, name: f.name, lat, lon, elev, mi, order, score: mi + dft / 300 };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.score - b.score);
+    if (!list.length) throw new Error("No station found");
+    stationCache.set(key, list);
   }
-  const s = stationCache.get(key),
-    o = (await getJSON(NWS + "/stations/" + encodeURIComponent(s.id) + "/observations/latest", GJ)).properties ?? {};
-  return {
-    ...s,
-    at: Date.parse(o.timestamp),
-    t: o.temperature?.value ?? null,
-    feel: o.windChill?.value ?? o.heatIndex?.value ?? null,
-    w: o.windSpeed?.value ?? null,
-    g: o.windGust?.value ?? null,
-    dir: o.windDirection?.value ?? null,
-    rh: o.relativeHumidity?.value ?? null,
-    text: o.textDescription || "",
-  };
+  const list = stationCache.get(key),
+    fresh = 2 * 3600e3;
+  // Latest readings for the best-ranked few at once; first usable one wins, in rank order.
+  const tryObs = s =>
+    getJSON(NWS + "/stations/" + encodeURIComponent(s.id) + "/observations/latest", GJ)
+      .then(j => j.properties ?? {})
+      .catch(() => ({}));
+  for (let k = 0; k < list.length; k += 3) {
+    const batch = list.slice(k, k + 3),
+      obs = await Promise.all(batch.map(tryObs));
+    for (let n = 0; n < batch.length; n++) {
+      const s = batch[n],
+        o = obs[n],
+        at = Date.parse(o.timestamp);
+      if (o.temperature?.value == null || !(Date.now() - at < fresh)) continue;
+      return {
+        id: s.id,
+        name: s.name,
+        lat: s.lat,
+        lon: s.lon,
+        elev: s.elev,
+        rank: k + n + 1,
+        of: list.length,
+        nwsFirst: s.order === 0,
+        at,
+        t: o.temperature.value,
+        feel: o.windChill?.value ?? o.heatIndex?.value ?? null,
+        w: o.windSpeed?.value ?? null,
+        g: o.windGust?.value ?? null,
+        dir: o.windDirection?.value ?? null,
+        rh: o.relativeHumidity?.value ?? null,
+        text: o.textDescription || "",
+      };
+    }
+    if (k >= 6) break; // at most 9 stations checked
+  }
+  throw new Error("no recent readings from nearby stations");
 }
 
 // Nearby stations through Synoptic Data (optional source; needs the person's own free Synoptic token, kept on this

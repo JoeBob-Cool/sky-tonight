@@ -13,13 +13,13 @@ import {
   nwsPoint,
   placeLabel,
   searchPlaces,
-} from "./data.js?v=1798181746";
-import "./extras.js?v=1798181746";
-import { $, F, S, esc, store } from "./core.js?v=1798181746";
-import { showMilkyWay } from "./milkyway.js?v=1798181746";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798181746";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798181746";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798181746";
+} from "./data.js?v=1798181928";
+import "./extras.js?v=1798181928";
+import { $, F, S, esc, store } from "./core.js?v=1798181928";
+import { showMilkyWay } from "./milkyway.js?v=1798181928";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798181928";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798181928";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798181928";
 import {
   EX,
   GRID,
@@ -36,12 +36,12 @@ import {
   showExtra,
   stopLoop,
   toggleLayer,
-} from "./map.js?v=1798181746";
-import { renderNow } from "./now.js?v=1798181746";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798181746";
-import { renderTonight } from "./tonight.js?v=1798181746";
-import "./tap.js?v=1798181746"; // tap-for-details listener
-import { showDeep } from "./deepsky.js?v=1798181746";
+} from "./map.js?v=1798181928";
+import { renderNow } from "./now.js?v=1798181928";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798181928";
+import { renderTonight } from "./tonight.js?v=1798181928";
+import "./tap.js?v=1798181928"; // tap-for-details listener
+import { showDeep } from "./deepsky.js?v=1798181928";
 
 // ---------- loading ----------
 function status(text, err) {
@@ -68,6 +68,7 @@ async function loadAll() {
   else errs.push("the ASTRO sheet");
   S.us = pt.status === "fulfilled" && !!pt.value;
   if (!S.us && S.src !== "model") S.src = "model";
+  if (S.src === "syn") S.src = null; // Unofficial stations (Synoptic) is on the back burner; its option is hidden
   if (S.src == null) S.src = S.us ? "nws" : "model";
   await loadSource(errs);
   S.loading = false;
