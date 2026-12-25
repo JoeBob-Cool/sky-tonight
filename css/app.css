@@ -2750,3 +2750,18 @@ html.mapfull-on body {
 html.mapfull-on #modebar {
   display: none;
 }
+/* Full screen 3D: the time slider runs across the bottom of the screen, over the view. */
+.cvwrap.full .time3 {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 2;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(5, 8, 15, 0.72);
+  backdrop-filter: blur(4px);
+}
+.cvwrap.full .time3 input {
+  height: 32px;
+}

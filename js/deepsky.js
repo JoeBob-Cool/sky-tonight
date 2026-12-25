@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798157918";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798157918";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798157918";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798157918";
-import { sightPeaks } from "./terrain.js?v=1798157918";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798157918";
-import { declination } from "./vendor/geomag.min.js?v=1798157918";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798157918";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798157918";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798157918";
+import { HOUR } from "./astro.js?v=1798158301";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798158301";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798158301";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798158301";
+import { sightPeaks } from "./terrain.js?v=1798158301";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798158301";
+import { declination } from "./vendor/geomag.min.js?v=1798158301";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798158301";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798158301";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798158301";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798157918");
+    const r = await fetch("data/messier.json?v=1798158301");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -392,7 +392,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798157918")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798158301")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -408,7 +408,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798157918")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798158301")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -647,7 +647,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798157918")).json(),
+    const d = await (await fetch("data/stars.json?v=1798158301")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -704,8 +704,8 @@ function earthHtml(N, inNight, picker) {
   const t = S.ds3dT,
     card = `<div id="card3e">${earthCard(N)}</div>`;
   return `<div class="cvwrap${S.ds3dFull ? " full" : ""}"><canvas id="cv3e" aria-label="3D Earth: drag to spin, pinch to zoom"></canvas>
-      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button>${S.ds3dFull ? '<button class="startog" data-full3 aria-pressed="true" aria-label="Exit full screen">✕</button>' : ""}</div></div>
-    <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${t}" aria-label="Time" /><span id="t3dl">${clock(t)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
+      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button>${S.ds3dFull ? '<button class="startog" data-full3 aria-pressed="true" aria-label="Exit full screen">✕</button>' : ""}</div>${S.ds3dFull ? `<div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${t}" aria-label="Time" /><span id="t3dl">${clock(t)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>` : ""}</div>
+    ${S.ds3dFull ? "" : `<div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${t}" aria-label="Time" /><span id="t3dl">${clock(t)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>`}
     ${card}
     ${picker}
     <p class="evfoot">Drag to spin, pinch or use + and − to zoom; the time slider matches the Sky view. Objects you add here or in the Sky view show in both. Behind the globe: stars, the Sun and Moon, your chosen objects and the Milky Way band at their true directions, plus faint dashed lines for the Sun's path over the year (gold) and the Moon's path over the month (pale). Dashed purple = where the ISS passes over for the next orbit and a half from the chosen time. Night side shaded from the Sun's true position, with a soft edge for twilight. Land outlines: Natural Earth (public domain).</p>`;
@@ -838,7 +838,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798157918")
+    fetch("data/dss/index.json?v=1798158301")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -863,7 +863,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798157918`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798158301`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
@@ -987,8 +987,8 @@ function render3dView(N) {
       tab === "earth"
         ? earthHtml(N, inNight, picker)
         : `<div class="cvwrap${S.ds3dFull ? " full" : ""}"><canvas id="cv3d" aria-label="3D sky view: drag to look around, pinch to zoom, tap an object to select it"></canvas>
-      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button><button class="startog" data-detail3 aria-pressed="${store.get("ds3dDetail", false)}" aria-label="Detailed mode: peak names and bearings">⛰</button><button class="startog" data-compass3 aria-pressed="${COMPASS.on}" aria-label="Compass: point your phone at the sky">🧭</button>${S.ds3dFull ? '<button class="startog" data-full3 aria-pressed="true" aria-label="Exit full screen">✕</button>' : ""}</div></div>
-    <div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>
+      <div class="zoom3"><button data-zoom3="0.8" aria-label="Zoom in">+</button><button data-zoom3="1.25" aria-label="Zoom out">−</button><button class="startog" data-stars3 aria-pressed="${store.get("ds3dStars", true)}" aria-label="Show stars">★</button><button class="startog" data-detail3 aria-pressed="${store.get("ds3dDetail", false)}" aria-label="Detailed mode: peak names and bearings">⛰</button><button class="startog" data-compass3 aria-pressed="${COMPASS.on}" aria-label="Compass: point your phone at the sky">🧭</button>${S.ds3dFull ? '<button class="startog" data-full3 aria-pressed="true" aria-label="Exit full screen">✕</button>' : ""}</div>${S.ds3dFull ? `<div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>` : ""}</div>
+    ${S.ds3dFull ? "" : `<div class="time3"><input id="t3d" type="range" min="${N.start}" max="${N.end}" step="300000" value="${S.ds3dT}" aria-label="Time" /><span id="t3dl">${clock(S.ds3dT)}</span>${inNight ? '<button class="chip" data-now3>Now</button>' : ""}</div>`}
     ${card}
     ${store.get("ds3dDetail", false) ? `<div id="pklw">${peakListHtml()}</div>` : ""}
     ${S.hzLoading ? '<p class="note"><b>Loading the precise skyline…</b> (about 8–12 MB the first time at this place, then saved)</p>' : ""}

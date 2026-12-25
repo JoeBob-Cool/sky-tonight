@@ -1,4 +1,4 @@
-import { horizonProfile, horizonProfilePrecise, horizonAt } from "./terrain.js?v=1798157918";
+import { horizonProfile, horizonProfilePrecise, horizonAt } from "./terrain.js?v=1798158301";
 // Location-based event ratings. Sky math by Astronomy Engine (window.Astronomy, MIT license).
 // Everything here is computed for the selected place; nothing comes from the sheet's old rating columns.
 const HOUR = 3600e3,
