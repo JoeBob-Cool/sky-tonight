@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 2048×1024 longitude–latitude grid 
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798158301")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798158551")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -60,11 +60,11 @@ export async function loadTextures(want, ms) {
   if (want.day && (!TEX.day || TEX.month !== m))
     // This month's picture when the Imagery job has made it, otherwise the year-round Blue Marble.
     jobs.push(
-      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798158301`)
-        .then(t => t ?? pix("data/earth/day.jpg?v=1798158301"))
+      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798158551`)
+        .then(t => t ?? pix("data/earth/day.jpg?v=1798158551"))
         .then(t => ((TEX.day = t), (TEX.month = m))),
     );
-  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798158301", true).then(t => (TEX.lights = t)));
+  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798158551", true).then(t => (TEX.lights = t)));
   if (want.clouds && !TEX.clouds) {
     jobs.push(pix("data/earth/clouds.jpg?v=" + Math.floor(Date.now() / 36e5), true).then(t => (TEX.clouds = t)));
     jobs.push(
@@ -212,7 +212,7 @@ export function makeGlobe(canvas, opts) {
     // "Sharp globe" (big screens): one shaded pixel per screen pixel, up to 1600 across, half while dragging.
     // Low performance mode: no sharp globe, and fewer pixels while moving. Every still view is full detail either way.
     const sharp = S.sharp && !low(),
-      mv = V.moving ? (low() ? 0.3 : 0.5) : 1;
+      mv = V.moving ? (low() ? 0.2 : 0.5) : low() ? 0.75 : 1;
     const N = sharp
         ? Math.max(64, Math.round(Math.min(1600, 2 * R * Math.min(2, dpr)) * mv))
         : Math.max(64, Math.round(Math.min(day ? 720 : 420, 2 * R * (day ? Math.min(2, dpr) : 1)) * mv)),

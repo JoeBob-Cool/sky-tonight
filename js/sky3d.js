@@ -56,7 +56,9 @@ export function makeView(canvas, opts) {
     dpr = 1,
     lite = 1; // below 1 only on a slow device while the view is moving: fewer screen pixels, same positions
   function size() {
-    dpr = (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.zoom) || 1) * lite; // the page may be CSS-zoomed (big touch screens): count that too, or the picture is stretched and blurry
+    const full = (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.zoom) || 1);
+    // Low performance mode: still views at up to 1.5 pixels per CSS pixel (still crisp), a third of that while moving.
+    dpr = (document.documentElement.classList.contains("lowperf") ? Math.min(1.5, full) : full) * lite; // the page may be CSS-zoomed (big touch screens): count that too, or the picture is stretched and blurry
     W = canvas.clientWidth;
     H = canvas.clientHeight;
     canvas.width = Math.round(W * dpr);
@@ -107,7 +109,7 @@ export function makeView(canvas, opts) {
   function draw() {
     const now = performance.now();
     if (now - last < 150 && low() && lite === 1) {
-      lite = 0.5;
+      lite = 1 / 3;
       size();
     }
     last = now;
@@ -562,7 +564,7 @@ export function makeView(canvas, opts) {
   canvas.style.touchAction = "none";
   canvas.addEventListener("pointerdown", e => {
     if (low() && lite === 1) {
-      lite = 0.5; // low performance mode: the drag starts light straight away (no full-size first frame to wait for)
+      lite = 1 / 3; // low performance mode: the drag starts light straight away (no full-size first frame to wait for)
       size();
       last = performance.now();
     }

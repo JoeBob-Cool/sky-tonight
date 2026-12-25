@@ -1,8 +1,8 @@
 // Hourly, daily and air quality panels.
-import { HOUR, dayOf, moonAt, sunAlt } from "./astro.js?v=1798158301";
-import { aqiCat, hazeOf, uvCat } from "./data.js?v=1798158301";
-import { $, CODES, F, S, arrow, clock, deg, esc, hourOnly, md, skyIcon, today, wkday, zone } from "./core.js?v=1798158301";
-import { miles } from "./now.js?v=1798158301";
+import { HOUR, dayOf, moonAt, sunAlt } from "./astro.js?v=1798158551";
+import { aqiCat, hazeOf, uvCat } from "./data.js?v=1798158551";
+import { $, CODES, F, S, arrow, clock, deg, esc, hourOnly, md, skyIcon, today, wkday, zone } from "./core.js?v=1798158551";
+import { miles } from "./now.js?v=1798158551";
 
 // ---------- hourly ----------
 export function renderHourly() {
@@ -24,7 +24,7 @@ export function renderHourly() {
       const cl = (v, n) => `<div title="${n} clouds ${Math.round(v ?? 0)}%"><i style="width:${Math.round(v ?? 0)}%"></i></div>`;
       return `<div class="hr${dk ? " dk" : ""}"><div class="day">${label}</div><div class="t">${hourOnly(h.t)}</div>${skyIcon(h.code, h.day, m.cl)}<div class="T">${deg(h.T)}</div>
       <div class="clouds">${cl(m.hi, "High")}${cl(m.mid, "Mid")}${cl(m.lo, "Low")}</div><div>${m.cl != null ? Math.round(m.cl) + "% ☁" : ""}</div>
-      <div class="pop">${h.pop ? Math.round(h.pop) + "%" + (m.sn > 0 ? " ❄" : " 💧") : "&nbsp;"}</div><div class="w">${arrow(h.dir)}${Math.round(F() ? (h.w ?? 0) / 1.609 : (h.w ?? 0))}${m.g && !nws ? "<small>/" + Math.round(F() ? m.g / 1.609 : m.g) + "</small>" : ""}</div></div>`;
+      <div class="pop">${h.pop ? Math.round(h.pop) + "%" + (m.sn > 0 || (h.code >= 71 && h.code <= 77) || h.code === 85 || h.code === 86 ? " ❄" : " 💧") : "&nbsp;"}</div><div class="w">${arrow(h.dir)}${Math.round(F() ? (h.w ?? 0) / 1.609 : (h.w ?? 0))}${m.g && !nws ? "<small>/" + Math.round(F() ? m.g / 1.609 : m.g) + "</small>" : ""}</div></div>`;
     })
     .join("");
   $("hrNote").textContent =
