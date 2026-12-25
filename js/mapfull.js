@@ -1,7 +1,17 @@
+// Also keeps each flat map sized to its box (see addFull).
 // Full screen for the flat maps (radar and clouds, Other, aurora): a ⛶ button on the map fills the screen with the map's
 // whole card, so its controls (layers, play, times) come along. ✕ or Esc goes back.
 export function addFull(map) {
   const L = window.L;
+  // Keep the map's idea of its own size current. A map that was drawn while its card was hidden, narrower, or
+  // being moved between layout columns otherwise fills only part of its box (one corner of tiles) until reloaded.
+  if (window.ResizeObserver) {
+    let raf = 0;
+    new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+    }).observe(map.getContainer());
+  }
   const c = L.control({ position: "topright" });
   c.onAdd = () => {
     const b = L.DomUtil.create("button", "mapfullbtn");
