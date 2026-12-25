@@ -2763,8 +2763,8 @@ html.mapfull-on #modebar {
   height: 32px;
 }
 /* On a CSS-zoomed page, map tiles round to fractional sizes and leave thin light lines between them; overlapping each
-   tile by one pixel closes the seams (a 0.4% stretch, not visible). */
+   tile by two pixels closes the seams (under 1% stretch, not visible). */
 html[style*="zoom"] .leaflet-tile[style*="width: 256px"] {
-  width: 257px !important;
-  height: 257px !important;
+  width: 258px !important;
+  height: 258px !important;
 }
