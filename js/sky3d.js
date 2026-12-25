@@ -98,31 +98,27 @@ export function makeView(canvas, opts) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  // Speed check: each redraw is timed. On a device where redraws are slow (over 28 ms, under ~35 frames a second),
-  // redraws that come in quick succession (dragging, pinching, the time slider, compass mode) use half the screen
-  // pixels; 0.2 s after it stops, the view is redrawn at full sharpness. Fast devices never drop below full.
+  // Low performance mode (a setting, off by default): redraws that come in quick succession (dragging, pinching, the
+  // time slider, compass mode) use half the screen pixels; 0.2 s after it stops, the view is redrawn at full sharpness.
+  // Positions are the same either way. With the mode off, every frame is full sharpness.
+  const low = () => document.documentElement.classList.contains("lowperf");
   let last = 0,
     settle = 0;
   function draw() {
     const now = performance.now();
-    if (now - last < Math.max(120, 3 * (V.ms ?? 0)) && (V.ms ?? 0) > 28 && lite === 1) {
+    if (now - last < 150 && low() && lite === 1) {
       lite = 0.5;
       size();
     }
     last = now;
     clearTimeout(settle);
     if (lite < 1)
-      settle = setTimeout(
-        () => {
-          lite = 1;
-          size();
-          drawNow();
-        },
-        Math.max(200, 2 * (V.ms ?? 0)),
-      );
-    const t0 = performance.now();
+      settle = setTimeout(() => {
+        lite = 1;
+        size();
+        drawNow();
+      }, 200);
     drawNow();
-    if (lite === 1) V.ms = (V.ms ?? 0) * 0.6 + (performance.now() - t0) * 0.4;
   }
   function drawNow() {
     if (!W) size();
@@ -565,8 +561,8 @@ export function makeView(canvas, opts) {
     pinch0 = null;
   canvas.style.touchAction = "none";
   canvas.addEventListener("pointerdown", e => {
-    if ((V.ms ?? 0) > 28 && lite === 1) {
-      lite = 0.5; // known slow device: the drag starts light straight away (no full-size first frame to wait for)
+    if (low() && lite === 1) {
+      lite = 0.5; // low performance mode: the drag starts light straight away (no full-size first frame to wait for)
       size();
       last = performance.now();
     }

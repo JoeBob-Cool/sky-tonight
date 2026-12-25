@@ -6,7 +6,7 @@ let MASK = null; // land/water lookup on a 2048×1024 longitude–latitude grid 
 export async function loadLand() {
   if (LAND) return LAND;
   try {
-    LAND = (await (await fetch("data/land.json?v=1798157233")).json()).rings;
+    LAND = (await (await fetch("data/land.json?v=1798157918")).json()).rings;
   } catch {
     LAND = [];
   }
@@ -60,11 +60,11 @@ export async function loadTextures(want, ms) {
   if (want.day && (!TEX.day || TEX.month !== m))
     // This month's picture when the Imagery job has made it, otherwise the year-round Blue Marble.
     jobs.push(
-      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798157233`)
-        .then(t => t ?? pix("data/earth/day.jpg?v=1798157233"))
+      pix(`data/earth/day-${String(m).padStart(2, "0")}.jpg?v=1798157918`)
+        .then(t => t ?? pix("data/earth/day.jpg?v=1798157918"))
         .then(t => ((TEX.day = t), (TEX.month = m))),
     );
-  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798157233", true).then(t => (TEX.lights = t)));
+  if (want.lights && !TEX.lights) jobs.push(pix("data/earth/lights.jpg?v=1798157918", true).then(t => (TEX.lights = t)));
   if (want.clouds && !TEX.clouds) {
     jobs.push(pix("data/earth/clouds.jpg?v=" + Math.floor(Date.now() / 36e5), true).then(t => (TEX.clouds = t)));
     jobs.push(
@@ -128,33 +128,10 @@ export function makeGlobe(canvas, opts) {
     }
     return [W / 2 + x * R, H / 2 - y * R, cosc];
   }
+  // Low performance mode (a setting, off by default) decides the lighter drawing; nothing is guessed from timings.
+  const low = () => document.documentElement.classList.contains("lowperf");
   function draw() {
-    const t0 = performance.now();
     drawNow();
-    const dt = performance.now() - t0;
-    const st = V.state();
-    if (V.moving) {
-      V.msMove = (V.msMove ?? dt) * 0.6 + dt * 0.4;
-      if (V.msMove > 45) V.slow = true;
-    } else {
-      V.msStill = dt;
-      if (V.wasSharp) {
-        // A sharp still view that took too long: back to the plain globe for good (unless the person chose sharp).
-        if (st.sharpAuto && dt > 220) {
-          V.sharpOff = true;
-          drawNow();
-        }
-      } else {
-        if (dt > 90) V.slow = true;
-        // Sharp globe left at its default starts plain, then upgrades once if this device could draw it in time:
-        // the shading cost grows with the pixel count, so the plain view's timing predicts the sharp one.
-        const predicted = dt - (V.loopMs ?? 0) + (V.loopMs ?? 0) * ((V.sharpN ?? 0) / (V.loopN || 1)) ** 2;
-        if (st.sharp && st.sharpAuto && !V.sharpOk && !V.sharpOff && predicted < 220) {
-          V.sharpOk = true;
-          setTimeout(() => !V.moving && draw(), 0);
-        }
-      }
-    }
   }
   function drawNow() {
     if (!W) size();
@@ -167,7 +144,7 @@ export function makeGlobe(canvas, opts) {
     const R = (Math.min(W, H) / 2 - 14) * V.zoom;
     // Preview while dragging on a slow device: just the shaded globe (no background stars, guide lines or coastline
     // lines) so it keeps up with your finger; everything comes back the moment you let go.
-    const preview = V.moving && V.slow;
+    const preview = V.moving && low();
     // Background sky: true directions of the stars, Sun, Moon and chosen objects as seen from a camera
     // 2.6 Earth radii out, looking at the globe (so Earth covers about 46° of the view). Drawn first;
     // the globe hides whatever is behind it.
@@ -233,18 +210,14 @@ export function makeGlobe(canvas, opts) {
       clouds = S.tex?.clouds ?? null;
     // Pictures need more pixels to look sharp: up to 720 across when still (zoomed in), half while dragging.
     // "Sharp globe" (big screens): one shaded pixel per screen pixel, up to 1600 across, half while dragging.
-    // Sharp globe left on by default turns itself off on a device too slow for it (a still redraw over 220 ms); one the
-    // person switched on stays on. While moving, a slow device draws fewer pixels; every still view is full detail.
-    const sharp = S.sharp && (!S.sharpAuto || (V.sharpOk && !V.sharpOff)),
-      mv = V.moving ? ((V.msMove ?? 0) > 50 ? 0.3 : 0.5) : 1;
-    V.wasSharp = sharp && !V.moving;
+    // Low performance mode: no sharp globe, and fewer pixels while moving. Every still view is full detail either way.
+    const sharp = S.sharp && !low(),
+      mv = V.moving ? (low() ? 0.3 : 0.5) : 1;
     const N = sharp
         ? Math.max(64, Math.round(Math.min(1600, 2 * R * Math.min(2, dpr)) * mv))
         : Math.max(64, Math.round(Math.min(day ? 720 : 420, 2 * R * (day ? Math.min(2, dpr) : 1)) * mv)),
       sun = S.sun;
     shade.width = shade.height = N;
-    const tLoop = performance.now();
-    V.sharpN = Math.max(64, Math.round(Math.min(1600, 2 * R * Math.min(2, dpr)))); // size a sharp view would need
     const sx = shade.getContext("2d"),
       img = sx.createImageData(N, N),
       s0 = [Math.cos(sun.lat * D2R) * Math.cos(sun.lon * D2R), Math.cos(sun.lat * D2R) * Math.sin(sun.lon * D2R), Math.sin(sun.lat * D2R)];
@@ -315,8 +288,6 @@ export function makeGlobe(canvas, opts) {
         img.data[k + 3] = 255;
       }
     sx.putImageData(img, 0, 0);
-    V.loopMs = performance.now() - tLoop;
-    V.loopN = N;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(shade, W / 2 - R, H / 2 - R, 2 * R, 2 * R);
     ctx.save();

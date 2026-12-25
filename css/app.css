@@ -2511,7 +2511,7 @@ html.deep main {
   z-index: 1000;
   border-radius: 0;
   margin: 0;
-  height: 100dvh !important;
+  height: 100dvh;
   background: #05080f;
 }
 .cvwrap.full canvas {

@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798157233";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798157233";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798157233";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798157233";
-import { sightPeaks } from "./terrain.js?v=1798157233";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798157233";
-import { declination } from "./vendor/geomag.min.js?v=1798157233";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798157233";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798157233";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798157233";
+import { HOUR } from "./astro.js?v=1798157918";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798157918";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798157918";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798157918";
+import { sightPeaks } from "./terrain.js?v=1798157918";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798157918";
+import { declination } from "./vendor/geomag.min.js?v=1798157918";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798157918";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798157918";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798157918";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798157233");
+    const r = await fetch("data/messier.json?v=1798157918");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -329,7 +329,6 @@ function setOpt(k, v) {
   if (k === "stars") return store.set("ds3dStars", v);
   if (k === "detail") return store.set("ds3dDetail", v);
   store.set("ds3dOpt", { ...OPT_DEF, ...store.get("ds3dOpt", {}), [k]: v });
-  if (k === "sharp") store.set("ds3dSharpChosen", true); // chosen by the person: the speed check leaves it alone
 }
 function optionsHtml(tab) {
   const box = (k, t, sub, dis) =>
@@ -337,6 +336,8 @@ function optionsHtml(tab) {
   // A setting with sub-settings: the sub-settings sit indented under it, joined by a line, and grey out while it's off.
   const grp = (k, t, sub, kids) =>
     `<div class="optgrp">${box(k, t, sub)}<div class="optkids">${kids.map(([ck, ct, cs]) => box(ck, ct, cs, !opt(k))).join("")}</div></div>`;
+  // Low performance mode: stored app-wide (not per view), so both 3D views and future ones follow it.
+  const lowBox = `<label class="optrow"><input type="checkbox" data-lowperf${store.get("lowPerf", false) ? " checked" : ""} /><span>Low performance mode<small>for slower devices: lighter drawing while moving, plain globe; still views stay full detail</small></span></label>`;
   const rows =
     tab === "earth"
       ? grp("eImg", "Satellite picture", "NASA Blue Marble", [
@@ -347,7 +348,8 @@ function optionsHtml(tab) {
         box("eBand", "Milky Way band") +
         box("ePaths", "Sun and Moon paths") +
         box("eTrack", "ISS ground track") +
-        box("sharp", "Sharp globe", "more detail for big screens; on by default there")
+        box("sharp", "Sharp globe", "more detail for big screens; on by default there") +
+        lowBox
       : grp("stars", "Stars you could see", "", [["faint", "Binocular stars", "adds stars to magnitude 8; limit +3.5 mag"]]) +
         box("cons", "Constellation lines and names") +
         box("band", "Milky Way band") +
@@ -358,7 +360,8 @@ function optionsHtml(tab) {
         grp("ridges", "Ridge layers", "each line of hills drawn as its own layer, nearest darkest (more detail with the precise skyline)", [
           ["distHaze", "Distance haze", "farther ridges fade toward the sky's colour, more on hazy days (air-quality forecast)"],
         ]) +
-        box("dsImg", "Deep sky pictures", "real photos (Digitized Sky Survey) at true size and angle");
+        box("dsImg", "Deep sky pictures", "real photos (Digitized Sky Survey) at true size and angle") +
+        lowBox;
   return `<details class="opt3"${S.optOpen ? " open" : ""}><summary>⚙ Options</summary><div class="optlist">${rows}</div></details>`;
 }
 // Celestial (equatorial) grid: declination circles every 15° around the celestial pole and hour lines every 2 h of
@@ -389,7 +392,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798157233")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798157918")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -405,7 +408,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798157233")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798157918")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -644,7 +647,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798157233")).json(),
+    const d = await (await fetch("data/stars.json?v=1798157918")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -795,7 +798,6 @@ async function startGlobe(N) {
       sky: globeSky(N, t, !opt("eStars")),
       lines: globeLines(t).filter(L => (L.kind === "band" ? opt("eBand") : opt("ePaths"))),
       sharp: opt("sharp"),
-      sharpAuto: !store.get("ds3dSharpChosen", false), // left at its default (not chosen by the person)
       tex: opt("eImg") ? { day: TEX.day, lights: opt("eLights") ? TEX.lights : null, clouds: opt("eClouds") ? TEX.clouds : null } : null,
     };
   });
@@ -818,6 +820,7 @@ async function startGlobe(N) {
       return [...PEAKS.values()];
     },
   };
+  fitFull();
   GLOBE = makeGlobe(cv, {
     ...keep,
     state,
@@ -835,7 +838,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798157233")
+    fetch("data/dss/index.json?v=1798157918")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -860,7 +863,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798157233`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798157918`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
@@ -1100,6 +1103,7 @@ function render3dView(N) {
       return [...PEAKS.values()];
     },
   };
+  fitFull();
   VIEW = makeView(cv, { ...keep, state, onZoom: zoomUi, onPick: k => ((S.ds3dHi = k), renderDeep()) });
   if ((S.ds3dJump || keep.az == null) && hi) {
     S.ds3dJump = false;
@@ -1189,6 +1193,26 @@ document.addEventListener(
 );
 // Full screen: the map fills the screen (and the browser's own bars hide where the phone allows it). The page's root
 // goes full screen, not the map itself, so re-drawing the view doesn't drop out of it.
+// Full screen on a page the app has CSS-zoomed (big touch screens): a fixed box measured in CSS pixels comes out
+// zoom× too big, pushing the globe's centre off the screen. Size the box to exactly the visible screen instead.
+function fitFull() {
+  const w = document.querySelector(".cvwrap.full");
+  if (!w) return;
+  const z = parseFloat(document.documentElement.style.zoom) || 1,
+    vv = window.visualViewport;
+  const vw = Math.min(innerWidth, vv?.width ?? innerWidth),
+    vh = Math.min(innerHeight, vv?.height ?? innerHeight);
+  Object.assign(w.style, { left: "0px", top: "0px", right: "auto", bottom: "auto", width: vw / z + "px", height: vh / z + "px" });
+}
+// Low performance mode: a class on the page that the 3D views read.
+document.documentElement.classList.toggle("lowperf", !!store.get("lowPerf", false));
+document.addEventListener("change", e => {
+  if (!e.target.matches?.("[data-lowperf]")) return;
+  store.set("lowPerf", e.target.checked);
+  document.documentElement.classList.toggle("lowperf", e.target.checked);
+  GLOBE?.draw();
+  VIEW?.draw();
+});
 function setFull(on) {
   S.ds3dFull = on;
   document.body.classList.toggle("full3", on);
@@ -1207,7 +1231,14 @@ document.addEventListener("click", e => {
   for (const [k, v] of PEAKS) if (v === null) PEAKS.delete(k);
   if (S.deep && S.ds3dView) renderDeep();
 });
-window.addEventListener("resize", () => (S.ds3dTab === "earth" ? GLOBE?.resize() : VIEW?.resize()));
+// After the other resize handlers (the app may change the page zoom on a resize), so the sizes are current.
+const onResize3 = () =>
+  requestAnimationFrame(() => {
+    fitFull();
+    S.ds3dTab === "earth" ? GLOBE?.resize() : VIEW?.resize();
+  });
+window.addEventListener("resize", onResize3);
+window.visualViewport?.addEventListener("resize", () => S.ds3dFull && onResize3());
 
 // ---------- ISS and comets ----------
 // "Tonight 6:42 PM" / "Tomorrow …" / "Fri …", in the place's time zone.
