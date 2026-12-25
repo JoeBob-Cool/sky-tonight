@@ -544,7 +544,7 @@ export function makeView(canvas, opts) {
     ctx.fillText(
       `${ph.name} · sun ${Math.round(S.sunAlt)}°${S.stars ? ` · stars to mag ${(S.starLm ?? 0).toFixed(1)}${S.binoc ? " (binoculars)" : ""}` : ""}`,
       10,
-      H - 10,
+      H - 10 - (V.inset ?? 0), // above the time slider in full screen
     );
     if (S.compass) {
       ctx.font = "11px system-ui, sans-serif";

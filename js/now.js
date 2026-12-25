@@ -1,7 +1,7 @@
 // Current conditions panel (Now).
-import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798159696";
-import { placeLabel } from "./data.js?v=1798159696";
-import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, today, zone } from "./core.js?v=1798159696";
+import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798160579";
+import { placeLabel } from "./data.js?v=1798160579";
+import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, today, zone } from "./core.js?v=1798160579";
 // The realistic moon needs the panel on screen to know its size: drawn now, and again whenever the Weather view
 // comes back (the app may have started in Deep sky, where the panel is hidden and the moon would get no size).
 function drawNowMoon() {
@@ -13,7 +13,7 @@ function drawNowMoon() {
   });
 }
 window.addEventListener("weather-shown", () => requestAnimationFrame(drawNowMoon));
-import { drawMoon } from "./moon3d.js?v=1798159696";
+import { drawMoon } from "./moon3d.js?v=1798160579";
 
 // ---------- current conditions ----------
 // NWS wind chill formula (°F, mph), used when a source gives temperature and wind but no feels-like.

@@ -802,7 +802,9 @@ input {
     padding: 8px 10px;
   }
 }
-.base {
+/* Dark map style: applied to each tile (not the whole layer), so tiles overlapping at their edges hide the seams that a
+   layer-wide filter shows as dark lines on zoomed pages. */
+.base .leaflet-tile {
   filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.5);
 }
 h3.sub {
@@ -2767,4 +2769,8 @@ html.mapfull-on #modebar {
 html[style*="zoom"] .leaflet-tile[style*="width: 256px"] {
   width: 258px !important;
   height: 258px !important;
+  mix-blend-mode: normal; /* Leaflet's own seam fix adds overlapping pixels together, which would brighten the overlap */
+}
+.card.mapfull .mfhide {
+  display: none !important;
 }

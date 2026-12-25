@@ -37,13 +37,27 @@ function toggle(map, b, force) {
   b.textContent = on ? "✕" : "⛶";
   b.title = on ? "Exit full screen" : "Full screen";
   OPEN = on ? { map, b, card } : null;
-  if (on) fit();
-  else {
+  if (on) {
+    slim(card, map.getContainer());
+    fit();
+  } else {
+    for (const el of card.querySelectorAll(".mfhide")) el.classList.remove("mfhide");
     card.removeAttribute("style");
     map.getContainer().style.removeProperty("height");
   }
   setTimeout(() => map.invalidateSize({ pan: false }), 60);
   if (on) card.scrollTop = 0;
+}
+// Full screen is for the map: hide the card's charts, readouts and notes around it (at every level from the map up to
+// the card), keeping the card's title row and the rows with controls (layers, load, play) and colour legends.
+function slim(card, mapEl) {
+  for (let el = mapEl; el && el !== card; el = el.parentElement)
+    for (const sib of el.parentElement.children) {
+      if (sib === el || sib.classList.contains("head") || sib.querySelector(".leaflet-control-container")) continue;
+      // Keep rows with controls (buttons, menus) and colour legends; hide everything else (charts, readouts, notes).
+      const controls = sib.matches("button, select, input, .legend") || sib.querySelector("button, select, input, .legend");
+      if (!controls || sib.matches("p.note")) sib.classList.add("mfhide");
+    }
 }
 // On a page the app has CSS-zoomed (big touch screens), a fixed box measured in CSS pixels comes out zoom× too big,
 // hiding the card's controls off the screen. Size the card to exactly the visible screen, and give the map whatever
