@@ -2774,3 +2774,12 @@ html[style*="zoom"] .leaflet-tile[style*="width: 256px"] {
 .card.mapfull .mfhide {
   display: none !important;
 }
+.syntok {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.syntok input {
+  flex: 1;
+  min-width: 0;
+}

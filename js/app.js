@@ -8,17 +8,18 @@ import {
   loadModel,
   loadNws,
   loadStation,
+  loadSynoptic,
   nameSpot,
   nwsPoint,
   placeLabel,
   searchPlaces,
-} from "./data.js?v=1798160579";
-import "./extras.js?v=1798160579";
-import { $, F, S, esc, store } from "./core.js?v=1798160579";
-import { showMilkyWay } from "./milkyway.js?v=1798160579";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798160579";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798160579";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798160579";
+} from "./data.js?v=1798181637";
+import "./extras.js?v=1798181637";
+import { $, F, S, esc, store } from "./core.js?v=1798181637";
+import { showMilkyWay } from "./milkyway.js?v=1798181637";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798181637";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798181637";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798181637";
 import {
   EX,
   GRID,
@@ -35,12 +36,12 @@ import {
   showExtra,
   stopLoop,
   toggleLayer,
-} from "./map.js?v=1798160579";
-import { renderNow } from "./now.js?v=1798160579";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798160579";
-import { renderTonight } from "./tonight.js?v=1798160579";
-import "./tap.js?v=1798160579"; // tap-for-details listener
-import { showDeep } from "./deepsky.js?v=1798160579";
+} from "./map.js?v=1798181637";
+import { renderNow } from "./now.js?v=1798181637";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798181637";
+import { renderTonight } from "./tonight.js?v=1798181637";
+import "./tap.js?v=1798181637"; // tap-for-details listener
+import { showDeep } from "./deepsky.js?v=1798181637";
 
 // ---------- loading ----------
 function status(text, err) {
@@ -89,6 +90,15 @@ async function loadSource(errs = []) {
     } catch (e) {
       errs.push("the station (" + e.message + ")");
     }
+  }
+  if (S.src === "syn") {
+    const tok = store.get("synToken", "");
+    if (tok)
+      try {
+        S.st = await loadSynoptic(S.place, tok);
+      } catch (e) {
+        errs.push("nearby stations (" + e.message + ")");
+      }
   }
 }
 
@@ -333,6 +343,19 @@ function render() {
       b.textContent = "★ Saved";
       renderSaved();
     }
+  });
+  // Synoptic token: typed once, kept only in this browser.
+  document.addEventListener("click", async e => {
+    const b = e.target.closest("[data-syntok]");
+    if (!b) return;
+    const v = ($("synTok")?.value || "").trim();
+    if (b.dataset.syntok === "clear") store.set("synToken", "");
+    else if (v) store.set("synToken", v);
+    status("Updating…");
+    const errs = [];
+    await loadSource(errs);
+    render();
+    status(errs.length ? "Couldn't load " + errs.join(", ") : "", errs.length > 0);
   });
   $("srcSel").addEventListener("change", async e => {
     S.src = e.target.value;

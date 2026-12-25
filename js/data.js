@@ -1,5 +1,5 @@
 // Data loaders. Weather comes back in Celsius and km/h; the screens convert.
-import { HOUR, sunAlt, readSheet } from "./astro.js?v=1798160579";
+import { HOUR, sunAlt, readSheet } from "./astro.js?v=1798181637";
 
 export const SHEET =
   "https://docs.google.com/spreadsheets/d/1JIB8_D0bfzETF40m1bwZYjDbKVsWinMlfiZvPdXuIfk/gviz/tq?tqx=out:csv&headers=1&sheet=Sheet1";
@@ -282,6 +282,83 @@ export async function loadStation(p) {
     dir: o.windDirection?.value ?? null,
     rh: o.relativeHumidity?.value ?? null,
     text: o.textDescription || "",
+  };
+}
+
+// Nearby stations through Synoptic Data (optional source; needs the person's own free Synoptic token, kept on this
+// device only). Synoptic gathers many networks: NWS/FAA airports, state mesonets, wildfire (RAWS) and highway stations,
+// and backyard stations (CWOP). Every reading goes through Synoptic's quality checks, and flagged values are dropped.
+// Professional networks come first; a backyard station is used only when no professional one is within 25 miles.
+const SYN = "https://api.synopticdata.com/v2";
+const miles = (a, b, c, d) => {
+  const r = Math.PI / 180,
+    x = Math.sin(((c - a) * r) / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(((d - b) * r) / 2) ** 2;
+  return 7917.5 * Math.asin(Math.sqrt(x));
+};
+const synNets = new Map(); // network id -> { short, long }
+const BACKYARD = /APRSWXNET|CWOP|citizen/i;
+export async function loadSynoptic(p, token) {
+  if (!token) throw new Error("needs your Synoptic token");
+  if (!synNets.size) {
+    const n = await getJSON(SYN + "/networks?token=" + encodeURIComponent(token)).catch(() => null);
+    for (const x of n?.MNET ?? []) synNets.set(String(x.ID), { short: x.SHORTNAME || "", long: x.LONGNAME || "" });
+  }
+  const u =
+    SYN +
+    "/stations/latest?token=" +
+    encodeURIComponent(token) +
+    "&radius=" +
+    p.lat.toFixed(4) +
+    "," +
+    p.lon.toFixed(4) +
+    ",40&limit=40&within=120&status=active&units=metric&qc_checks=all&qc_remove_data=on" +
+    "&vars=air_temp,wind_speed,wind_gust,wind_direction,relative_humidity,wind_chill,heat_index,weather_condition";
+  const j = await getJSON(u);
+  if (j?.SUMMARY?.RESPONSE_CODE !== 1 && !j?.STATION?.length) throw new Error(j?.SUMMARY?.RESPONSE_MESSAGE || "no stations nearby");
+  const val = (ob, name) => {
+    const k = Object.keys(ob ?? {}).find(k => k.startsWith(name + "_value"));
+    return k ? ob[k] : null;
+  };
+  const here = (p.elev ?? null) != null ? p.elev * 3.281 : null; // ft
+  const list = (j.STATION ?? [])
+    .map(st => {
+      const t = val(st.OBSERVATIONS, "air_temp");
+      if (t?.value == null) return null;
+      const lat = +st.LATITUDE,
+        lon = +st.LONGITUDE,
+        mi = miles(p.lat, p.lon, lat, lon),
+        ft = st.ELEVATION != null && st.ELEVATION !== "" ? +st.ELEVATION : null,
+        net = synNets.get(String(st.MNET_ID)) ?? { short: "", long: "" },
+        backyard = BACKYARD.test(net.short + " " + net.long);
+      // Closest first, with every 300 ft of height difference counting like an extra mile.
+      const score = mi + (here != null && ft != null ? Math.abs(ft - here) / 300 : 0);
+      return { st, t, lat, lon, mi, ft, net, backyard, score };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.score - b.score);
+  const pro = list.filter(x => !x.backyard && x.mi <= 25),
+    pick = pro[0] ?? list[0];
+  if (!pick) throw new Error("no recent readings nearby");
+  const ob = pick.st.OBSERVATIONS,
+    ms = v => (v?.value != null ? v.value * 3.6 : null); // m/s -> km/h, like the NWS readings
+  return {
+    id: pick.st.STID,
+    name: pick.st.NAME,
+    lat: pick.lat,
+    lon: pick.lon,
+    elev: pick.ft != null ? pick.ft / 3.281 : null, // meters, like the NWS station
+    net: pick.net.short || "",
+    netLong: pick.net.long || "",
+    backyard: pick.backyard,
+    others: list.length - 1,
+    at: Date.parse(pick.t.date_time),
+    t: pick.t.value,
+    feel: val(ob, "wind_chill")?.value ?? val(ob, "heat_index")?.value ?? null,
+    w: ms(val(ob, "wind_speed")),
+    g: ms(val(ob, "wind_gust")),
+    dir: val(ob, "wind_direction")?.value ?? null,
+    rh: val(ob, "relative_humidity")?.value ?? null,
+    text: val(ob, "weather_condition")?.value || "",
   };
 }
 

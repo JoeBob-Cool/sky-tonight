@@ -1,7 +1,7 @@
 // Current conditions panel (Now).
-import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798160579";
-import { placeLabel } from "./data.js?v=1798160579";
-import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, today, zone } from "./core.js?v=1798160579";
+import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798181637";
+import { placeLabel } from "./data.js?v=1798181637";
+import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, store, today, zone } from "./core.js?v=1798181637";
 // The realistic moon needs the panel on screen to know its size: drawn now, and again whenever the Weather view
 // comes back (the app may have started in Deep sky, where the panel is hidden and the moon would get no size).
 function drawNowMoon() {
@@ -13,7 +13,7 @@ function drawNowMoon() {
   });
 }
 window.addEventListener("weather-shown", () => requestAnimationFrame(drawNowMoon));
-import { drawMoon } from "./moon3d.js?v=1798160579";
+import { drawMoon } from "./moon3d.js?v=1798181637";
 
 // ---------- current conditions ----------
 // NWS wind chill formula (°F, mph), used when a source gives temperature and wind but no feels-like.
@@ -27,7 +27,7 @@ export const chill = (c, kmh) => {
 export function current() {
   const w = S.w,
     n = w?.now;
-  if (S.src === "st" && S.st?.t != null)
+  if ((S.src === "st" || S.src === "syn") && S.st?.t != null)
     return {
       t: S.st.t,
       feel: S.st.feel ?? chill(S.st.t, S.st.w),
@@ -121,7 +121,11 @@ export function renderNow() {
   ];
   $("nowFacts").innerHTML = facts.map(([k, v]) => `<div class="fact"><span>${k}</span><b>${v}</b></div>`).join("");
   let line = "";
-  if (S.src === "st" && S.st?.t != null) {
+  if (S.src === "syn" && !store.get("synToken", "")) {
+    line =
+      `Nearby stations come from <a href="https://synopticdata.com" target="_blank" rel="noopener">Synoptic Data</a> and need your own free token, kept on this device only. ` +
+      `<span class="syntok"><input id="synTok" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="Paste your Synoptic public token" /><button class="chip" data-syntok="save">Save</button></span>`;
+  } else if ((S.src === "st" || S.src === "syn") && S.st?.t != null) {
     const s = S.st,
       mi = s.lat != null ? miles(p.lat, p.lon, s.lat, s.lon) : null,
       el = s.elev != null && S.w?.elev != null ? (s.elev - S.w.elev) * 3.281 : null;
@@ -131,7 +135,11 @@ export function renderNow() {
       (el != null
         ? ` · ${el >= 0 ? "+" : "−"}${Math.abs(el) >= 1000 ? (Math.abs(el) / 1000).toFixed(1) + "k" : Math.round(Math.abs(el))} ft`
         : "") +
-      ` · reading at ${clock(s.at)}`;
+      ` · reading at ${clock(s.at)}` +
+      (S.src === "syn"
+        ? ` · ${s.backyard ? "backyard station (no professional one within 25 mi)" : esc(s.netLong || s.net || "network station")}` +
+          ` · via Synoptic Data <button class="chip mini" data-syntok="clear" title="Forget the token on this device">forget token</button>`
+        : "");
   } else if (S.src === "nws")
     line = S.nw ? `National Weather Service forecast · updated ${clock(S.nw.at)}` : "NWS unavailable, showing the forecast model";
   else
@@ -140,6 +148,6 @@ export function renderNow() {
       : "";
   $("srcLine").innerHTML = line;
   $("srcSel").value = S.src ?? "model";
-  for (const o of $("srcSel").options) o.disabled = o.value !== "model" && !S.us;
+  for (const o of $("srcSel").options) o.disabled = o.value !== "model" && o.value !== "syn" && !S.us; // Synoptic also has stations outside the US
   $("unitBtn").textContent = F() ? "°F" : "°C";
 }
