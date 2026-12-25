@@ -2740,10 +2740,7 @@ html.desk.deep main {
   max-width: none;
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
 }
-.card.mapfull .leaflet-container {
-  height: calc(100dvh - 300px) !important;
-  min-height: 300px;
-}
+/* (the map's height is set by the script to fill what the card's controls leave) */
 html.mapfull-on body {
   overflow: hidden;
 }
@@ -2764,4 +2761,10 @@ html.mapfull-on #modebar {
 }
 .cvwrap.full .time3 input {
   height: 32px;
+}
+/* On a CSS-zoomed page, map tiles round to fractional sizes and leave thin light lines between them; overlapping each
+   tile by one pixel closes the seams (a 0.4% stretch, not visible). */
+html[style*="zoom"] .leaflet-tile[style*="width: 256px"] {
+  width: 257px !important;
+  height: 257px !important;
 }
