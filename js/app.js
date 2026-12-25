@@ -13,13 +13,13 @@ import {
   nwsPoint,
   placeLabel,
   searchPlaces,
-} from "./data.js?v=1798181637";
-import "./extras.js?v=1798181637";
-import { $, F, S, esc, store } from "./core.js?v=1798181637";
-import { showMilkyWay } from "./milkyway.js?v=1798181637";
-import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798181637";
-import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798181637";
-import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798181637";
+} from "./data.js?v=1798181746";
+import "./extras.js?v=1798181746";
+import { $, F, S, esc, store } from "./core.js?v=1798181746";
+import { showMilkyWay } from "./milkyway.js?v=1798181746";
+import { AUR, renderAurora, showAurora } from "./aurora.js?v=1798181746";
+import { computeRatings, renderEvents, renderNext } from "./events.js?v=1798181746";
+import { renderAir, renderDaily, renderHourly } from "./forecast.js?v=1798181746";
 import {
   EX,
   GRID,
@@ -36,12 +36,12 @@ import {
   showExtra,
   stopLoop,
   toggleLayer,
-} from "./map.js?v=1798181637";
-import { renderNow } from "./now.js?v=1798181637";
-import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798181637";
-import { renderTonight } from "./tonight.js?v=1798181637";
-import "./tap.js?v=1798181637"; // tap-for-details listener
-import { showDeep } from "./deepsky.js?v=1798181637";
+} from "./map.js?v=1798181746";
+import { renderNow } from "./now.js?v=1798181746";
+import { OM, OT, renderOther, renderOtherMap } from "./other.js?v=1798181746";
+import { renderTonight } from "./tonight.js?v=1798181746";
+import "./tap.js?v=1798181746"; // tap-for-details listener
+import { showDeep } from "./deepsky.js?v=1798181746";
 
 // ---------- loading ----------
 function status(text, err) {
@@ -97,7 +97,7 @@ async function loadSource(errs = []) {
       try {
         S.st = await loadSynoptic(S.place, tok);
       } catch (e) {
-        errs.push("nearby stations (" + e.message + ")");
+        errs.push("unofficial stations (" + e.message + ")");
       }
   }
 }

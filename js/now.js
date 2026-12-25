@@ -1,7 +1,7 @@
 // Current conditions panel (Now).
-import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798181637";
-import { placeLabel } from "./data.js?v=1798181637";
-import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, store, today, zone } from "./core.js?v=1798181637";
+import { HOUR, dayOf, moonAt, moonTimes, sunDay } from "./astro.js?v=1798181746";
+import { placeLabel } from "./data.js?v=1798181746";
+import { $, CODES, F, S, arrow, clock, deg, dirName, esc, midnightOf, moonSvg, spd, store, today, zone } from "./core.js?v=1798181746";
 // The realistic moon needs the panel on screen to know its size: drawn now, and again whenever the Weather view
 // comes back (the app may have started in Deep sky, where the panel is hidden and the moon would get no size).
 function drawNowMoon() {
@@ -13,7 +13,7 @@ function drawNowMoon() {
   });
 }
 window.addEventListener("weather-shown", () => requestAnimationFrame(drawNowMoon));
-import { drawMoon } from "./moon3d.js?v=1798181637";
+import { drawMoon } from "./moon3d.js?v=1798181746";
 
 // ---------- current conditions ----------
 // NWS wind chill formula (°F, mph), used when a source gives temperature and wind but no feels-like.
@@ -123,7 +123,7 @@ export function renderNow() {
   let line = "";
   if (S.src === "syn" && !store.get("synToken", "")) {
     line =
-      `Nearby stations come from <a href="https://synopticdata.com" target="_blank" rel="noopener">Synoptic Data</a> and need your own free token, kept on this device only. ` +
+      `Unofficial stations come from <a href="https://synopticdata.com" target="_blank" rel="noopener">Synoptic Data</a> and need your own free token, kept on this device only. ` +
       `<span class="syntok"><input id="synTok" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="Paste your Synoptic public token" /><button class="chip" data-syntok="save">Save</button></span>`;
   } else if ((S.src === "st" || S.src === "syn") && S.st?.t != null) {
     const s = S.st,
