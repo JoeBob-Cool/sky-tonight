@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798685133";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798685133";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer, terrainAt } from "./rating.js?v=1798685133";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798685133";
-import { sightPeaks } from "./terrain.js?v=1798685133";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798685133";
-import { declination } from "./vendor/geomag.min.js?v=1798685133";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798685133";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798685133";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798685133";
+import { HOUR } from "./astro.js?v=1798685278";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798685278";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer, terrainAt } from "./rating.js?v=1798685278";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798685278";
+import { sightPeaks } from "./terrain.js?v=1798685278";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798685278";
+import { declination } from "./vendor/geomag.min.js?v=1798685278";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798685278";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798685278";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798685278";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798685133");
+    const r = await fetch("data/messier.json?v=1798685278");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -392,7 +392,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798685133")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798685278")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -408,7 +408,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798685133")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798685278")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -647,7 +647,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798685133")).json(),
+    const d = await (await fetch("data/stars.json?v=1798685278")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -838,7 +838,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798685133")
+    fetch("data/dss/index.json?v=1798685278")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -863,7 +863,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798685133`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798685278`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
@@ -1533,7 +1533,75 @@ function timesClock(R) {
   }
   if (!ev.length)
     rows.push(`<div class="tcrow"><span>${hi.alt > 0 ? "Up all day and night (never sets here)" : "Never rises here"}</span><b></b></div>`);
-  return `${svg}${legend}<div class="tcrows">${rows.join("")}</div>${env.hz ? "" : '<p class="note">Skyline times use a flat horizon until the terrain for this place loads.</p>'}`;
+  // Height-over-time graph (the other view): noon to noon, same sky shading and colors as the clock.
+  const GL = 6,
+    GR = 300,
+    GT = 30,
+    GB = 136,
+    gx = ms => GL + ((ms - t0) / (24 * HOUR)) * (GR - GL),
+    gy = a => GB - ((Math.max(a, -5) + 5) / 95) * (GB - GT);
+  let G = "";
+  for (const [st, col] of [
+    ["day", "#5A7FA8"],
+    ["tw", "#2E4A6E"],
+    ["dark", "#0C1320"],
+  ])
+    for (const [a, b] of runs(skyState, st))
+      G += `<rect x="${f(gx(a))}" y="${GT}" width="${f(gx(b) - gx(a))}" height="${GB - GT}" fill="${col}"/>`;
+  for (const a of [30, 60, 90])
+    G += `<line x1="${GL}" x2="${GR}" y1="${f(gy(a))}" y2="${f(gy(a))}" stroke="#fff" stroke-opacity=".08"/><text x="${GR + 4}" y="${f(gy(a) + 4)}" font-size="11" fill="#9AA8B8">${a}°</text>`;
+  G += `<line x1="${GL}" x2="${GR}" y1="${f(gy(0))}" y2="${f(gy(0))}" stroke="#fff" stroke-opacity=".2"/>`;
+  G += `<path d="${pts.map((x, i) => (i ? "L" : "M") + f(gx(x.ms)) + " " + f(gy(x.hz))).join("")}" fill="none" stroke="#9AA8B8" stroke-width="1" stroke-dasharray="3 3"/>`;
+  {
+    let d = "",
+      o = null;
+    const flush = () =>
+      d && (G += `<path d="${d}" fill="none" stroke="${o ? "#E9D99A" : "#6B7A8C"}" stroke-width="${o ? 3 : 2}" stroke-linejoin="round"/>`);
+    let prev = null;
+    for (const x of pts) {
+      if (x.alt < -5) {
+        flush();
+        d = "";
+        prev = null;
+        continue;
+      }
+      const P2 = f(gx(x.ms)) + " " + f(gy(x.alt));
+      if (prev && x.over !== o) {
+        d += "L" + P2;
+        flush();
+        d = "M" + P2;
+      } else d += (d ? "L" : "M") + P2;
+      o = x.over;
+      prev = x;
+    }
+    flush();
+  }
+  for (let h = 1; h < 24; h += 2) {
+    const x = pts[Math.round((h * HOUR) / STEP)],
+      cx = f(gx(x.ms)),
+      cy = GT - 14;
+    G +=
+      x.alt < 0
+        ? `<line x1="${cx - 4}" x2="${+cx + 4}" y1="${cy}" y2="${cy}" stroke="#6B7A8C" stroke-width="2"/>`
+        : `<g transform="translate(${cx} ${cy}) rotate(${Math.round(x.az)})"><path d="M0 -6L4 5L0 2L-4 5Z" fill="${x.over ? "#E8EDF3" : "#6B7A8C"}"/></g>`;
+  }
+  if (now >= t0 && now <= t0 + 24 * HOUR) {
+    const pn = pts[Math.round((now - t0) / STEP)];
+    G += `<line x1="${f(gx(now))}" x2="${f(gx(now))}" y1="${GT}" y2="${GB}" stroke="#E8EDF3" stroke-dasharray="2 3"/>`;
+    if (pn.alt > -5) G += `<circle cx="${f(gx(now))}" cy="${f(gy(pn.alt))}" r="4.5" fill="#5DCAA5" stroke="#1B2633" stroke-width="2"/>`;
+  }
+  if (hi.alt > 0) {
+    const px = gx(hi.ms),
+      py = gy(hi.alt),
+      lx = Math.min(GR - 30, Math.max(GL + 30, px)),
+      ly = py - 26 >= GT + 2 ? py - 26 : py + 8; // above the peak when there is room
+    G += `<circle cx="${f(px)}" cy="${f(py)}" r="5" fill="#1B2633" stroke="#F0997B" stroke-width="2"/><rect x="${f(lx - 30)}" y="${f(ly)}" width="60" height="18" rx="9" fill="#1B2633"/><text x="${f(lx)}" y="${f(ly + 13)}" text-anchor="middle" font-size="11" fill="#E8EDF3">${clock(hi.ms)}</text>`;
+  }
+  for (let h = 0; h <= 24; h += 4)
+    G += `<text x="${f(gx(t0 + h * HOUR))}" y="${GB + 16}" text-anchor="${h ? (h === 24 ? "end" : "middle") : "start"}" font-size="11" fill="#9AA8B8">${["12p", "4p", "8p", "12a", "4a", "8a", "12p"][h / 4]}</text>`;
+  const graph = `<svg class="tgraph" viewBox="0 0 330 156" role="img" aria-label="Height of ${esc(R.pathName || "this object")} through the day and night">${G}</svg>`;
+  const gLegend = `<div class="tclegend"><span><i class="bar" style="background:#E9D99A"></i>Over skyline</span><span><i class="bar" style="background:#6B7A8C"></i>Behind ridge</span><span><i class="dash"></i>Your skyline</span><span><i class="bar" style="background:#5DCAA5;width:8px;height:8px;border-radius:50%;vertical-align:0"></i>Now</span></div>`;
+  return `<div class="tview${store.get("tview", "clock") === "graph" ? " graph" : ""}"><div class="tvclock">${svg}${legend}</div><div class="tvgraph">${graph}${gLegend}</div></div><div class="tcrows">${rows.join("")}</div>${env.hz ? "" : '<p class="note">Skyline times use a flat horizon until the terrain for this place loads.</p>'}`;
 }
 function objectBody(R) {
   const o = R.o,
@@ -1581,7 +1649,7 @@ function objectBody(R) {
   return `<p class="note">${esc(TYPE[o.t] ?? o.t)} in ${esc(CON[o.con] ?? o.con)}${o.names?.[1] ? ` · also "${esc(o.names[1])}"` : ""}</p>
     <div class="facts mini evtiles">${T.join("")}</div>
     <h3 class="sub">Path tonight</h3>${sky}
-    <h3 class="sub">Times tonight</h3>${timesClock(R)}
+    <h3 class="sub tvhead${store.get("tview", "clock") === "graph" ? " graph" : ""}">Times tonight<button class="tvbtn" data-tview type="button" aria-label="Switch between clock and graph" title="Clock / graph"><svg class="ic-graph" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M6 16c3-8 6-10 8-10s3 4 6 10"/></svg><svg class="ic-clock" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button></h3>${timesClock(R)}
     <h3 class="sub">About</h3><div class="facts mini evtiles">${A.join("")}</div>${S.magInfo ? magInfoHtml(o) : ""}${o.note ? `<p class="note">${esc(o.note)}</p>` : ""}
     ${W.length ? `<h3 class="sub">Why this chance <small>at ${clock(b.ms)}</small></h3><div class="dssteps">${W.join("")}</div>` : ""}
     <p class="evfoot">Naked-eye estimate. Positions are computed for this place; the chance is fitted to the Bortle scale's naked-eye notes.</p>`;
@@ -1632,4 +1700,15 @@ document.addEventListener("ratings-ready", () => {
   S.rateEnvStamp = (S.rateEnvStamp ?? 0) + 1;
   S.hzLoading = false;
   if (S.deep) renderDeep();
+});
+
+// Clock / graph switch in the Times tonight section; the choice is remembered and applies to every object.
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-tview]");
+  if (!b) return;
+  e.stopPropagation();
+  const graph = store.get("tview", "clock") !== "graph";
+  store.set("tview", graph ? "graph" : "clock");
+  document.querySelectorAll(".tview").forEach(v => v.classList.toggle("graph", graph));
+  document.querySelectorAll(".tvhead").forEach(h => h.classList.toggle("graph", graph));
 });

@@ -2834,3 +2834,44 @@ html[style*="zoom"] .leaflet-tile[style*="width: 256px"] {
 .tcrow b.gold {
   color: var(--gold, #e9d99a);
 }
+.tvhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tvbtn {
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  color: inherit;
+  padding: 4px 6px;
+  line-height: 0;
+  cursor: pointer;
+}
+.tvhead .ic-clock,
+.tvhead.graph .ic-graph {
+  display: none;
+}
+.tvhead.graph .ic-clock {
+  display: inline;
+}
+.tview .tvgraph,
+.tview.graph .tvclock {
+  display: none;
+}
+.tview.graph .tvgraph {
+  display: block;
+}
+.tgraph {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin: 4px auto 0;
+}
+.tclegend i.dash {
+  width: 14px;
+  height: 0;
+  border-top: 1px dashed #9aa8b8;
+  background: none;
+  vertical-align: 3px;
+}
