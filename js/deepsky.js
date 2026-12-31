@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798181928";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798181928";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer } from "./rating.js?v=1798181928";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798181928";
-import { sightPeaks } from "./terrain.js?v=1798181928";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798181928";
-import { declination } from "./vendor/geomag.min.js?v=1798181928";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798181928";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798181928";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798181928";
+import { HOUR } from "./astro.js?v=1798685133";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798685133";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer, terrainAt } from "./rating.js?v=1798685133";
+import { computeRatings, pct, skylineSvg } from "./events.js?v=1798685133";
+import { sightPeaks } from "./terrain.js?v=1798685133";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798685133";
+import { declination } from "./vendor/geomag.min.js?v=1798685133";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798685133";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798685133";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798685133";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798181928");
+    const r = await fetch("data/messier.json?v=1798685133");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -392,7 +392,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798181928")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798685133")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -408,7 +408,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798181928")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798685133")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -647,7 +647,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798181928")).json(),
+    const d = await (await fetch("data/stars.json?v=1798685133")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -838,7 +838,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798181928")
+    fetch("data/dss/index.json?v=1798685133")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -863,7 +863,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798181928`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798685133`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
@@ -1363,6 +1363,178 @@ function magInfoHtml(o) {
     .join("");
   return `<div class="lpinfo"><p>Magnitude is how bright something looks. The scale runs backwards: lower numbers are brighter, and negative numbers are very bright. Each step of 1 is about 2.5× dimmer; 5 steps is exactly 100× dimmer.</p><div class="lpscale">${rows}</div><p class="dim">For nebulae and galaxies this is the total light; spread over a large area, it looks fainter than a star of the same number (see Why this chance).</p></div>`;
 }
+// Times tonight: a round 24-hour clock (midnight at the top, like north on the round skyline) with daylight,
+// twilight and full dark around the edge, and when the object is up inside: gray while it's still behind your
+// skyline, gold once it's over it. Worked out every 4 minutes from noon to noon for this place and its skyline.
+function timesClock(R) {
+  const A = window.Astronomy;
+  if (!A || !R.rad) return "";
+  const env = envNow() ?? {},
+    obs = observer(S.place),
+    t0 = midnightOf(today()) + 12 * HOUR,
+    STEP = 4 * 60e3,
+    n = (24 * HOUR) / STEP;
+  const sunAlt = ms =>
+    A.Horizon(
+      A.MakeTime(new Date(ms)),
+      obs,
+      ...(() => {
+        const e = A.Equator(A.Body.Sun, A.MakeTime(new Date(ms)), obs, true, true);
+        return [e.ra, e.dec];
+      })(),
+      "normal",
+    ).altitude;
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const ms = t0 + i * STEP,
+      a = starAltAz(R.rad.ra, R.rad.dec, ms, obs),
+      hz = terrainAt(env, a.az),
+      sun = sunAlt(ms);
+    pts.push({ ms, alt: a.alt, az: a.az, hz, sun, up: a.alt > 0, over: a.alt > hz, dark: sun < -18, day: sun > -0.83 });
+  }
+  // Moment a state flips between two samples, by straight-line interpolation of the two heights.
+  const cross = (p, q, f) => {
+    const a = f(p),
+      b = f(q);
+    return p.ms + (q.ms - p.ms) * (a / (a - b || 1));
+  };
+  const ev = [];
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1],
+      q = pts[i];
+    if (p.up !== q.up) ev.push({ k: q.up ? "rise" : "set", ms: cross(p, q, x => x.alt), az: q.az });
+    if (p.over !== q.over) ev.push({ k: q.over ? "clear" : "drop", ms: cross(p, q, x => x.alt - x.hz), az: q.az, hz: q.hz });
+  }
+  const hi = pts.reduce((m, x) => (x.alt > m.alt ? x : m), pts[0]);
+  const flip = want => {
+    const i = pts.findIndex((x, j) => j && x.dark === want && pts[j - 1].dark !== want);
+    return i > 0 ? { ms: cross(pts[i - 1], pts[i], x => x.sun + 18) } : null;
+  };
+  const dusk = flip(true),
+    dawn = flip(false);
+  // In view in full dark: the longest run that is over the skyline while the sky is fully dark.
+  let run = null,
+    cur = null;
+  for (const x of pts) {
+    if (x.over && x.dark) {
+      cur ??= { a: x.ms, b: x.ms };
+      cur.b = x.ms;
+      if (!run || cur.b - cur.a > run.b - run.a) run = { ...cur };
+    } else cur = null;
+  }
+  // Snap the run's ends to the exact crossing times instead of the 4-minute samples.
+  if (run) {
+    const near = (ms, dir) =>
+      [...ev.filter(e => e.k === (dir < 0 ? "clear" : "drop")), dir < 0 ? dusk : dawn]
+        .filter(e => e && (dir < 0 ? e.ms <= ms && e.ms > ms - STEP : e.ms >= ms && e.ms < ms + STEP))
+        .reduce((m, e) => (m == null || (dir < 0 ? e.ms > m : e.ms < m) ? e.ms : m), null);
+    run.a = near(run.a, -1) ?? run.a;
+    run.b = near(run.b, +1) ?? run.b;
+  }
+  // Drawing.
+  const C = 150,
+    ang = ms => ((((ms - midnightOf(today())) / HOUR) % 24) / 24) * 2 * Math.PI,
+    P = (ms, r) => [C + r * Math.sin(ang(ms)), C - r * Math.cos(ang(ms))],
+    f = v => v.toFixed(1);
+  const band = (a, b, r1, r2, fill) => {
+    const span = b - a,
+      large = span > 12 * HOUR ? 1 : 0,
+      [x1, y1] = P(a, r2),
+      [x2, y2] = P(b, r2),
+      [x3, y3] = P(b, r1),
+      [x4, y4] = P(a, r1);
+    return `<path d="M${f(x1)} ${f(y1)}A${r2} ${r2} 0 ${large} 1 ${f(x2)} ${f(y2)}L${f(x3)} ${f(y3)}A${r1} ${r1} 0 ${large} 0 ${f(x4)} ${f(y4)}Z" fill="${fill}"/>`;
+  };
+  const line = (a, b, r, col, w) => {
+    const large = b - a > 12 * HOUR ? 1 : 0,
+      [x1, y1] = P(a, r),
+      [x2, y2] = P(b, r);
+    return `<path d="M${f(x1)} ${f(y1)}A${r} ${r} 0 ${large} 1 ${f(x2)} ${f(y2)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>`;
+  };
+  // Runs of the same state, drawn as one piece each.
+  const runs = (key, val) => {
+    const out = [];
+    let st = null;
+    for (const x of pts) {
+      const v = key(x);
+      if (v === val) st ??= x.ms;
+      else if (st != null) (out.push([st, x.ms]), (st = null));
+    }
+    if (st != null) out.push([st, pts[pts.length - 1].ms]);
+    return out;
+  };
+  let g = "";
+  const skyState = x => (x.day ? "day" : x.dark ? "dark" : "tw");
+  for (const [a, b] of runs(skyState, "day")) g += band(a, b, 96, 128, "#5A7FA8");
+  for (const [a, b] of runs(skyState, "tw")) g += band(a, b, 96, 128, "#2E4A6E");
+  for (const [a, b] of runs(skyState, "dark")) g += band(a, b, 96, 128, "#0C1320");
+  g += `<circle cx="${C}" cy="${C}" r="128" fill="none" stroke="#2E3B4B"/><circle cx="${C}" cy="${C}" r="96" fill="none" stroke="#2E3B4B"/>`;
+  for (let h = 0; h < 24; h++) {
+    const ms = midnightOf(today()) + h * HOUR,
+      [a, b] = P(ms, 128),
+      [c, d] = P(ms, h % 3 ? 123 : 118);
+    g += `<line x1="${f(a)}" y1="${f(b)}" x2="${f(c)}" y2="${f(d)}" stroke="#6B7A8C"/>`;
+  }
+  const LAB = { 0: "12a", 3: "3a", 6: "6a", 9: "9a", 12: "12p", 15: "3p", 18: "6p", 21: "9p" };
+  for (const h in LAB) {
+    const [x, y] = P(midnightOf(today()) + h * HOUR, 140);
+    g += `<text x="${f(x)}" y="${f(y + 4)}" text-anchor="middle" font-size="11" fill="#9AA8B8">${LAB[h]}</text>`;
+  }
+  const upBehind = runs(x => x.up && !x.over, true),
+    over = runs(x => x.over, true);
+  for (const [a, b] of upBehind) g += line(a, b, 82, "#6B7A8C", 6);
+  for (const [a, b] of over) g += line(a, b, 82, "#E9D99A", 8);
+  const dot = (ms, col) => {
+    const [x, y] = P(ms, 82);
+    return `<circle cx="${f(x)}" cy="${f(y)}" r="5" fill="${col}" stroke="#1B2633" stroke-width="2"/>`;
+  };
+  for (const e of ev) g += dot(e.ms, e.k === "clear" || e.k === "drop" ? "#E9D99A" : "#9AA8B8");
+  if (hi.alt > 0) {
+    const [x, y] = P(hi.ms, 82);
+    g += `<circle cx="${f(x)}" cy="${f(y)}" r="8" fill="none" stroke="#F0997B" stroke-width="2"/>`;
+  }
+  const now = Date.now();
+  if (now >= t0 && now <= t0 + 24 * HOUR) {
+    const [a, b] = P(now, 128),
+      [c, d] = P(now, 70),
+      [tx, ty] = P(now, 61);
+    g += `<line x1="${f(a)}" y1="${f(b)}" x2="${f(c)}" y2="${f(d)}" stroke="#E8EDF3" stroke-width="1.5"/><text x="${f(tx)}" y="${f(ty + 4)}" text-anchor="middle" font-size="11" fill="#E8EDF3">now</text>`;
+  }
+  const hm = ms => {
+    const m = Math.round(ms / 60e3);
+    return `${Math.floor(m / 60)} h ${m % 60} min`;
+  };
+  const mid = run
+    ? `<text x="${C}" y="${C - 14}" text-anchor="middle" font-size="12" fill="#9AA8B8">In view, full dark</text><text x="${C}" y="${C + 6}" text-anchor="middle" font-size="17" font-weight="500" fill="#E9D99A">${clock(run.a)} – ${clock(run.b)}</text><text x="${C}" y="${C + 26}" text-anchor="middle" font-size="12" fill="#9AA8B8">${hm(run.b - run.a)} · peak ${Math.round(hi.alt)}°</text>`
+    : `<text x="${C}" y="${C - 4}" text-anchor="middle" font-size="13" fill="#9AA8B8">Not over your skyline</text><text x="${C}" y="${C + 14}" text-anchor="middle" font-size="13" fill="#9AA8B8">in full dark tonight</text>`;
+  const svg = `<svg class="tclock" viewBox="0 0 300 300" role="img" aria-label="24-hour clock of when ${esc(R.pathName || "this object")} is up tonight">${g}${mid}</svg>`;
+  const legend = `<div class="tclegend"><span><i style="background:#5A7FA8"></i>Day</span><span><i style="background:#2E4A6E"></i>Twilight</span><span><i style="background:#0C1320;border:1px solid #2E3B4B"></i>Full dark</span><span><i class="bar" style="background:#6B7A8C"></i>Up, behind ridge</span><span><i class="bar" style="background:#E9D99A"></i>Over skyline</span></div>`;
+  // Exact times, in clock order from noon.
+  const rows = [];
+  const NAMES = { rise: "Rises (horizon)", clear: "Clears your skyline", drop: "Drops behind skyline", set: "Sets (horizon)" };
+  const all = [...ev.map(e => ({ ...e, name: NAMES[e.k] }))];
+  if (dusk) all.push({ ms: dusk.ms, name: "Full dark starts" });
+  if (dawn) all.push({ ms: dawn.ms, name: "Full dark ends" });
+  if (hi.alt > 0) all.push({ ms: hi.ms, name: "Highest", az: hi.az, alt: hi.alt });
+  all.sort((a, b) => a.ms - b.ms);
+  for (const e of all) {
+    const extra =
+      e.name === "Highest"
+        ? `${Math.round(e.alt)}° ${compassOf(e.az)}`
+        : e.k === "clear"
+          ? `${Math.round(e.hz)}° ridge, ${compassOf(e.az)}`
+          : e.az != null
+            ? compassOf(e.az)
+            : "";
+    const gold = e.k === "clear" || e.k === "drop";
+    rows.push(
+      `<div class="tcrow"><span>${e.name}</span><b${gold ? ' class="gold"' : ""}>${clock(e.ms)}${extra ? ` · ${extra}` : ""}</b></div>`,
+    );
+  }
+  if (!ev.length)
+    rows.push(`<div class="tcrow"><span>${hi.alt > 0 ? "Up all day and night (never sets here)" : "Never rises here"}</span><b></b></div>`);
+  return `${svg}${legend}<div class="tcrows">${rows.join("")}</div>${env.hz ? "" : '<p class="note">Skyline times use a flat horizon until the terrain for this place loads.</p>'}`;
+}
 function objectBody(R) {
   const o = R.o,
     b = R.best;
@@ -1409,6 +1581,7 @@ function objectBody(R) {
   return `<p class="note">${esc(TYPE[o.t] ?? o.t)} in ${esc(CON[o.con] ?? o.con)}${o.names?.[1] ? ` · also "${esc(o.names[1])}"` : ""}</p>
     <div class="facts mini evtiles">${T.join("")}</div>
     <h3 class="sub">Path tonight</h3>${sky}
+    <h3 class="sub">Times tonight</h3>${timesClock(R)}
     <h3 class="sub">About</h3><div class="facts mini evtiles">${A.join("")}</div>${S.magInfo ? magInfoHtml(o) : ""}${o.note ? `<p class="note">${esc(o.note)}</p>` : ""}
     ${W.length ? `<h3 class="sub">Why this chance <small>at ${clock(b.ms)}</small></h3><div class="dssteps">${W.join("")}</div>` : ""}
     <p class="evfoot">Naked-eye estimate. Positions are computed for this place; the chance is fitted to the Bortle scale's naked-eye notes.</p>`;
