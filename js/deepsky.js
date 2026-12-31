@@ -1,15 +1,15 @@
 // Deep Sky tab: the Messier catalog (data/messier.json, from OpenNGC) rated for naked-eye viewing tonight at the
 // selected place (rating.js deepNight), a search box, and a page per object with its path on the skyline.
-import { HOUR } from "./astro.js?v=1798685278";
-import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798685278";
-import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer, terrainAt } from "./rating.js?v=1798685278";
-import { computeRatings, pct, skylineSvg } from "./events.js?v=1798685278";
-import { sightPeaks } from "./terrain.js?v=1798685278";
-import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798685278";
-import { declination } from "./vendor/geomag.min.js?v=1798685278";
-import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798685278";
-import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798685278";
-import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798685278";
+import { HOUR } from "./astro.js?v=1798685596";
+import { $, F, S, clock, esc, fmt, midnightOf, store, today } from "./core.js?v=1798685596";
+import { aodAt, compassOf, deepNight, eventKind, starAltAz, observer, terrainAt } from "./rating.js?v=1798685596";
+import { computeRatings, pct, roundXY, skylineSvg, stripY } from "./events.js?v=1798685596";
+import { sightPeaks } from "./terrain.js?v=1798685596";
+import { OSM_STATUS, loadPeaks, peaksInView } from "./peaks.js?v=1798685596";
+import { declination } from "./vendor/geomag.min.js?v=1798685596";
+import { NATURAL_FOV, galacticPlane, makeView } from "./sky3d.js?v=1798685596";
+import { TEX, eqjToEcef, loadLand, loadTextures, makeGlobe, subsolar } from "./earth3d.js?v=1798685596";
+import { cometAt, cometNeeds, cometsTonight, findComets, issAge, issPasses, issTrack, loadOrbits } from "./orbits.js?v=1798685596";
 
 const TYPE = {
   G: "Galaxy",
@@ -68,7 +68,7 @@ async function loadCat() {
   if (CAT || catTried) return CAT;
   catTried = true;
   try {
-    const r = await fetch("data/messier.json?v=1798685278");
+    const r = await fetch("data/messier.json?v=1798685596");
     CAT = (await r.json()).objects;
   } catch {
     CAT = null;
@@ -101,7 +101,8 @@ function night() {
     body: b,
   }));
   N.radiants = radiantItems(N);
-  S.dsLive = new Map([...N.objs, ...N.iss, ...N.comets].map(R => [R._key, R]));
+  [N.moon, N.sun, N.mw, ...N.planets, ...N.radiants].forEach(R => (R._key = "ds:" + R.key));
+  S.dsLive = new Map([...N.objs, ...N.iss, ...N.comets, N.moon, N.sun, N.mw, ...N.planets, ...N.radiants].map(R => [R._key, R]));
   N.byKey = new Map([...N.objs, ...N.iss, ...N.comets, N.moon, N.sun, N.mw, ...N.planets, ...N.radiants].map(R => [R.key, R]));
   S.dsNight = N;
   S.dsKey = key;
@@ -253,7 +254,7 @@ function rowHtml(R) {
       : `${TYPE[o.t] ?? o.t} · ${R.first ? "too low or too bright out" : "not up tonight"}`;
   return itemHtml(R, esc(label(o)), esc(sub), R.best ? pct(R.chance) : "--");
 }
-const detailHtml = R => (R.kind === "deep" ? objectBody(R) : orbitBody(R));
+const detailHtml = R => (R.kind === "deep" ? objectBody(R) : R.kind === "iss" || R.kind === "comet" ? orbitBody(R) : bodyBody(R));
 export async function renderDeep() {
   if (!S.deep) return;
   const box = $("deepView");
@@ -286,6 +287,7 @@ export async function renderDeep() {
     body =
       issHtml(N) +
       cometsHtml(N) +
+      bodiesHtml(N) +
       `<h3 class="sub">Best tonight</h3>` +
       (top.length
         ? top.map(rowHtml).join("")
@@ -392,7 +394,7 @@ let CONS = null,
 async function loadCons() {
   if (CONS) return CONS;
   try {
-    const d = await (await fetch("data/constellations.json?v=1798685278")).json(),
+    const d = await (await fetch("data/constellations.json?v=1798685596")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date()),
       V = (ra, dec) => A.VectorFromSphere(new A.Spherical(dec, ra, 1), t);
@@ -408,7 +410,7 @@ async function loadCons() {
 async function loadFaint() {
   if (FAINT) return FAINT;
   try {
-    const d = await (await fetch("data/stars-faint.json?v=1798685278")).json(),
+    const d = await (await fetch("data/stars-faint.json?v=1798685596")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     FAINT = d.stars.map(([ra, dec, m]) => ({ v: A.VectorFromSphere(new A.Spherical(dec, ra, 1), t), m, k: 6000 }));
@@ -647,7 +649,7 @@ let VIEW = null,
 async function loadStars() {
   if (STARS) return STARS;
   try {
-    const d = await (await fetch("data/stars.json?v=1798685278")).json(),
+    const d = await (await fetch("data/stars.json?v=1798685596")).json(),
       A = window.Astronomy,
       t = A.MakeTime(new Date());
     STARS = d.stars.map(([ra, dec, m, k], i) => ({
@@ -838,7 +840,7 @@ function picsAt(N, t, sunAlt) {
   if (!opt("dsImg")) return null;
   if (!DSS) {
     DSS = {};
-    fetch("data/dss/index.json?v=1798685278")
+    fetch("data/dss/index.json?v=1798685596")
       .then(r => r.json())
       .then(j => ((DSS = j), VIEW?.draw()))
       .catch(() => {});
@@ -863,7 +865,7 @@ function picsAt(N, t, sunAlt) {
     if (!img) {
       img = new Image();
       img.onload = () => VIEW?.draw();
-      img.src = `data/dss/M${o.m}.jpg?v=1798685278`;
+      img.src = `data/dss/M${o.m}.jpg?v=1798685596`;
       DSSIMG.set(o.m, img);
     }
     out.push({ img, az: c.az, alt: c.alt, nAz: n.az, nAlt: n.alt, alpha });
@@ -1249,6 +1251,19 @@ const dayClock = ms => {
   return `${word} ${clock(ms)}`;
 };
 const passKind = R => (R.peakPt.alt >= 40 ? "High pass" : R.peakPt.alt >= 25 ? "Medium" : "Low");
+// Moon, planets, Sun, Milky Way core and meteor radiants: tap ▾ for the path and times.
+function bodiesHtml(N) {
+  const env = envNow() ?? {},
+    now = Date.now();
+  const row = R => {
+    const p = R.posAt(now),
+      hz = terrainAt(env, p.az),
+      sub =
+        p.alt <= 0 ? "below the horizon now" : `now ${Math.round(p.alt)}° ${compassOf(p.az)}${p.alt < hz ? " · behind your skyline" : ""}`;
+    return itemHtml(R, esc(R.pathName), esc(sub), "");
+  };
+  return `<h3 class="sub">Moon, planets and more</h3>${[N.moon, ...N.planets, N.mw, ...N.radiants, N.sun].map(row).join("")}`;
+}
 function issHtml(N) {
   const age = issAge();
   if (!S.dsOrb?.iss)
@@ -1339,7 +1354,8 @@ function orbitBody(R) {
     : '<p class="note">The skyline appears once the terrain for this place has loaded.</p>';
   return `<p class="note">${esc(sub)}</p>
     <div class="facts mini evtiles">${T.join("")}</div>
-    <h3 class="sub">Path</h3>${sky}
+    <h3 class="sub">Path</h3>${sky}${envNow()?.hz ? '<p class="tsread sk" aria-live="polite">Drag along the path to check any time.</p>' : ""}
+    ${timesHtml(R)}
     <h3 class="sub">About</h3><div class="dssteps">${about.map(([k, v]) => `<div class="dsstep"><span>${k}</span><b>${v}</b></div>`).join("")}</div>
     <p class="evfoot">${foot}</p>`;
 }
@@ -1363,16 +1379,54 @@ function magInfoHtml(o) {
     .join("");
   return `<div class="lpinfo"><p>Magnitude is how bright something looks. The scale runs backwards: lower numbers are brighter, and negative numbers are very bright. Each step of 1 is about 2.5× dimmer; 5 steps is exactly 100× dimmer.</p><div class="lpscale">${rows}</div><p class="dim">For nebulae and galaxies this is the total light; spread over a large area, it looks fainter than a star of the same number (see Why this chance).</p></div>`;
 }
+// The Times section (heading with the clock/graph switch, then the clock or graph and the times list).
+function timesHtml(R) {
+  const g = store.get("tview", "clock") === "graph";
+  return `<h3 class="sub tvhead${g ? " graph" : ""}">${R.kind === "iss" ? "Times that day" : "Times tonight"}<button class="tvbtn" data-tview type="button" aria-label="Switch between clock and graph" title="Clock / graph"><svg class="ic-graph" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M6 16c3-8 6-10 8-10s3 4 6 10"/></svg><svg class="ic-clock" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button></h3>${timesClock(R)}`;
+}
+// Details for the Moon, Sun, planets, Milky Way core and meteor radiants: where it is now, its path and its times.
+function bodyBody(R) {
+  const N = night();
+  R.path ??= cachedPath(N, R);
+  const env = envNow() ?? {};
+  if (!R.peakPt && R.path) {
+    const up = R.path.filter(q => q.alt > terrainAt(env, q.az));
+    R.peakPt = up.length ? up.reduce((m, q) => (q.alt > m.alt ? q : m)) : null;
+  }
+  const nw = R.posAt(Date.now()),
+    hz = terrainAt(env, nw.az);
+  const where =
+    nw.alt <= 0
+      ? "Below the horizon now"
+      : `Now ${Math.round(nw.alt)}° high, ${Math.round(nw.az)}° ${compassOf(nw.az)}${nw.alt < hz ? `, behind your skyline (ridge ${Math.round(hz)}°)` : ""}`;
+  const what = {
+    moon: "Earth's moon",
+    sun: "The Sun",
+    mw: "Center of the Milky Way, in Sagittarius",
+    radiant: "Meteor shower radiant (where the meteors seem to come from)",
+    planet: "Planet",
+  }[R.kind];
+  const sky = env.hz ? skylineSvg(R, env.hz) : '<p class="note">The skyline appears once the terrain for this place has loaded.</p>';
+  return `<p class="note">${esc(what ?? R.pathName)} · ${where}.</p>${R.kind === "sun" ? '<p class="note flag">Never look at the Sun directly or through a camera or binoculars without a proper solar filter.</p>' : ""}
+    <h3 class="sub">Path tonight</h3>${sky}${envNow()?.hz ? '<p class="tsread sk" aria-live="polite">Drag along the path to check any time.</p>' : ""}
+    ${timesHtml(R)}`;
+}
+// The clock and graph run noon to noon: tonight's, or for an ISS pass on a later night, that night's.
+function tcStart(R) {
+  const base = midnightOf(today()) + 12 * HOUR;
+  return R.kind === "iss" ? base + Math.floor((R.start - base) / (24 * HOUR)) * 24 * HOUR : base;
+}
 // Times tonight: a round 24-hour clock (midnight at the top, like north on the round skyline) with daylight,
 // twilight and full dark around the edge, and when the object is up inside: gray while it's still behind your
 // skyline, gold once it's over it. Worked out every 4 minutes from noon to noon for this place and its skyline.
 function timesClock(R) {
   const A = window.Astronomy;
-  if (!A || !R.rad) return "";
+  if (!A || (!R.rad && !R.posAt)) return "";
   const env = envNow() ?? {},
     obs = observer(S.place),
-    t0 = midnightOf(today()) + 12 * HOUR,
-    STEP = 4 * 60e3,
+    iss = R.kind === "iss",
+    t0 = tcStart(R),
+    STEP = iss ? 20e3 : 4 * 60e3, // an ISS pass lasts minutes, so it's sampled every 20 s
     n = (24 * HOUR) / STEP;
   const sunAlt = ms =>
     A.Horizon(
@@ -1384,14 +1438,21 @@ function timesClock(R) {
       })(),
       "normal",
     ).altitude;
-  const pts = [];
-  for (let i = 0; i <= n; i++) {
-    const ms = t0 + i * STEP,
-      a = starAltAz(R.rad.ra, R.rad.dec, ms, obs),
-      hz = terrainAt(env, a.az),
-      sun = sunAlt(ms);
-    pts.push({ ms, alt: a.alt, az: a.az, hz, sun, up: a.alt > 0, over: a.alt > hz, dark: sun < -18, day: sun > -0.83 });
+  // Worked out once per object, day, place and skyline; redraws (the now line) reuse it.
+  const ck = [t0, S.place.lat, S.place.lon, S.place.eye, !!env.hz].join("|");
+  if (R._tcKey !== ck) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const ms = t0 + i * STEP,
+        a = posOf(R, ms) ?? { alt: -90, az: 0 }, // ISS: only its visible pass counts
+        hz = terrainAt(env, a.az),
+        sun = sunAlt(ms);
+      pts.push({ ms, alt: a.alt, az: a.az, hz, sun, up: a.alt > 0, over: a.alt > hz, dark: sun < -18, day: sun > -0.83 });
+    }
+    R._tcPts = pts;
+    R._tcKey = ck;
   }
+  const pts = R._tcPts;
   // Moment a state flips between two samples, by straight-line interpolation of the two heights.
   const cross = (p, q, f) => {
     const a = f(p),
@@ -1399,13 +1460,19 @@ function timesClock(R) {
     return p.ms + (q.ms - p.ms) * (a / (a - b || 1));
   };
   const ev = [];
-  for (let i = 1; i < pts.length; i++) {
-    const p = pts[i - 1],
-      q = pts[i];
-    if (p.up !== q.up) ev.push({ k: q.up ? "rise" : "set", ms: cross(p, q, x => x.alt), az: q.az });
-    if (p.over !== q.over) ev.push({ k: q.over ? "clear" : "drop", ms: cross(p, q, x => x.alt - x.hz), az: q.az, hz: q.hz });
-  }
-  const hi = pts.reduce((m, x) => (x.alt > m.alt ? x : m), pts[0]);
+  if (iss) {
+    // The pass starts and ends where it becomes visible (sunlit, 10°+ up, over the skyline), not at the horizon.
+    ev.push({ k: "appear", ms: R.start, az: R.startPt.az }, { k: "vanish", ms: R.end, az: R.endPt.az });
+  } else
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i - 1],
+        q = pts[i];
+      if (p.up !== q.up) ev.push({ k: q.up ? "rise" : "set", ms: cross(p, q, x => x.alt), az: q.az });
+      if (p.over !== q.over) ev.push({ k: q.over ? "clear" : "drop", ms: cross(p, q, x => x.alt - x.hz), az: q.az, hz: q.hz });
+    }
+  const hi = iss ? { ...R.peakPt } : pts.reduce((m, x) => (x.alt > m.alt ? x : m), pts[0]);
+  const needDark = !iss && R.kind !== "sun",
+    runLabel = iss ? "Visible pass" : R.kind === "sun" ? "Over your skyline" : "In view, full dark";
   const flip = want => {
     const i = pts.findIndex((x, j) => j && x.dark === want && pts[j - 1].dark !== want);
     return i > 0 ? { ms: cross(pts[i - 1], pts[i], x => x.sun + 18) } : null;
@@ -1416,14 +1483,15 @@ function timesClock(R) {
   let run = null,
     cur = null;
   for (const x of pts) {
-    if (x.over && x.dark) {
+    if (x.over && (x.dark || !needDark)) {
       cur ??= { a: x.ms, b: x.ms };
       cur.b = x.ms;
       if (!run || cur.b - cur.a > run.b - run.a) run = { ...cur };
     } else cur = null;
   }
   // Snap the run's ends to the exact crossing times instead of the 4-minute samples.
-  if (run) {
+  if (iss && run) run = { a: R.start, b: R.end };
+  else if (run) {
     const near = (ms, dir) =>
       [...ev.filter(e => e.k === (dir < 0 ? "clear" : "drop")), dir < 0 ? dusk : dawn]
         .filter(e => e && (dir < 0 ? e.ms <= ms && e.ms > ms - STEP : e.ms >= ms && e.ms < ms + STEP))
@@ -1488,7 +1556,7 @@ function timesClock(R) {
     const [x, y] = P(ms, 82);
     return `<circle cx="${f(x)}" cy="${f(y)}" r="5" fill="${col}" stroke="#1B2633" stroke-width="2"/>`;
   };
-  for (const e of ev) g += dot(e.ms, e.k === "clear" || e.k === "drop" ? "#E9D99A" : "#9AA8B8");
+  for (const e of ev) g += dot(e.ms, ["clear", "drop", "appear", "vanish"].includes(e.k) ? "#E9D99A" : "#9AA8B8");
   if (hi.alt > 0) {
     const [x, y] = P(hi.ms, 82);
     g += `<circle cx="${f(x)}" cy="${f(y)}" r="8" fill="none" stroke="#F0997B" stroke-width="2"/>`;
@@ -1505,13 +1573,20 @@ function timesClock(R) {
     return `${Math.floor(m / 60)} h ${m % 60} min`;
   };
   const mid = run
-    ? `<text x="${C}" y="${C - 14}" text-anchor="middle" font-size="12" fill="#9AA8B8">In view, full dark</text><text x="${C}" y="${C + 6}" text-anchor="middle" font-size="17" font-weight="500" fill="#E9D99A">${clock(run.a)} – ${clock(run.b)}</text><text x="${C}" y="${C + 26}" text-anchor="middle" font-size="12" fill="#9AA8B8">${hm(run.b - run.a)} · peak ${Math.round(hi.alt)}°</text>`
-    : `<text x="${C}" y="${C - 4}" text-anchor="middle" font-size="13" fill="#9AA8B8">Not over your skyline</text><text x="${C}" y="${C + 14}" text-anchor="middle" font-size="13" fill="#9AA8B8">in full dark tonight</text>`;
+    ? `<text x="${C}" y="${C - 14}" text-anchor="middle" font-size="12" fill="#9AA8B8">${runLabel}</text><text x="${C}" y="${C + 6}" text-anchor="middle" font-size="17" font-weight="500" fill="#E9D99A">${clock(run.a)} – ${clock(run.b)}</text><text x="${C}" y="${C + 26}" text-anchor="middle" font-size="12" fill="#9AA8B8">${hm(run.b - run.a)} · peak ${Math.round(hi.alt)}°</text>`
+    : `<text x="${C}" y="${C - 4}" text-anchor="middle" font-size="13" fill="#9AA8B8">Not over your skyline</text><text x="${C}" y="${C + 14}" text-anchor="middle" font-size="13" fill="#9AA8B8">${needDark ? "in full dark tonight" : "today"}</text>`;
   const svg = `<svg class="tclock" viewBox="0 0 300 300" role="img" aria-label="24-hour clock of when ${esc(R.pathName || "this object")} is up tonight">${g}${mid}</svg>`;
   const legend = `<div class="tclegend"><span><i style="background:#5A7FA8"></i>Day</span><span><i style="background:#2E4A6E"></i>Twilight</span><span><i style="background:#0C1320;border:1px solid #2E3B4B"></i>Full dark</span><span><i class="bar" style="background:#6B7A8C"></i>Up, behind ridge</span><span><i class="bar" style="background:#E9D99A"></i>Over skyline</span></div>`;
   // Exact times, in clock order from noon.
   const rows = [];
-  const NAMES = { rise: "Rises (horizon)", clear: "Clears your skyline", drop: "Drops behind skyline", set: "Sets (horizon)" };
+  const NAMES = {
+    appear: "Appears",
+    vanish: "Disappears",
+    rise: "Rises (horizon)",
+    clear: "Clears your skyline",
+    drop: "Drops behind skyline",
+    set: "Sets (horizon)",
+  };
   const all = [...ev.map(e => ({ ...e, name: NAMES[e.k] }))];
   if (dusk) all.push({ ms: dusk.ms, name: "Full dark starts" });
   if (dawn) all.push({ ms: dawn.ms, name: "Full dark ends" });
@@ -1526,7 +1601,7 @@ function timesClock(R) {
           : e.az != null
             ? compassOf(e.az)
             : "";
-    const gold = e.k === "clear" || e.k === "drop";
+    const gold = ["clear", "drop", "appear", "vanish"].includes(e.k);
     rows.push(
       `<div class="tcrow"><span>${e.name}</span><b${gold ? ' class="gold"' : ""}>${clock(e.ms)}${extra ? ` · ${extra}` : ""}</b></div>`,
     );
@@ -1601,7 +1676,7 @@ function timesClock(R) {
     G += `<text x="${f(gx(t0 + h * HOUR))}" y="${GB + 16}" text-anchor="${h ? (h === 24 ? "end" : "middle") : "start"}" font-size="11" fill="#9AA8B8">${["12p", "4p", "8p", "12a", "4a", "8a", "12p"][h / 4]}</text>`;
   const graph = `<svg class="tgraph" viewBox="0 0 330 156" role="img" aria-label="Height of ${esc(R.pathName || "this object")} through the day and night">${G}</svg>`;
   const gLegend = `<div class="tclegend"><span><i class="bar" style="background:#E9D99A"></i>Over skyline</span><span><i class="bar" style="background:#6B7A8C"></i>Behind ridge</span><span><i class="dash"></i>Your skyline</span><span><i class="bar" style="background:#5DCAA5;width:8px;height:8px;border-radius:50%;vertical-align:0"></i>Now</span></div>`;
-  return `<div class="tview${store.get("tview", "clock") === "graph" ? " graph" : ""}"><div class="tvclock">${svg}${legend}</div><div class="tvgraph">${graph}${gLegend}</div></div><div class="tcrows">${rows.join("")}</div>${env.hz ? "" : '<p class="note">Skyline times use a flat horizon until the terrain for this place loads.</p>'}`;
+  return `<div class="tview${store.get("tview", "clock") === "graph" ? " graph" : ""}" data-t0="${t0}"><div class="tvclock">${svg}${legend}</div><div class="tvgraph">${graph}${gLegend}</div></div><p class="tsread" aria-live="polite">Drag across it to check any time.</p><div class="tcrows">${rows.join("")}</div>${env.hz ? "" : '<p class="note">Skyline times use a flat horizon until the terrain for this place loads.</p>'}`;
 }
 function objectBody(R) {
   const o = R.o,
@@ -1648,8 +1723,8 @@ function objectBody(R) {
     : '<p class="note">The skyline appears once the terrain for this place has loaded.</p>';
   return `<p class="note">${esc(TYPE[o.t] ?? o.t)} in ${esc(CON[o.con] ?? o.con)}${o.names?.[1] ? ` · also "${esc(o.names[1])}"` : ""}</p>
     <div class="facts mini evtiles">${T.join("")}</div>
-    <h3 class="sub">Path tonight</h3>${sky}
-    <h3 class="sub tvhead${store.get("tview", "clock") === "graph" ? " graph" : ""}">Times tonight<button class="tvbtn" data-tview type="button" aria-label="Switch between clock and graph" title="Clock / graph"><svg class="ic-graph" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M6 16c3-8 6-10 8-10s3 4 6 10"/></svg><svg class="ic-clock" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button></h3>${timesClock(R)}
+    <h3 class="sub">Path tonight</h3>${sky}${envNow()?.hz ? '<p class="tsread sk" aria-live="polite">Drag along the path to check any time.</p>' : ""}
+    ${timesHtml(R)}
     <h3 class="sub">About</h3><div class="facts mini evtiles">${A.join("")}</div>${S.magInfo ? magInfoHtml(o) : ""}${o.note ? `<p class="note">${esc(o.note)}</p>` : ""}
     ${W.length ? `<h3 class="sub">Why this chance <small>at ${clock(b.ms)}</small></h3><div class="dssteps">${W.join("")}</div>` : ""}
     <p class="evfoot">Naked-eye estimate. Positions are computed for this place; the chance is fitted to the Bortle scale's naked-eye notes.</p>`;
@@ -1712,3 +1787,127 @@ document.addEventListener("click", e => {
   document.querySelectorAll(".tview").forEach(v => v.classList.toggle("graph", graph));
   document.querySelectorAll(".tvhead").forEach(h => h.classList.toggle("graph", graph));
 });
+
+// Drag on the clock, the graph or the skyline path to read the object's position at any moment.
+const SCRUB_SEL = ".dsdetail .tclock, .dsdetail .tgraph, .dsdetail svg[data-sk]";
+function scrubItem() {
+  const N = S.dsNight;
+  return N && S.dsOpen ? N.byKey.get(S.dsOpen) : null;
+}
+function svgPt(svg, e) {
+  const p = svg.createSVGPoint();
+  p.x = e.clientX;
+  p.y = e.clientY;
+  return p.matrixTransform(svg.getScreenCTM().inverse());
+}
+function sunAltAt(ms) {
+  const A = window.Astronomy,
+    t = A.MakeTime(new Date(ms)),
+    obs = new A.Observer(S.place.lat, S.place.lon, S.place.elev ?? 0),
+    eq = A.Equator(A.Body.Sun, t, obs, true, true);
+  return A.Horizon(t, obs, eq.ra, eq.dec, "normal").altitude;
+}
+function scrubText(R, ms) {
+  const p = posOf(R, ms),
+    sun = sunAltAt(ms),
+    sky = sun > -0.83 ? "daylight" : sun > -18 ? "twilight" : "full dark";
+  if (!p) return `${clock(ms)} · not visible (outside the pass) · ${sky}`;
+  const hz = terrainAt(envNow() ?? {}, p.az),
+    where = p.alt <= 0 ? "below the horizon" : p.alt <= hz ? `behind your skyline (ridge ${Math.round(hz)}°)` : "over your skyline";
+  return `${clock(ms)} · ${Math.round(p.alt)}° high · ${Math.round(p.az)}° ${compassOf(p.az)} · ${where} · ${sky}`;
+}
+function scrubMark(svg, html) {
+  let g = svg.querySelector("g.scrubmark");
+  if (!g) {
+    g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    g.setAttribute("class", "scrubmark");
+    svg.appendChild(g);
+  }
+  g.innerHTML = html;
+}
+function scrubAt(svg, e) {
+  const R = scrubItem();
+  if (!R) return;
+  const pt = svgPt(svg, e),
+    H24 = 24 * HOUR;
+  let ms, read;
+  const posCol = p => (!p || p.alt <= 0 ? "#9AA8B8" : p.alt > terrainAt(envNow() ?? {}, p.az) ? "#E9D99A" : "#6B7A8C");
+  if (svg.classList.contains("tclock") || svg.classList.contains("tgraph")) {
+    const view = svg.closest(".tview"),
+      t0 = +view.dataset.t0;
+    read = view.nextElementSibling;
+    if (svg.classList.contains("tclock")) {
+      const a = Math.atan2(pt.x - 150, -(pt.y - 150)),
+        h = ((((a / (2 * Math.PI)) * 24) % 24) + 24) % 24;
+      ms = midnightOf(today()) + h * HOUR;
+      ms = t0 + ((((ms - t0) % H24) + H24) % H24);
+      const p = posOf(R, ms),
+        ang = ((((ms - midnightOf(today())) / HOUR) % 24) / 24) * 2 * Math.PI,
+        P = r => [150 + r * Math.sin(ang), 150 - r * Math.cos(ang)],
+        [x1, y1] = P(66),
+        [x2, y2] = P(128),
+        [dx, dy] = P(82);
+      scrubMark(
+        svg,
+        `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#5DCAA5" stroke-width="2"/><circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="6" fill="${posCol(p)}" stroke="#5DCAA5" stroke-width="2"/>`,
+      );
+    } else {
+      const GL = 6,
+        GR = 300,
+        GT = 30,
+        GB = 136,
+        x = Math.max(GL, Math.min(GR, pt.x));
+      ms = t0 + ((x - GL) / (GR - GL)) * H24;
+      const p = posOf(R, ms),
+        y = p ? GB - ((Math.max(p.alt, -5) + 5) / 95) * (GB - GT) : GB;
+      scrubMark(
+        svg,
+        `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${GT}" y2="${GB}" stroke="#5DCAA5" stroke-width="1.5"/>${p && p.alt > -5 ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="${posCol(p)}" stroke="#5DCAA5" stroke-width="2"/>` : ""}`,
+      );
+    }
+  } else {
+    // Skyline: the moment on the drawn path nearest the finger (worked out every 2 minutes along tonight's path).
+    const fig = svg.closest("figure.skyline");
+    read = fig.querySelector(".tsread") ?? fig.nextElementSibling;
+    if (read?.classList.contains("tsread") && read.parentNode !== fig) svg.after(read); // readout right under the drawing
+    const round = svg.dataset.sk === "round",
+      top = +svg.dataset.top,
+      xy = p => (round ? (p.alt >= 0 ? roundXY(p.az, p.alt) : null) : p.alt > -1 ? [p.az, stripY(p.alt, top)] : null);
+    const path = (R.path || []).filter(Boolean);
+    if (!path.length) return;
+    const k = `${path[0].ms}|${path[path.length - 1].ms}`;
+    if (R._scrubK !== k) {
+      R._scrubPts = [];
+      for (let t = path[0].ms; t <= path[path.length - 1].ms; t += 2 * 60e3) {
+        const p = posOf(R, t);
+        if (p) R._scrubPts.push({ ms: t, ...p });
+      }
+      R._scrubK = k;
+    }
+    let best = null,
+      bd = Infinity;
+    for (const p of R._scrubPts) {
+      const c = xy(p);
+      if (!c) continue;
+      const d = (c[0] - pt.x) ** 2 + (c[1] - pt.y) ** 2;
+      if (d < bd) ((bd = d), (best = { p, c }));
+    }
+    if (!best) return;
+    ms = best.p.ms;
+    scrubMark(
+      svg,
+      `<circle cx="${best.c[0].toFixed(1)}" cy="${best.c[1].toFixed(1)}" r="${round ? 6 : 5.5}" fill="${posCol(best.p)}" stroke="#5DCAA5" stroke-width="2"/>`,
+    );
+  }
+  if (read?.classList.contains("tsread")) read.textContent = scrubText(R, ms);
+}
+let scrubbing = null;
+document.addEventListener("pointerdown", e => {
+  const svg = e.target.closest?.(SCRUB_SEL);
+  if (!svg) return;
+  scrubbing = svg;
+  svg.setPointerCapture?.(e.pointerId);
+  scrubAt(svg, e);
+});
+document.addEventListener("pointermove", e => scrubbing && scrubAt(scrubbing, e));
+for (const t of ["pointerup", "pointercancel"]) document.addEventListener(t, () => (scrubbing = null));

@@ -2875,3 +2875,24 @@ html[style*="zoom"] .leaflet-tile[style*="width: 256px"] {
   background: none;
   vertical-align: 3px;
 }
+.dsdetail .tclock,
+.dsdetail svg[data-sk="round"] {
+  touch-action: none;
+  cursor: crosshair;
+}
+.dsdetail .tgraph,
+.dsdetail svg[data-sk="strip"] {
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.tsread {
+  font-size: 13px;
+  color: var(--gold, #e9d99a);
+  text-align: center;
+  margin: 6px 0 4px;
+  min-height: 1.4em;
+}
+.tsread.sk {
+  margin-top: 0;
+}
+.dsdetail .tclock, .dsdetail .tgraph, .dsdetail svg[data-sk] { user-select: none; -webkit-user-select: none; }

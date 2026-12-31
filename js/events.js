@@ -1,6 +1,6 @@
 // Astro events list and the location-based ratings shown with each event (math in rating.js).
-import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798685278";
-import { HOME, lpAt } from "./data.js?v=1798685278";
+import { DAY, HOUR, RAD, dayOf } from "./astro.js?v=1798685596";
+import { HOME, lpAt } from "./data.js?v=1798685596";
 import {
   $,
   CODES,
@@ -19,10 +19,10 @@ import {
   spd,
   today,
   zone,
-} from "./core.js?v=1798685278";
-import { drawMoonCopy } from "./moon3d.js?v=1798685278";
-import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798685278";
-import { darkHtml, sky, twHtml } from "./tonight.js?v=1798685278";
+} from "./core.js?v=1798685596";
+import { drawMoonCopy } from "./moon3d.js?v=1798685596";
+import { compassOf, moonInfo, rateEvent, ratingEnv } from "./rating.js?v=1798685596";
+import { darkHtml, sky, twHtml } from "./tonight.js?v=1798685596";
 
 // ---------- location-based ratings (js/rating.js) ----------
 export const evKey = e => e.d + e.n;
@@ -253,10 +253,10 @@ function keyPoint(R, path) {
   const keyMs = ["meteor", "core", "deep", "comet"].includes(R.kind) ? R.best?.ms : null;
   return keyMs != null && path.length ? path.reduce((a, b) => (Math.abs(b.ms - keyMs) < Math.abs(a.ms - keyMs) ? b : a), path[0]) : null;
 }
-// Shared mappings so the live dot can be moved later without redrawing.
-const STRIP_H = 150,
+// Shared mappings so the live dot can be moved later without redrawing (also used to drag along a path).
+export const STRIP_H = 150,
   stripY = (a, top) => STRIP_H - 14 - (Math.max(-2, Math.min(top, a)) / top) * (STRIP_H - 22);
-const RC = 110,
+export const RC = 110,
   RR = 100,
   roundXY = (az, alt) => {
     const r = (RR * (90 - Math.max(0, Math.min(90, alt)))) / 90,
