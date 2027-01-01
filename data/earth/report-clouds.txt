@@ -1,5 +1,5 @@
-clouds 2026-12-30 VIIRS_NOAA20_CorrectedReflectance_TrueColor gaps left: 18.5%
-clouds 2026-12-29 VIIRS_NOAA20_CorrectedReflectance_TrueColor gaps left: 18.4%
+clouds 2026-12-31 VIIRS_NOAA20_CorrectedReflectance_TrueColor gaps left: 18.4%
+clouds 2026-12-30 VIIRS_NOAA20_CorrectedReflectance_TrueColor gaps left: 18.3%
+clouds 2026-12-29 VIIRS_NOAA20_CorrectedReflectance_TrueColor gaps left: 18.3%
 clouds 2026-12-28 VIIRS_NOAA20_CorrectedReflectance_TrueColor gaps left: 18.3%
-clouds 2026-12-27 VIIRS_NOAA20_CorrectedReflectance_TrueColor gaps left: 18.3%
-clouds ok ['2026-12-30 VIIRS', '2026-12-29 VIIRS', '2026-12-28 VIIRS', '2026-12-27 VIIRS']
+clouds ok ['2026-12-31 VIIRS', '2026-12-30 VIIRS', '2026-12-29 VIIRS', '2026-12-28 VIIRS']
